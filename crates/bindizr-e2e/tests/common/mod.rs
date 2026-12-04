@@ -15,7 +15,7 @@ use std::{env, process};
 pub(crate) use assertions::{assert_cli_failure_contains, assert_cli_success};
 use compose::ComposeStack;
 use reqwest::{Client, Method, StatusCode};
-use rustls::crypto::ring;
+use rustls::ClientConfig;
 use rustls::pki_types::CertificateDer;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -94,9 +94,9 @@ enum TestRuntime {
     Compose(&'static ComposeStack),
 }
 
-/// Install ring as the process's TLS provider; Err means a test already did.
+/// Initialize the feature-selected rustls provider before reqwest builds a client.
 fn install_crypto_provider() {
-    let _ = ring::default_provider().install_default();
+    let _ = ClientConfig::builder();
 }
 
 impl TestApp {
