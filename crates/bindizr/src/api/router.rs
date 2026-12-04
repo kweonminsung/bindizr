@@ -10,6 +10,9 @@ use bindizr_service::authorization::Caller;
 use bindizr_service::error::ServiceError;
 use bindizr_service::types::MessageResponse;
 use tower_http::cors::{AllowHeaders, Any, CorsLayer};
+use utoipa::OpenApi as _;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
 use crate::api::extract::DEFAULT_BODY_BYTES;
@@ -25,7 +28,7 @@ pub(crate) fn routes(cx: Arc<Context>) -> Router {
     let config = cx.config();
     let api_config = &config.api;
 
-    let mut api_router = Router::new()
+    let mut api_router = OpenApiRouter::with_openapi(openapi::ApiDoc::openapi())
         .merge(zone::routes())
         .merge(record::routes())
         .merge(notify::routes())
@@ -39,9 +42,14 @@ pub(crate) fn routes(cx: Arc<Context>) -> Router {
         .merge(logs::routes())
         .route("/", routing::get(handle_home));
 
-    // Unregistered when disabled, so the endpoints fall through to 404.
+    // The document includes ExternalDNS even when these endpoints return 404.
+    let external_dns = external_dns::routes();
     if api_config.external_dns_enabled {
-        api_router = api_router.merge(external_dns::routes());
+        api_router = api_router.merge(external_dns);
+    } else {
+        api_router
+            .get_openapi_mut()
+            .merge(external_dns.into_openapi());
     }
 
     if api_config.authentication_required {
@@ -62,10 +70,10 @@ pub(crate) fn routes(cx: Arc<Context>) -> Router {
         access_log::save_access_log,
     ));
 
-    let mut router = api_router;
-
     // Outside the auth layer: probes must work without credentials.
-    router = router.route("/health", routing::get(health::handle_health));
+    let (mut router, document) = api_router
+        .routes(routes!(health::handle_health))
+        .split_for_parts();
 
     // Also outside auth: scrapers get only aggregate counts, no zone data.
     if api_config.metrics_enabled {
@@ -74,9 +82,12 @@ pub(crate) fn routes(cx: Arc<Context>) -> Router {
 
     // Also outside auth: the document is the API's own description.
     if api_config.openapi_enabled {
-        router = router
-            .route("/openapi.json", routing::get(openapi::handle_openapi_json))
-            .route("/openapi.yaml", routing::get(openapi::handle_openapi_yaml));
+        router = router.merge(
+            Router::new()
+                .route("/openapi.json", routing::get(openapi::handle_openapi_json))
+                .route("/openapi.yaml", routing::get(openapi::handle_openapi_yaml))
+                .layer(Extension(Arc::new(document))),
+        );
     } else {
         // A bare 404 reads as "no such endpoint" for a path the docs name.
         router = router

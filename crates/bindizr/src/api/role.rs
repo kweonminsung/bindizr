@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
+use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router, routing};
 use bindizr_service::role::grant;
 use bindizr_service::types::{
     CreateRoleGrantRequest, CreateRoleRequest, ErrorResponse, MessageResponse, PageRequest,
@@ -11,6 +11,8 @@ use bindizr_service::types::{
     SingleRoleResponse,
 };
 use bindizr_service::{Context, role};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
 use crate::api::extract::{JsonBody, Path, Query, RequestCaller};
@@ -18,18 +20,12 @@ use crate::api::params::{NameIdParams, NameParams};
 use crate::api::query::DEFAULT_PAGE_LIMIT;
 
 /// Build the role API routes.
-pub(crate) fn routes() -> Router<Arc<Context>> {
-    Router::new()
-        .route("/roles", routing::get(list_roles))
-        .route("/roles", routing::post(create_role))
-        .route("/roles/{name}", routing::get(get_role))
-        .route("/roles/{name}", routing::delete(delete_role))
-        .route("/roles/{name}/grants", routing::get(list_role_grants))
-        .route("/roles/{name}/grants", routing::post(create_role_grant))
-        .route(
-            "/roles/{name}/grants/{id}",
-            routing::delete(delete_role_grant),
-        )
+pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+    OpenApiRouter::default()
+        .routes(routes!(list_roles, create_role))
+        .routes(routes!(get_role, delete_role))
+        .routes(routes!(list_role_grants, create_role_grant))
+        .routes(routes!(delete_role_grant))
 }
 
 /// List all roles.

@@ -7,11 +7,11 @@ use bindizr_core::metrics::SchedulerResult;
 use bindizr_core::model::dnssec_key::{DnssecKeyRole, DnssecKeyState};
 use bindizr_core::model::zone::ZoneId;
 use chrono::{Duration, Utc};
-use tokio::sync::watch;
-use tokio::sync::watch::{Receiver, Sender};
+use tokio::sync::watch::Receiver;
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time;
 use tokio::time::{Interval, MissedTickBehavior};
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::dnssec::maintenance;
 use crate::zone::history;
@@ -21,13 +21,13 @@ use crate::{Context, notify};
 #[derive(Debug)]
 pub struct SchedulerWorker {
     task: JoinHandle<()>,
-    stop: Sender<bool>,
+    stop: DropGuard,
 }
 
 impl SchedulerWorker {
     /// Stop starting passes and return the current pass's task to await.
     pub fn stop(self) -> JoinHandle<()> {
-        let _ = self.stop.send(true);
+        drop(self.stop);
         self.task
     }
 }
@@ -41,19 +41,16 @@ pub fn spawn(cx: Arc<Context>, mut period_rx: Receiver<u64>) -> SchedulerWorker 
         log::info!("Scheduler disabled by dns.scheduler_interval_secs = 0");
     }
 
-    let (stop_tx, mut stop) = watch::channel(false);
+    let stop = CancellationToken::new();
+    let stop_on_drop = stop.clone().drop_guard();
 
     let task = tokio::spawn(async move {
         let mut interval = scheduler_interval(period);
 
         loop {
-            if *stop.borrow() {
-                break;
-            }
-
             tokio::select! {
                 biased;
-                _ = stop.changed() => break,
+                () = stop.cancelled() => break,
 
                 _ = interval.tick(), if period != 0 => {}
 
@@ -90,7 +87,7 @@ pub fn spawn(cx: Arc<Context>, mut period_rx: Receiver<u64>) -> SchedulerWorker 
 
     SchedulerWorker {
         task,
-        stop: stop_tx,
+        stop: stop_on_drop,
     }
 }
 

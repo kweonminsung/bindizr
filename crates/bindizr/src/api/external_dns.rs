@@ -1,41 +1,32 @@
 use std::sync::Arc;
 
+use axum::Json;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router, routing};
 use bindizr_service::types::{
     AdjustExternalDnsRecordsRequest, AdjustExternalDnsRecordsResponse,
     ApplyExternalDnsChangesRequest, ApplyExternalDnsChangesResponse, ErrorResponse,
     ListExternalDnsDomainsResponse, ListExternalDnsRecordsResponse,
 };
 use bindizr_service::{Context, external_dns};
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt as _};
+use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
 use crate::api::extract::{JsonBody, MAX_UPLOAD_BODY_BYTES, RequestCaller};
 
 /// Build ExternalDNS routes, registered only when `api.external_dns_enabled` is set.
-pub(crate) fn routes() -> Router<Arc<Context>> {
-    Router::new()
-        .route(
-            "/external-dns/domains",
-            routing::get(list_external_dns_domains),
+pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+    OpenApiRouter::default()
+        .routes(routes!(list_external_dns_domains))
+        .routes(routes!(list_external_dns_records))
+        // A whole plan or desired set gets the same upload cap as bulk insert.
+        .routes(
+            routes!(apply_external_dns_changes).layer(DefaultBodyLimit::max(MAX_UPLOAD_BODY_BYTES)),
         )
-        .route(
-            "/external-dns/records",
-            routing::get(list_external_dns_records),
-        )
-        .route(
-            "/external-dns/changes",
-            // A whole external-dns plan arrives in one request, so it gets
-            // the same upload cap as bulk insert, not axum's 2 MiB default.
-            routing::post(apply_external_dns_changes)
-                .layer(DefaultBodyLimit::max(MAX_UPLOAD_BODY_BYTES)),
-        )
-        .route(
-            "/external-dns/adjust",
-            // The whole desired set arrives at once; same cap as changes.
-            routing::post(adjust_external_dns_records)
+        .routes(
+            routes!(adjust_external_dns_records)
                 .layer(DefaultBodyLimit::max(MAX_UPLOAD_BODY_BYTES)),
         )
 }

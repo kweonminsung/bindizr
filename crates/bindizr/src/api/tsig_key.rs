@@ -1,14 +1,16 @@
 use std::sync::Arc;
 
+use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router, routing};
 use bindizr_service::types::{
     CreateTsigKeyRequest, ErrorResponse, MessageResponse, PaginatedResponse, SingleTsigKeyResponse,
     TsigKeyFilter, TsigKeyResponse,
 };
 use bindizr_service::{Context, tsig_key};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
 use crate::api::extract::{JsonBody, Path, Query, RequestCaller};
@@ -16,12 +18,10 @@ use crate::api::params::NameParams;
 use crate::api::query::DEFAULT_PAGE_LIMIT;
 
 /// Build the TSIG key API routes.
-pub(crate) fn routes() -> Router<Arc<Context>> {
-    Router::new()
-        .route("/tsig-keys", routing::get(list_tsig_keys))
-        .route("/tsig-keys", routing::post(create_tsig_key))
-        .route("/tsig-keys/{name}", routing::get(get_tsig_key))
-        .route("/tsig-keys/{name}", routing::delete(delete_tsig_key))
+pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+    OpenApiRouter::default()
+        .routes(routes!(list_tsig_keys, create_tsig_key))
+        .routes(routes!(get_tsig_key, delete_tsig_key))
 }
 
 /// List all TSIG keys (secrets omitted).

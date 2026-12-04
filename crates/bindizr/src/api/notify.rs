@@ -1,24 +1,26 @@
 use std::sync::Arc;
 
+use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router, routing};
 use bindizr_service::notify::NotifyTarget;
 use bindizr_service::types::{ErrorResponse, MessageResponse, NotifySerial};
 use bindizr_service::{Context, zone};
 use serde::Deserialize;
 use utoipa::IntoParams;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
 use crate::api::extract::{Path, Query, RequestCaller};
 use crate::api::params::NameParams;
 
 /// Build the notify API routes.
-pub(crate) fn routes() -> Router<Arc<Context>> {
-    Router::new()
-        .route("/notify", routing::post(notify_all_zones))
-        .route("/zones/{name}/notify", routing::post(notify_zone))
+pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+    OpenApiRouter::default()
+        .routes(routes!(notify_all_zones))
+        .routes(routes!(notify_zone))
 }
 
 /// The serial switch of a NOTIFY request.

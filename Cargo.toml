@@ -49,6 +49,7 @@ toml = "1.2.3"
 domain = "0.13.1"
 hex = "0.4.3"
 log = { version = "0.4.35", features = ["std"] }
+moka = { version = "0.12.16", default-features = false, features = ["future"] }
 nix = { version = "0.32.0", default-features = false, features = ["net", "uio"] }
 openssl = "0.10.82"
 prometheus = { version = "0.14", default-features = false }
@@ -80,8 +81,10 @@ tokio = { version = "1.54.1", features = [
 ] }
 # Over the same ring-backed rustls; the default aws-lc-rs provider stays out.
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "logging"] }
+tokio-util = "0.7.19"
 tower-http = { version = "0.7.1", features = ["cors"] }
 utoipa = { version = "6.0", features = ["axum_extras", "chrono"] }
+utoipa-axum = "0.3.0"
 
 [profile.dev]
 split-debuginfo = "off"

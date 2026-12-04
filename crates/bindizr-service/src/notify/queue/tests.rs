@@ -3,7 +3,7 @@ use bindizr_core::dns::message::{Keepalive, OptRcode, ParsedQuery};
 use bindizr_core::metrics::Metrics;
 use bindizr_db::Db;
 use tokio::net::UdpSocket;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task;
 
 use super::*;
@@ -117,9 +117,9 @@ async fn batching_keeps_the_first_deadline_and_coalesces_writes() {
     let catalog_zone_name = cx.config().dns.catalog_zone_name.clone();
     let first = NotifyJob::new(&catalog_zone_name);
     let (jobs_tx, mut jobs) = mpsc::unbounded_channel();
-    let (_stop_tx, mut stop) = watch::channel(false);
+    let stop = CancellationToken::new();
 
-    let task = tokio::spawn(async move { collect_batch(&cx, &mut jobs, &mut stop, first).await });
+    let task = tokio::spawn(async move { collect_batch(&cx, &mut jobs, &stop, first).await });
     task::yield_now().await;
     time::advance(Duration::from_millis(600)).await;
 
@@ -161,9 +161,9 @@ async fn batching_bounds_catalog_delay_and_does_not_restart_expired_windows() {
 
     let started = Instant::now();
     let (_jobs_tx, mut jobs) = mpsc::unbounded_channel();
-    let (_stop_tx, mut stop) = watch::channel(false);
+    let stop = CancellationToken::new();
 
-    let zone_names = collect_batch(&cx, &mut jobs, &mut stop, first).await;
+    let zone_names = collect_batch(&cx, &mut jobs, &stop, first).await;
 
     assert_eq!(
         Instant::now(),
@@ -183,11 +183,11 @@ async fn batching_shortens_deadlines_and_flushes_on_shutdown() {
     let catalog_zone_name = cx.config().dns.catalog_zone_name.clone();
     let first = NotifyJob::new(&catalog_zone_name);
     let (jobs_tx, mut jobs) = mpsc::unbounded_channel();
-    let (stop_tx, mut stop) = watch::channel(false);
+    let stop = CancellationToken::new();
     let worker_cx = cx.clone();
 
     let task =
-        tokio::spawn(async move { collect_batch(&worker_cx, &mut jobs, &mut stop, first).await });
+        tokio::spawn(async move { collect_batch(&worker_cx, &mut jobs, &stop, first).await });
     task::yield_now().await;
     time::advance(Duration::from_millis(500)).await;
 
@@ -206,10 +206,10 @@ async fn batching_shortens_deadlines_and_flushes_on_shutdown() {
     let (jobs_tx, mut jobs) = mpsc::unbounded_channel();
     let other_zone_name = ZoneName::parse("other.example").unwrap();
     jobs_tx.send(NotifyJob::new(&other_zone_name)).unwrap();
-    let mut stop = stop_tx.subscribe();
-    stop_tx.send(true).unwrap();
+    let stop = CancellationToken::new();
+    stop.cancel();
 
-    let zone_names = collect_batch(&cx, &mut jobs, &mut stop, first).await;
+    let zone_names = collect_batch(&cx, &mut jobs, &stop, first).await;
 
     assert_eq!(zone_names.len(), 2);
     assert_eq!(

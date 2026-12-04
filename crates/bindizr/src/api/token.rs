@@ -1,15 +1,17 @@
 use std::sync::Arc;
 
+use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router, routing};
 use bindizr_service::role::grant;
 use bindizr_service::types::{
     ApiTokenFilter, ApiTokenResponse, CreateApiTokenRequest, CreateApiTokenResponse, ErrorResponse,
     MessageResponse, PageRequest, PaginatedResponse, RoleGrantResponse, SingleApiTokenResponse,
 };
 use bindizr_service::{Context, token};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
 use crate::api::extract::{AuthenticatedToken, JsonBody, Path, Query, RequestCaller};
@@ -17,13 +19,12 @@ use crate::api::params::NameParams;
 use crate::api::query::DEFAULT_PAGE_LIMIT;
 
 /// Build the token API routes.
-pub(crate) fn routes() -> Router<Arc<Context>> {
-    Router::new()
-        .route("/tokens", routing::get(list_tokens))
-        .route("/tokens", routing::post(create_token))
-        .route("/tokens/self", routing::get(get_self_token))
-        .route("/tokens/self/grants", routing::get(list_self_token_grants))
-        .route("/tokens/{name}", routing::delete(delete_token))
+pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+    OpenApiRouter::default()
+        .routes(routes!(list_tokens, create_token))
+        .routes(routes!(get_self_token))
+        .routes(routes!(list_self_token_grants))
+        .routes(routes!(delete_token))
 }
 
 /// List all API tokens (secrets omitted).

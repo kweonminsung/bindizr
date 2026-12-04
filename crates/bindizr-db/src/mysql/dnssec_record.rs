@@ -1,7 +1,7 @@
 use bindizr_core::model::dnssec_record::{DnssecRecord, DnssecRecordId, DnssecRecordWithZone};
 use bindizr_core::model::zone::ZoneId;
 use chrono::{DateTime, Utc};
-use sqlx::{AssertSqlSafe, MySql, Pool, Transaction};
+use sqlx::{AssertSqlSafe, MySql, Pool, QueryBuilder, Transaction};
 
 use crate::dnssec_record::DnssecRecordFilter;
 use crate::error::DatabaseError;
@@ -91,19 +91,13 @@ pub(crate) async fn delete_many_tx(
     const CHUNK: usize = 2000;
 
     for chunk in record_ids.chunks(CHUNK) {
-        let mut sql = "DELETE FROM dnssec_records WHERE id IN (".to_string();
-
-        sql.push_str(&sql::placeholders(chunk.len()));
-
-        sql.push(')');
-
-        let mut query = sqlx::query(AssertSqlSafe(sql));
-
+        let mut query = QueryBuilder::<MySql>::new("DELETE FROM dnssec_records WHERE id IN (");
+        let mut ids = query.separated(", ");
         for record_id in chunk {
-            query = query.bind(record_id);
+            ids.push_bind(record_id);
         }
 
-        query.execute(&mut **tx).await?;
+        query.push(")").build().execute(&mut **tx).await?;
     }
 
     Ok(())

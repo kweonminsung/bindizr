@@ -1,15 +1,17 @@
 use std::sync::Arc;
 
+use axum::Json;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router, routing};
 use bindizr_service::types::{
     CreateBulkRecordsRequest, CreateBulkRecordsResponse, CreateRecordRequest, DeleteRecordsRequest,
     DeleteRecordsResponse, ErrorResponse, PaginatedResponse, RecordFilter, RecordResponse, Run,
     SingleRecordResponse, UpdateRecordRequest, WriteRecordResponse,
 };
 use bindizr_service::{Context, record};
+use utoipa_axum::router::{OpenApiRouter, UtoipaMethodRouterExt as _};
+use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
 use crate::api::extract::{JsonBody, MAX_UPLOAD_BODY_BYTES, Path, Query, RequestCaller};
@@ -17,18 +19,15 @@ use crate::api::params::IdParams;
 use crate::api::query::{DEFAULT_PAGE_LIMIT, DryRunQuery};
 
 /// Build the record API routes.
-pub(crate) fn routes() -> Router<Arc<Context>> {
-    Router::new()
-        .route("/records", routing::get(list_records))
-        .route("/records/{id}", routing::get(get_record))
-        .route("/records", routing::post(create_record))
-        .route("/records/{id}", routing::put(update_record))
-        .route("/records/{id}", routing::delete(delete_record))
-        .route("/records", routing::delete(delete_matching_records))
-        .route(
-            "/records/bulk",
-            routing::post(create_bulk_records).layer(DefaultBodyLimit::max(MAX_UPLOAD_BODY_BYTES)),
-        )
+pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+    OpenApiRouter::default()
+        .routes(routes!(
+            list_records,
+            create_record,
+            delete_matching_records
+        ))
+        .routes(routes!(get_record, update_record, delete_record))
+        .routes(routes!(create_bulk_records).layer(DefaultBodyLimit::max(MAX_UPLOAD_BODY_BYTES)))
 }
 
 /// List DNS records, optionally filtered and paginated.

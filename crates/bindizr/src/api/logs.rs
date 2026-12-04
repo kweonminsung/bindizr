@@ -3,27 +3,29 @@
 
 use std::sync::Arc;
 
+use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router, routing};
 use bindizr_core::model::activity_log::ActivityOperation;
 use bindizr_service::types::{
     AccessLogFilter, AccessLogResponse, ActivityLogFilter, ActivityLogResponse, ErrorResponse,
     PaginatedResponse, TransferLogFilter, TransferLogResponse,
 };
 use bindizr_service::{Context, access, activity, transfer};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
 use crate::api::extract::{Query, RequestCaller};
 use crate::api::query::DEFAULT_PAGE_LIMIT;
 
 /// Build the log routes.
-pub(crate) fn routes() -> Router<Arc<Context>> {
-    Router::new()
-        .route("/logs/activity", routing::get(list_activity_logs))
-        .route("/logs/access", routing::get(list_access_logs))
-        .route("/logs/transfer", routing::get(list_transfer_logs))
+pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+    OpenApiRouter::default()
+        .routes(routes!(list_activity_logs))
+        .routes(routes!(list_access_logs))
+        .routes(routes!(list_transfer_logs))
 }
 
 /// List the activity log rows selected by the filters.
