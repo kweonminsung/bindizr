@@ -123,8 +123,8 @@ fn build_signed_error_response(
     let mut additional = build_error_header(message, question)?;
     Edns::from_message(message).push_response_opt(&mut additional, OptRcode::NOTAUTH, None, None);
 
-    // domain 0.12.3 omits OPT and hashes eight Other Data bytes; RFC 8945,
-    // Section 4.3 requires the six carried on the wire.
+    // domain 0.13.1 omits OPT and hashes eight Other Data bytes. RFC 8945,
+    // Sections 4.3.3 and 5.2.3 require the six carried on the wire.
     let name = key.domain.name().to_canonical_name::<Vec<u8>>();
     let algorithm = key.domain.algorithm().to_name();
     let (rcode, time_signed, other) = match error {

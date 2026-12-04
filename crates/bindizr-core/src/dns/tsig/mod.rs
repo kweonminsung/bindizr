@@ -266,6 +266,7 @@ pub fn verify_tsig(query_data: &[u8], key: TsigSigningKey) -> Result<ResponseSig
         return Err(rejected(TsigRcode::BADKEY, None));
     }
     if tsig.verify_mac(&key, &message, None).is_err() {
+        // domain 0.13.1 maps a bad MAC to FORMERR. RFC 8945, Section 5.2.2 requires BADSIG.
         return Err(rejected(TsigRcode::BADSIG, None));
     }
     if !data.is_valid_at(now) {
