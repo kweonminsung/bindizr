@@ -9,7 +9,7 @@ use bindizr_db::LockLevel;
 use crate::authorization::Caller;
 use crate::error::ServiceError;
 use crate::types::{UpdateZoneRequest, WriteZoneResponse, ZoneResponse};
-use crate::{Context, dnssec, notify, record, serial, text, transaction, ttl, zone};
+use crate::{Context, activity, dnssec, notify, record, serial, text, transaction, ttl, zone};
 
 /// Outcome of the transactional part of a zone update.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -223,7 +223,7 @@ pub async fn update(
         dnssec::sign_zone_tx(&mut tx, &updated_zone, new_serial).await?;
         zone::save_version_tx(&mut tx, &updated_zone, new_serial, caller.change_origin()).await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::ZoneUpdate,
             zone::activity_target(&updated_zone.name),

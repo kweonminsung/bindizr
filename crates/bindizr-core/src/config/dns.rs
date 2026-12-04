@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::{ConfigError, TlsFiles, default_listen_addr, validate_tls_pair};
+use crate::config::{self, ConfigError, TlsFiles};
 use crate::dns;
 use crate::dns::name::ZoneName;
 use crate::dns::{SoaInterval, Ttl};
@@ -18,7 +18,7 @@ const MAX_TCP_IDLE_TIMEOUT_SECS: u64 = 6553;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DnsConfig {
-    #[serde(default = "default_listen_addr")]
+    #[serde(default = "config::default_listen_addr")]
     pub listen_addr: IpAddr,
     #[serde(default = "default_dns_listen_port")]
     pub listen_port: u16,
@@ -134,7 +134,7 @@ impl Default for DnsConfig {
     /// Build the default DNS listener and zone-management settings.
     fn default() -> Self {
         Self {
-            listen_addr: default_listen_addr(),
+            listen_addr: config::default_listen_addr(),
             listen_port: default_dns_listen_port(),
             catalog_zone_name: default_catalog_zone_name(),
             scheduler_interval_secs: default_scheduler_interval_secs(),
@@ -341,7 +341,7 @@ impl DnsTlsConfig {
 
         // Half a pair would leave the listener off on a port the operator
         // means to serve, which no later error would reveal.
-        validate_tls_pair(
+        config::validate_tls_pair(
             "dns.tls",
             self.cert_file.as_deref(),
             self.key_file.as_deref(),

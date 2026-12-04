@@ -29,8 +29,8 @@ struct SocketDecodeError(#[source] serde_json::Error);
 
 impl fmt::Debug for SocketDecodeError {
     /// Show the error classification and position without the parser's payload.
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(self, formatter)
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(self, f)
     }
 }
 

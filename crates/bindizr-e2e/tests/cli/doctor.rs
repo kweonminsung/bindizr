@@ -1,7 +1,6 @@
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::ffi::OsStringExt;
-use std::os::unix::fs::symlink;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -129,7 +128,8 @@ fn doctor_reports_config_path_and_override_failures() {
     let invalid = OsString::from_vec(b"private-value-\xff".to_vec());
 
     fs::write(&config_path, VALID_CONFIG).expect("failed to write config");
-    symlink(&looping_path, &looping_path).expect("failed to create config symlink");
+    std::os::unix::fs::symlink(&looping_path, &looping_path)
+        .expect("failed to create config symlink");
 
     for (path, env, expected) in [
         (

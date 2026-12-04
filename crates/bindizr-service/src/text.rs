@@ -9,15 +9,18 @@ use crate::error::ServiceError;
 /// The width of a VARCHAR(255) column, in characters.
 pub(crate) const MAX_COLUMN_TEXT_LEN: usize = 255;
 
+/// Trim an optional input and treat blank text as absent.
+pub(crate) fn trim_optional(value: Option<&str>) -> Option<&str> {
+    value.map(str::trim).filter(|value| !value.is_empty())
+}
+
 /// Parse a trimmed optional value, treating empty input as absent and invalid input as a policy error.
 pub(crate) fn parse_optional<T>(value: Option<&str>) -> Result<Option<T>, ServiceError>
 where
     T: FromStr,
     T::Err: fmt::Display,
 {
-    value
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
+    trim_optional(value)
         .map(str::parse::<T>)
         .transpose()
         .map_err(ServiceError::invalid_input)
@@ -25,9 +28,7 @@ where
 
 /// Parse an optional IP filter, ignoring blank input and canonicalizing IPv4-mapped addresses.
 pub(crate) fn normalize_ip_address(value: Option<&str>) -> Result<Option<IpAddr>, ServiceError> {
-    value
-        .map(str::trim)
-        .filter(|address| !address.is_empty())
+    trim_optional(value)
         .map(|address| {
             // Log rows store an IPv4-mapped client as IPv4, so filter keys must too.
             address
@@ -83,7 +84,7 @@ pub(crate) fn normalize_description(
     value: Option<&str>,
     error: fn(String) -> ServiceError,
 ) -> Result<Option<String>, ServiceError> {
-    let Some(description) = value.map(str::trim).filter(|text| !text.is_empty()) else {
+    let Some(description) = trim_optional(value) else {
         return Ok(None);
     };
 

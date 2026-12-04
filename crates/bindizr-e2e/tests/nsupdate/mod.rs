@@ -63,21 +63,19 @@ async fn nsupdate_root_targets_round_trip_through_signed_zone() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|item| item["source"] == "nsupdate")
+        .filter(|log| log["source"] == "nsupdate")
         .collect();
     assert_eq!(changes.len(), targets.len() + 1, "{activity}");
     for (name, record_type) in targets {
         assert!(
-            changes.iter().any(|item| {
-                item["operation"] == "record.create"
-                    && item["result"] == "changed"
-                    && item["actor"] == json!({"kind": "tsig_key", "name": key.name})
-                    && item["target"]["zone_name"] == zone_name
-                    && item["target"]["record_name"] == name
-                    && item["target"]["record_type"] == record_type.to_string()
-                    && item["target"]["record_id"]
-                        .as_i64()
-                        .is_some_and(|id| id > 0)
+            changes.iter().any(|log| {
+                log["operation"] == "record.create"
+                    && log["result"] == "changed"
+                    && log["actor"] == json!({"kind": "tsig_key", "name": key.name})
+                    && log["target"]["zone_name"] == zone_name
+                    && log["target"]["record_name"] == name
+                    && log["target"]["record_type"] == record_type.to_string()
+                    && log["target"]["record_id"].as_i64().is_some_and(|id| id > 0)
             }),
             "{activity}"
         );
@@ -1984,7 +1982,7 @@ async fn nsupdate_moves_every_record_of_a_name_and_type_to_the_added_ttl() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|item| item["operation"].as_str().unwrap())
+        .map(|log| log["operation"].as_str().unwrap())
         .collect();
     assert_eq!(
         operations,

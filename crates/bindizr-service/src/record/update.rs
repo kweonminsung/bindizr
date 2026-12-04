@@ -11,7 +11,7 @@ use crate::authorization::{Caller, RecordAccess};
 use crate::error::ServiceError;
 use crate::types::{RecordDiffResponse, RecordResponse, UpdateRecordRequest, WriteRecordResponse};
 use crate::zone::diff;
-use crate::{Context, dnssec, notify, record, serial, transaction, ttl, zone};
+use crate::{Context, activity, dnssec, notify, record, serial, transaction, ttl, zone};
 
 /// The record an update locks: by id, with the zone the id form pre-read,
 /// or by name.
@@ -32,10 +32,10 @@ enum LockTarget<'a> {
 /// Authorize the replacement identity before validating its fields. Omissions
 /// require read access to the authorized stored record.
 fn resolve_update(
+    caller: &Caller,
     zone: &Zone,
     existing_record: &Record,
     request: &UpdateRecordRequest,
-    caller: &Caller,
 ) -> Result<Record, ServiceError> {
     let record_type = request
         .record_type
@@ -266,7 +266,7 @@ async fn update_locked(
                 record_type: Some(existing_record.record_type),
             }],
         )?;
-        let candidate = resolve_update(&zone, &existing_record, request, caller)?;
+        let candidate = resolve_update(caller, &zone, &existing_record, request)?;
 
         // Only records sharing the new owner name can conflict, so load just
         // those instead of the whole zone.
@@ -336,7 +336,7 @@ async fn update_locked(
         // Advance the serial once so IXFR consumers detect the change
         zone::advance_serial_tx(&mut tx, &zone, new_serial, caller.change_origin()).await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::RecordUpdate,
             record::activity_target(&zone.name, &updated_record),

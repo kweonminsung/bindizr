@@ -395,11 +395,13 @@ async fn prune_older_than_preserves_latest_when_inserts_arrive_out_of_order() {
         let mut log = test_log(zone_ids[zone_index], now - Duration::days(days));
         log.client_ip = client.to_string();
         log.serial = Some(Serial::from(serial));
-        transfer_log::create(cx.db(), log).await.unwrap();
+        bindizr_db::transfer_log::create(cx.db(), log)
+            .await
+            .unwrap();
     }
 
     assert_eq!(
-        transfer_log::prune_older_than(cx.db(), now - Duration::days(10))
+        bindizr_db::transfer_log::prune_older_than(cx.db(), now - Duration::days(10))
             .await
             .unwrap(),
         3

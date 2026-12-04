@@ -14,7 +14,7 @@ use chrono::{DateTime, Utc};
 use crate::change::ChangeOrigin;
 use crate::error::ServiceError;
 use crate::types::Holddown;
-use crate::{Context, dnssec, transaction, zone};
+use crate::{Context, activity, dnssec, transaction, zone};
 
 /// Re-sign a zone transactionally, advancing its serial only for changed signatures.
 /// Return `None` if the zone is gone, unsigned, or needs no new signatures.
@@ -36,7 +36,7 @@ pub(crate) async fn resign_zone_by_zone_id(
             dnssec::resign_zone_tx(&mut tx, &signed, SigningPass::Refresh, &origin).await?;
 
         if serial.is_some() {
-            crate::activity::save_tx(
+            activity::save_tx(
                 &mut tx,
                 ActivityOperation::DnssecSign,
                 zone::activity_target(&signed.zone.name),
@@ -104,7 +104,7 @@ pub(crate) async fn start_zsk_rollover_by_zone_id(
         let serial =
             dnssec::resign_zone_tx(&mut tx, &signed, SigningPass::Refresh, &origin).await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecStartRollover,
             zone::activity_target(&signed.zone.name),
@@ -165,7 +165,7 @@ pub(crate) async fn promote_zsks_by_zone_id(
         let serial =
             dnssec::resign_zone_tx(&mut tx, &signed, SigningPass::Refresh, &origin).await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecMaintain,
             zone::activity_target(&signed.zone.name),
@@ -249,7 +249,7 @@ pub(crate) async fn promote_sep_keys_by_zone_id(
         let serial = dnssec::resign_zone_tx(&mut tx, &signed, SigningPass::Refresh, &origin)
             .await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecAdvanceRollover,
             zone::activity_target(&signed.zone.name),
@@ -336,7 +336,7 @@ pub(crate) async fn prune_retired_keys_by_zone_id(
         let serial =
             dnssec::resign_zone_tx(&mut tx, &signed, SigningPass::Refresh, &origin).await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecMaintain,
             zone::activity_target(&signed.zone.name),

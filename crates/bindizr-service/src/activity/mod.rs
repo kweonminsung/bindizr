@@ -7,7 +7,7 @@ use bindizr_core::model::activity_log::{
     ActivityLog, ActivityOperation, ActivityResult, ActivityTarget,
 };
 use bindizr_core::model::role_grant::Action;
-use bindizr_db::{SortOrder, activity_log};
+use bindizr_db::SortOrder;
 use chrono::Utc;
 
 use crate::authorization::Caller;
@@ -38,7 +38,7 @@ pub(crate) async fn save_detail_tx(
     detail: Option<String>,
     origin: &ChangeOrigin,
 ) -> Result<(), ServiceError> {
-    activity_log::create_tx(
+    bindizr_db::activity_log::create_tx(
         tx,
         &ActivityLog {
             id: 0,
@@ -74,7 +74,7 @@ pub(crate) fn named_target(name: &str) -> ActivityTarget {
     }
 }
 
-/// Return whether an administrative update changed its reported fields.
+/// Classify the update by whether it changed any reported fields.
 pub(crate) fn update_result(detail: Option<&str>) -> ActivityResult {
     if detail.is_some() {
         ActivityResult::Changed
@@ -118,7 +118,7 @@ pub(crate) async fn save_operations_tx(
             created_at,
         })
         .collect();
-    activity_log::create_many_tx(tx, &logs).await?;
+    bindizr_db::activity_log::create_many_tx(tx, &logs).await?;
     Ok(())
 }
 
@@ -150,20 +150,21 @@ pub async fn list(
     caller.authorize_action(Action::LogRead)?;
 
     let filter = normalize_filter(filter)?;
-    let total = activity_log::count_by_filter(cx.db(), &filter).await?;
-    let items = activity_log::list_by_filter(cx.db(), &filter).await?;
+    let total = bindizr_db::activity_log::count_by_filter(cx.db(), &filter).await?;
+    let logs = bindizr_db::activity_log::list_by_filter(cx.db(), &filter).await?;
     Ok(pagination::build_paginated_response(
-        items,
+        logs,
         filter.limit,
         filter.offset,
         total,
     ))
 }
 
+/// Normalize and validate the activity log filters before querying storage.
 fn normalize_filter(
     filter: &ActivityLogFilter,
-) -> Result<activity_log::ActivityLogFilter, ServiceError> {
-    let entity = query_text(filter.entity.as_deref()).map(str::to_ascii_lowercase);
+) -> Result<bindizr_db::activity_log::ActivityLogFilter, ServiceError> {
+    let entity = text::trim_optional(filter.entity.as_deref()).map(str::to_ascii_lowercase);
     if let Some(entity) = &entity
         && !ActivityOperation::ALL
             .iter()
@@ -174,14 +175,14 @@ fn normalize_filter(
         )));
     }
     let operation = text::parse_optional::<ActivityOperation>(filter.operation.as_deref())?;
-    let name = query_text(filter.name.as_deref())
+    let name = text::trim_optional(filter.name.as_deref())
         .map(|name| {
             match entity
                 .as_deref()
                 .or_else(|| operation.map(ActivityOperation::entity))
             {
                 Some("zone" | "record" | "dnssec") => {
-                    zone::normalize_name(name).map(|zone| zone.to_string())
+                    zone::normalize_name(name).map(|zone_name| zone_name.to_string())
                 }
                 Some("tsig_key") => tsig_key::normalize_name(name),
                 Some("token") => token::normalize_name(name),
@@ -192,26 +193,26 @@ fn normalize_filter(
             }
         })
         .transpose()?;
-    let zone_name = query_text(filter.zone_name.as_deref())
+    let zone_name = text::trim_optional(filter.zone_name.as_deref())
         .map(zone::normalize_name)
         .transpose()?;
-    let record_name = query_text(filter.record_name.as_deref())
+    let record_name = text::trim_optional(filter.record_name.as_deref())
         .map(|owner| match &zone_name {
             Some(zone_name) => record::normalize_record_owner_name(owner, zone_name),
             None if owner == OwnerName::APEX => Ok(OwnerName::apex()),
             None => OwnerName::from_row(owner).map_err(ServiceError::invalid_input),
         })
         .transpose()?
-        .map(|name| name.to_string());
-    let record_type = query_text(filter.record_type.as_deref())
+        .map(|owner| owner.to_string());
+    let record_type = text::trim_optional(filter.record_type.as_deref())
         .map(record::parse_record_type)
         .transpose()?
         .map(|record_type| record_type.to_string());
 
     pagination::validate_time_window(filter.since, filter.until)?;
     pagination::validate_page_limit(filter.limit)?;
-    let defaults = activity_log::ActivityLogFilter::default();
-    Ok(activity_log::ActivityLogFilter {
+    let defaults = bindizr_db::activity_log::ActivityLogFilter::default();
+    Ok(bindizr_db::activity_log::ActivityLogFilter {
         entity,
         operation,
         result: text::parse_optional::<ActivityResult>(filter.result.as_deref())?,
@@ -226,10 +227,6 @@ fn normalize_filter(
         limit: filter.limit,
         offset: filter.offset,
     })
-}
-
-fn query_text(value: Option<&str>) -> Option<&str> {
-    value.map(str::trim).filter(|value| !value.is_empty())
 }
 
 #[cfg(test)]

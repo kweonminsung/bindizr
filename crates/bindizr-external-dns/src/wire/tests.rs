@@ -126,7 +126,7 @@ fn adjusted_endpoints_require_one_record_per_endpoint() {
     let record = BindizrRecord::try_from(&original).unwrap();
 
     assert_eq!(
-        build_adjusted_endpoints(vec![original.clone()], vec![]),
+        build_adjusted_endpoints(vec![original.clone()], Vec::new()),
         Err(AdjustedRecordCountError {
             records: 0,
             endpoints: 1

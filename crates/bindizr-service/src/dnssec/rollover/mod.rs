@@ -22,7 +22,7 @@ use crate::types::{
     DnssecDelegationKeyResponse, DnssecStatusResponse, DsCheck, Holddown,
     StartDnssecRolloverRequest,
 };
-use crate::{Context, Transaction, dnssec, notify, transaction, zone};
+use crate::{Context, Transaction, activity, dnssec, notify, transaction, zone};
 
 /// Start a key rollover: pre-publish a same-algorithm replacement for
 /// the CSK, or for the `role` named in a split-key zone.
@@ -104,7 +104,7 @@ pub async fn start_rollover(
         )
         .await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecStartRollover,
             zone::activity_target(&signed.zone.name),
@@ -237,7 +237,7 @@ pub async fn advance_rollover(
         )
         .await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecAdvanceRollover,
             zone::activity_target(&signed.zone.name),

@@ -131,10 +131,10 @@ async fn dnssec_csk_rollover_preserves_signed_zone() {
     let keys = dnssec["keys"].as_array().unwrap();
 
     assert_eq!(keys.len(), 2);
-    let key_by_id = |id: i64| {
+    let key_by_id = |key_id: i64| {
         keys.iter()
-            .find(|key| key["id"].as_i64() == Some(id))
-            .unwrap_or_else(|| panic!("no key with id {id} in {keys:?}"))
+            .find(|key| key["id"].as_i64() == Some(key_id))
+            .unwrap_or_else(|| panic!("no key with id {key_id} in {keys:?}"))
     };
 
     assert_eq!(key_by_id(new_key_id)["state"], "active");

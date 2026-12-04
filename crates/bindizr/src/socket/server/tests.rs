@@ -16,6 +16,8 @@ use tokio::sync::{mpsc, watch};
 use tokio::{task, time};
 
 use super::*;
+use crate::dns::server::transfer_cache::TransferCache;
+use crate::tls::TlsCertificates;
 
 /// Verify that a malformed private-key request cannot echo its value in diagnostics.
 #[test]
@@ -171,7 +173,7 @@ async fn shutdown_finishes_started_commands_and_closes_idle_clients() {
     config.dns.notify.batch_ms = 0;
     config.dns.notify.timeout_secs = 3;
     config.dns.notify.retries = 0;
-    let tls = crate::tls::TlsCertificates::load(&config).unwrap();
+    let tls = TlsCertificates::load(&config).unwrap();
 
     let db = Db::connect(&config.database).await.unwrap();
     let cx = Arc::new(Context::new(
@@ -196,7 +198,7 @@ async fn shutdown_finishes_started_commands_and_closes_idle_clients() {
         .unwrap();
 
     let (control_tx, _control_rx) = control::channel();
-    let transfer_cache = Arc::new(crate::dns::server::transfer_cache::TransferCache::new());
+    let transfer_cache = Arc::new(TransferCache::new());
     let reloader = Arc::new(ConfigReloader::new(tls, transfer_cache));
     let socket_cx = Arc::new(SocketContext::new(cx, control_tx, reloader));
     let directory = tempfile::tempdir().unwrap();

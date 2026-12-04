@@ -24,7 +24,7 @@ use thiserror::Error;
 
 use crate::authorization::{Caller, RecordAccess};
 use crate::error::ServiceError;
-use crate::{Context, dnssec, notify, record, transaction, zone};
+use crate::{Context, activity, dnssec, notify, record, transaction, zone};
 
 /// An UPDATE failure and its RFC 2136 response classification.
 #[derive(Debug, Error)]
@@ -250,8 +250,7 @@ pub async fn apply(
                 ActivityOperation::NsupdateApply,
                 zone::activity_target(&updated_zone.name),
             ));
-            crate::activity::save_operations_tx(&mut tx, activities, caller.change_origin())
-                .await?;
+            activity::save_operations_tx(&mut tx, activities, caller.change_origin()).await?;
         }
 
         Ok((changed, zone, new_serial))

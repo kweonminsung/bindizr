@@ -1,3 +1,5 @@
+use std::slice;
+
 use bindizr_core::model::activity_log::ActivityLog;
 use bindizr_core::model::change::ChangeActor;
 use chrono::{DateTime, Utc};
@@ -13,7 +15,7 @@ pub(crate) async fn create_tx(
     tx: &mut Transaction<'_, MySql>,
     log: &ActivityLog,
 ) -> Result<(), DatabaseError> {
-    create_many_tx(tx, std::slice::from_ref(log)).await
+    create_many_tx(tx, slice::from_ref(log)).await
 }
 
 /// Insert the batch in input order.
@@ -168,11 +170,11 @@ mod tests {
         for filter in [
             ActivityLogFilter {
                 since: Some(DateTime::<Utc>::MIN_UTC),
-                ..ActivityLogFilter::default()
+                ..Default::default()
             },
             ActivityLogFilter {
                 until: Some(DateTime::<Utc>::MAX_UTC),
-                ..ActivityLogFilter::default()
+                ..Default::default()
             },
         ] {
             let rows = list_by_filter(&pool, &filter).await;

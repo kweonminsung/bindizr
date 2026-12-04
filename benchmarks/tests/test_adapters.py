@@ -27,7 +27,7 @@ def _http_response(status=200, data=None, message=""):
 
 
 class HttpAdapterTests(IsolatedAsyncioTestCase):
-    zone = "bench.example"
+    zone_name = "bench.example"
 
     def adapter(self, key):
         """Construct an HTTP adapter with a mock client."""
@@ -56,19 +56,19 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
             with self.subTest(record_type=record_type):
                 record = {"name": "mail", "type": record_type, "value": value}
                 adapter.session.get.return_value = _http_response(data={"status": "ok"})
-                handle = await adapter.create_record(self.zone, record)
+                handle = await adapter.create_record(self.zone_name, record)
                 found = {"name": "MAIL.BENCH.EXAMPLE.", "type": record_type, "rData": matching}
                 adapter.session.get.return_value = records([
                     {**found, "name": "other.bench.example"},
                     {**found, "type": "SOA"},
                     {**found, "rData": different},
                 ])
-                self.assertFalse(await adapter.get_record(self.zone, handle))
+                self.assertFalse(await adapter.get_record(self.zone_name, handle))
                 adapter.session.get.return_value = records([found])
-                self.assertTrue(await adapter.get_record(self.zone, handle))
+                self.assertTrue(await adapter.get_record(self.zone_name, handle))
                 self.assertEqual(adapter.session.get.call_args.kwargs["params"]["listZone"], "false")
                 adapter.session.get.return_value = records([])
-                self.assertFalse(await adapter.get_record(self.zone, handle))
+                self.assertFalse(await adapter.get_record(self.zone_name, handle))
 
     async def test_technitium_zone_setup_and_cleanup_check_api_status(self):
         """Reject setup failures and allow only the requested zone's absence during cleanup."""
@@ -76,24 +76,24 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
         refused = _http_response(data={"status": "error", "errorMessage": "Access was denied."})
         adapter.session.get.return_value = refused
         with self.assertRaisesRegex(RuntimeError, "/zones/create.*Access was denied"):
-            await adapter.create_zone(self.zone)
+            await adapter.create_zone(self.zone_name)
         self.assertEqual(adapter.session.get.call_count, 1)
 
         adapter.session.get.side_effect = [_http_response(data={"status": "ok"}), refused]
         with self.assertRaisesRegex(RuntimeError, "/zones/options/set.*Access was denied"):
-            await adapter.create_zone(self.zone)
+            await adapter.create_zone(self.zone_name)
         adapter.session.get.side_effect = None
 
         adapter.session.get.return_value = _http_response(
-            data={"status": "error", "errorMessage": f"No such zone was found: {self.zone}"},
+            data={"status": "error", "errorMessage": f"No such zone was found: {self.zone_name}"},
         )
-        await adapter.delete_zone(self.zone)
+        await adapter.delete_zone(self.zone_name)
         adapter.session.get.return_value = refused
         with self.assertRaisesRegex(RuntimeError, "/zones/delete.*Access was denied"):
-            await adapter.delete_zone(self.zone)
+            await adapter.delete_zone(self.zone_name)
         adapter.session.get.return_value = _http_response(status=503, message="unavailable")
         with self.assertRaisesRegex(RuntimeError, "/zones/delete 503"):
-            await adapter.delete_zone(self.zone)
+            await adapter.delete_zone(self.zone_name)
 
     async def test_technitium_record_delete_distinguishes_absence_from_failure(self):
         """Return False for a missing record and surface other API errors."""
@@ -102,12 +102,12 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
         adapter.session.get.return_value = _http_response(data={
             "status": "error", "errorMessage": "Cannot delete record: no such record exists.",
         })
-        self.assertFalse(await adapter.delete_record(self.zone, handle))
+        self.assertFalse(await adapter.delete_record(self.zone_name, handle))
         adapter.session.get.return_value = _http_response(
             data={"status": "error", "errorMessage": "Access was denied."},
         )
         with self.assertRaisesRegex(RuntimeError, "/zones/records/delete.*Access was denied"):
-            await adapter.delete_record(self.zone, handle)
+            await adapter.delete_record(self.zone_name, handle)
 
     async def test_zone_cleanup_surfaces_bindizr_and_powerdns_failures(self):
         """Only a successful deletion or a missing zone permits the next benchmark round."""
@@ -116,19 +116,19 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
             with self.subTest(adapter=key):
                 adapter = self.adapter(key)
                 adapter.session.delete.return_value = _http_response(status=status)
-                await adapter.delete_zone(self.zone)
+                await adapter.delete_zone(self.zone_name)
                 adapter.session.delete.return_value = _http_response(status=404, data=not_found)
-                await adapter.delete_zone(self.zone)
+                await adapter.delete_zone(self.zone_name)
                 adapter.session.delete.return_value = _http_response(status=500, message="failed")
                 with self.assertRaisesRegex(RuntimeError, "delete_zone 500: failed"):
-                    await adapter.delete_zone(self.zone)
+                    await adapter.delete_zone(self.zone_name)
 
         adapter = self.adapter("bindizr")
         adapter.session.delete.return_value = _http_response(
             status=404, data={"code": "UNEXPECTED"}, message="unexpected",
         )
         with self.assertRaisesRegex(RuntimeError, "delete_zone 404: unexpected"):
-            await adapter.delete_zone(self.zone)
+            await adapter.delete_zone(self.zone_name)
 
     async def test_powerdns_get_matches_exact_rrset(self):
         """Respect the RRset handle when the API returns different owners or types."""
@@ -141,9 +141,9 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
             {**rrset, "type": "AAAA"},
             {**rrset, "records": []},
         ]})
-        self.assertFalse(await adapter.get_record(self.zone, handle))
+        self.assertFalse(await adapter.get_record(self.zone_name, handle))
         adapter.session.get.return_value = _http_response(data={"rrsets": [rrset]})
-        self.assertTrue(await adapter.get_record(self.zone, handle))
+        self.assertTrue(await adapter.get_record(self.zone_name, handle))
         self.assertEqual(adapter.session.get.call_args.kwargs["params"],
                          {"rrset_name": name, "rrset_type": "A"})
 
@@ -151,10 +151,10 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
         """Allow an existing zone and fail on a rejected creation."""
         adapter = self.adapter("powerdns")
         adapter.session.post.return_value = _http_response(status=409)
-        await adapter.create_zone(self.zone)
+        await adapter.create_zone(self.zone_name)
         adapter.session.post.return_value = _http_response(status=422, message="invalid request")
         with self.assertRaisesRegex(RuntimeError, "create_zone 422: invalid request"):
-            await adapter.create_zone(self.zone)
+            await adapter.create_zone(self.zone_name)
 
 
 class AdapterTests(IsolatedAsyncioTestCase):
