@@ -5,6 +5,7 @@ use sqlx::{AssertSqlSafe, MySql, Pool};
 
 use crate::access_log::AccessLogFilter;
 use crate::error::DatabaseError;
+use crate::sql;
 
 /// Append an access log row.
 pub(crate) async fn create(pool: &Pool<MySql>, log: &AccessLog) -> Result<(), DatabaseError> {
@@ -73,12 +74,8 @@ pub(crate) async fn list_by_filter(
     .bind(filter.since)
     .bind(filter.until)
     .bind(filter.until)
-    .bind(filter.limit.map_or(i64::MAX, i64::from))
-    .bind(
-        filter
-            .offset
-            .map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX)),
-    )
+    .bind(sql::limit(filter.limit))
+    .bind(sql::offset(filter.offset))
     .fetch_all(&mut *connection)
     .await?;
 

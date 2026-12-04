@@ -1,11 +1,12 @@
 use bindizr_core::model::activity_log::ActivityLog;
 use bindizr_core::model::change::ChangeActor;
 use chrono::{DateTime, Utc};
-use sqlx::mysql::MySqlArguments;
-use sqlx::{Arguments, MySql, Pool, QueryBuilder, Transaction};
+use sqlx::{MySql, Pool, QueryBuilder, Transaction};
 
 use crate::activity_log::ActivityLogFilter;
 use crate::error::DatabaseError;
+use crate::mysql::query;
+use crate::sql;
 
 /// Insert one activity log row, assigning its id in the caller's transaction.
 pub(crate) async fn create_tx(
@@ -79,13 +80,9 @@ pub(crate) async fn list_by_filter(
         .push(" ")
         .push(filter.sort.order_by_sql(filter.order))
         .push(" LIMIT ")
-        .push_bind(filter.limit.map_or(i64::MAX, i64::from))
+        .push_bind(sql::limit(filter.limit))
         .push(" OFFSET ")
-        .push_bind(
-            filter
-                .offset
-                .map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX)),
-        );
+        .push_bind(sql::offset(filter.offset));
 
     Ok(query.build_query_as().fetch_all(pool).await?)
 }
@@ -104,19 +101,7 @@ fn query_with_filters(
     select: &str,
     filter: &ActivityLogFilter,
 ) -> Result<QueryBuilder<MySql>, DatabaseError> {
-    let mut sql = select.to_owned();
-    let mut arguments = MySqlArguments::default();
-    // MySQL timestamp encoding can fail, and push_bind would panic on that error.
-    for (bound, predicate) in [
-        (filter.since, " AND created_at >= ?"),
-        (filter.until, " AND created_at < ?"),
-    ] {
-        if let Some(bound) = bound {
-            arguments.add(bound).map_err(sqlx::Error::Encode)?;
-            sql.push_str(predicate);
-        }
-    }
-    let mut query = QueryBuilder::<MySql>::with_arguments(sql, arguments);
+    let mut query = query::with_time_window(select, "created_at", filter.since, filter.until)?;
 
     if let Some(entity) = &filter.entity {
         let prefix = format!("{entity}.");

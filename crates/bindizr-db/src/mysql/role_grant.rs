@@ -4,6 +4,7 @@ use chrono::Utc;
 use sqlx::{MySql, Pool, Transaction};
 
 use crate::error::DatabaseError;
+use crate::sql;
 
 /// Insert a role grant.
 pub(crate) async fn create_tx(
@@ -118,8 +119,8 @@ pub(crate) async fn list_by_role_id_with_zone(
         "#,
     )
     .bind(role_id)
-    .bind(limit.map_or(i64::MAX, i64::from))
-    .bind(offset.map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX)))
+    .bind(sql::limit(limit))
+    .bind(sql::offset(offset))
     .fetch_all(&mut *connection)
     .await?;
 

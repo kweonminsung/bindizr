@@ -5,7 +5,7 @@ use chrono::Utc;
 use sqlx::{Pool, Sqlite, Transaction};
 
 use crate::error::DatabaseError;
-use crate::sqlite;
+use crate::{sql, sqlite};
 
 /// Insert a secondary.
 pub(crate) async fn create_tx(
@@ -165,8 +165,8 @@ pub(crate) async fn list_all_with_notify_tsig_key(
         OFFSET ?
         "#,
     )
-    .bind(limit.map_or(i64::MAX, i64::from))
-    .bind(offset.map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX)))
+    .bind(sql::limit(limit))
+    .bind(sql::offset(offset))
     .fetch_all(&mut *connection)
     .await?;
 

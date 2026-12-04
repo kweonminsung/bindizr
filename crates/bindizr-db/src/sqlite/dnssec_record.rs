@@ -93,13 +93,10 @@ pub(crate) async fn delete_many_tx(
     const CHUNK: usize = 900;
 
     for chunk in record_ids.chunks(CHUNK) {
-        let mut query = QueryBuilder::<Sqlite>::new("DELETE FROM dnssec_records WHERE id IN (");
-        let mut ids = query.separated(", ");
-        for record_id in chunk {
-            ids.push_bind(record_id);
-        }
+        let mut query = QueryBuilder::<Sqlite>::new("DELETE FROM dnssec_records WHERE ");
+        sql::push_in(&mut query, "id", chunk);
 
-        query.push(")").build().execute(&mut **tx).await?;
+        query.build().execute(&mut **tx).await?;
     }
 
     Ok(())
@@ -294,12 +291,8 @@ pub(crate) async fn list_by_filter_with_zone(
     .bind(&search)
     .bind(filter.scope_role_id)
     .bind(filter.scope_role_id)
-    .bind(filter.limit.map_or(i64::MAX, i64::from))
-    .bind(
-        filter
-            .offset
-            .map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX)),
-    )
+    .bind(sql::limit(filter.limit))
+    .bind(sql::offset(filter.offset))
     .fetch_all(&mut *connection)
     .await?;
 

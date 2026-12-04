@@ -3,6 +3,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{Pool, QueryBuilder, Sqlite};
 
 use crate::error::DatabaseError;
+use crate::sql;
 use crate::transfer_log::TransferLogFilter;
 
 /// Append a transfer log row.
@@ -48,13 +49,9 @@ pub(crate) async fn list_by_filter_with_zone(
         .push(" ")
         .push(filter.sort.order_by_sql(filter.order))
         .push(" LIMIT ")
-        .push_bind(filter.limit.map_or(i64::MAX, i64::from))
+        .push_bind(sql::limit(filter.limit))
         .push(" OFFSET ")
-        .push_bind(
-            filter
-                .offset
-                .map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX)),
-        );
+        .push_bind(sql::offset(filter.offset));
 
     let logs = query
         .build_query_as::<TransferLogWithZone>()
@@ -109,27 +106,10 @@ fn push_filters(query: &mut QueryBuilder<Sqlite>, filter: &TransferLogFilter) {
         .push_bind(filter.until)
         .push(")");
 
-    match filter.client_ips.as_deref() {
-        // An empty list explicitly selects no rows.
-        Some([]) => {
-            query.push(" AND 1 = 0");
-        }
-        Some(client_ips) => {
-            query.push(" AND ");
-            push_client_ips(query, client_ips);
-        }
-        None => {}
+    if let Some(client_ips) = &filter.client_ips {
+        query.push(" AND ");
+        sql::push_in(query, "t.client_ip", client_ips);
     }
-}
-
-/// Match a nonempty list of client addresses.
-fn push_client_ips(query: &mut QueryBuilder<Sqlite>, client_ips: &[String]) {
-    query.push("t.client_ip IN (");
-    let mut addresses = query.separated(", ");
-    for client_ip in client_ips {
-        addresses.push_bind(client_ip);
-    }
-    query.push(")");
 }
 
 /// List the newest row of each zone any of `client_ips` asked for, with
@@ -153,7 +133,7 @@ pub(crate) async fn list_by_client_ips_with_zone_latest_per_zone(
             INNER JOIN zones z ON z.id = t.zone_id
             WHERE "#,
     );
-    push_client_ips(&mut query, client_ips);
+    sql::push_in(&mut query, "t.client_ip", client_ips);
     query.push(
         r#"
         ) latest

@@ -168,14 +168,9 @@ pub(crate) async fn list_by_record_types_tx(
     let mut query = QueryBuilder::<Sqlite>::new(
         "SELECT id, name, record_type, value, ttl, priority, created_at, zone_id FROM records WHERE zone_id = ",
     );
-    query.push_bind(zone_id).push(" AND record_type IN (");
-
-    let mut types = query.separated(", ");
-    for record_type in record_types {
-        types.push_bind(record_type);
-    }
-
-    query.push(") ORDER BY name, id");
+    query.push_bind(zone_id).push(" AND ");
+    sql::push_in(&mut query, "record_type", record_types);
+    query.push(" ORDER BY name, id");
     let records = query
         .build_query_as::<Record>()
         .fetch_all(&mut **tx)
@@ -216,14 +211,8 @@ pub(crate) async fn list_by_names_tx(
         let mut query = QueryBuilder::<Sqlite>::new(
             "SELECT id, name, record_type, value, ttl, priority, created_at, zone_id FROM records WHERE zone_id = ",
         );
-        query.push_bind(zone_id).push(" AND name IN (");
-
-        let mut owners = query.separated(", ");
-        for name in chunk {
-            owners.push_bind(name);
-        }
-
-        query.push(")");
+        query.push_bind(zone_id).push(" AND ");
+        sql::push_in(&mut query, "name", chunk);
         records.extend(
             query
                 .build_query_as::<Record>()
@@ -323,12 +312,8 @@ pub(crate) async fn list_by_filter_with_zone(
     .bind(&search)
     .bind(filter.scope_role_id)
     .bind(filter.scope_role_id)
-    .bind(filter.limit.map_or(i64::MAX, i64::from))
-    .bind(
-        filter
-            .offset
-            .map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX)),
-    )
+    .bind(sql::limit(filter.limit))
+    .bind(sql::offset(filter.offset))
     .fetch_all(&mut *connection)
     .await?;
 
@@ -471,13 +456,10 @@ pub(crate) async fn delete_many_tx(
     const CHUNK: usize = 900;
 
     for chunk in record_ids.chunks(CHUNK) {
-        let mut query = QueryBuilder::<Sqlite>::new("DELETE FROM records WHERE id IN (");
-        let mut ids = query.separated(", ");
-        for record_id in chunk {
-            ids.push_bind(record_id);
-        }
+        let mut query = QueryBuilder::<Sqlite>::new("DELETE FROM records WHERE ");
+        sql::push_in(&mut query, "id", chunk);
 
-        query.push(")").build().execute(&mut **tx).await?;
+        query.build().execute(&mut **tx).await?;
     }
 
     Ok(())

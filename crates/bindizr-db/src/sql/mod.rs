@@ -1,7 +1,9 @@
-//! Shared SQL filter fragments rendered from core types.
+//! Query fragments and argument preparation shared by database backends.
+//! Backend modules own complete statements, execution, and transactions.
 
 mod grant;
 mod sort;
+pub(crate) mod zone_history;
 
 use bindizr_core::dns::name::OwnerName;
 use bindizr_core::model::record::NAME_LIKE_RECORD_TYPES;
@@ -11,6 +13,39 @@ pub use sort::{
     AccessLogSortField, ActivityLogSortField, ParseSortError, RecordSortField, SortOrder,
     TransferLogSortField, ZoneSortField,
 };
+use sqlx::{Database, Encode, QueryBuilder, Type};
+
+/// Return the LIMIT value, treating an omitted limit as unbounded.
+pub(crate) fn limit(value: Option<u32>) -> i64 {
+    value.map_or(i64::MAX, i64::from)
+}
+
+/// Return the OFFSET value, clamped to the signed range the drivers accept.
+pub(crate) fn offset(value: Option<u64>) -> i64 {
+    value.map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX))
+}
+
+/// Match any of the bound values. An empty list matches no rows.
+pub(crate) fn push_in<'value, DB, T>(
+    query: &mut QueryBuilder<DB>,
+    column: &'static str,
+    values: &'value [T],
+) where
+    DB: Database,
+    &'value T: Encode<'value, DB> + Type<DB>,
+{
+    if values.is_empty() {
+        query.push("1 = 0");
+        return;
+    }
+
+    query.push(column).push(" IN (");
+    let mut bindings = query.separated(", ");
+    for value in values {
+        bindings.push_bind(value);
+    }
+    query.push(")");
+}
 
 /// Return the latest expiry any policy's re-sign window can reach: the constant
 /// a query seeks the index on. Saturates, which only makes that filter a no-op.
