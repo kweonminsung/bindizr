@@ -1,7 +1,8 @@
 use bindizr_core::model::activity_log::ActivityLog;
 use bindizr_core::model::change::ChangeActor;
 use chrono::{DateTime, Utc};
-use sqlx::{MySql, Pool, QueryBuilder, Transaction};
+use sqlx::mysql::MySqlArguments;
+use sqlx::{Arguments, MySql, Pool, QueryBuilder, Transaction};
 
 use crate::activity_log::ActivityLogFilter;
 use crate::error::DatabaseError;
@@ -23,7 +24,7 @@ pub(crate) async fn create_many_tx(
     const CHUNK: usize = 500;
 
     for chunk in logs.chunks(CHUNK) {
-        let mut query = QueryBuilder::<MySql>::new(
+        let mut builder = QueryBuilder::<MySql>::new(
             r#"
             INSERT INTO activity_log (
                 operation, result, target_name, zone_name, record_id,
@@ -31,23 +32,29 @@ pub(crate) async fn create_many_tx(
             )
             "#,
         );
-        query.push_values(chunk, |mut row, log| {
-            let (actor_kind, actor_name) = log.actor.as_ref().map(ChangeActor::as_columns).unzip();
-            row.push_bind(log.operation.as_str())
-                .push_bind(log.result.as_str())
-                .push_bind(&log.target.name)
-                .push_bind(&log.target.zone_name)
-                .push_bind(log.target.record_id)
-                .push_bind(&log.target.record_name)
-                .push_bind(&log.target.record_type)
-                .push_bind(log.source.as_str())
-                .push_bind(actor_kind)
-                .push_bind(actor_name)
-                .push_bind(log.created_at)
-                .push_bind(&log.detail);
+        builder.push_values(chunk, |mut row, _| {
+            row.push("?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?");
         });
 
-        query.build().execute(&mut **tx).await?;
+        let mut query = sqlx::query(builder.sql());
+        for log in chunk {
+            let (actor_kind, actor_name) = log.actor.as_ref().map(ChangeActor::as_columns).unzip();
+            query = query
+                .bind(log.operation.as_str())
+                .bind(log.result.as_str())
+                .bind(&log.target.name)
+                .bind(&log.target.zone_name)
+                .bind(log.target.record_id)
+                .bind(&log.target.record_name)
+                .bind(&log.target.record_type)
+                .bind(log.source.as_str())
+                .bind(actor_kind)
+                .bind(actor_name)
+                .bind(log.created_at)
+                .bind(&log.detail);
+        }
+
+        query.execute(&mut **tx).await?;
     }
 
     Ok(())
@@ -58,7 +65,7 @@ pub(crate) async fn list_by_filter(
     pool: &Pool<MySql>,
     filter: &ActivityLogFilter,
 ) -> Result<Vec<ActivityLog>, DatabaseError> {
-    let mut query = QueryBuilder::<MySql>::new(
+    let mut query = query_with_filters(
         r#"
         SELECT id, operation, result, target_name, zone_name, record_id,
                record_name, record_type, source, actor_kind, actor_name,
@@ -66,8 +73,8 @@ pub(crate) async fn list_by_filter(
         FROM activity_log
         WHERE TRUE
         "#,
-    );
-    push_filters(&mut query, filter);
+        filter,
+    )?;
     query
         .push(" ")
         .push(filter.sort.order_by_sql(filter.order))
@@ -88,13 +95,29 @@ pub(crate) async fn count_by_filter(
     pool: &Pool<MySql>,
     filter: &ActivityLogFilter,
 ) -> Result<u64, DatabaseError> {
-    let mut query = QueryBuilder::<MySql>::new("SELECT COUNT(*) FROM activity_log WHERE TRUE");
-    push_filters(&mut query, filter);
+    let mut query = query_with_filters("SELECT COUNT(*) FROM activity_log WHERE TRUE", filter)?;
     Ok(query.build_query_scalar::<i64>().fetch_one(pool).await? as u64)
 }
 
-/// Add the same filter predicates to listing and count statements.
-fn push_filters(query: &mut QueryBuilder<MySql>, filter: &ActivityLogFilter) {
+/// Build a listing or count query with the same activity filters.
+fn query_with_filters(
+    select: &str,
+    filter: &ActivityLogFilter,
+) -> Result<QueryBuilder<MySql>, DatabaseError> {
+    let mut sql = select.to_owned();
+    let mut arguments = MySqlArguments::default();
+    // MySQL timestamp encoding can fail, and push_bind would panic on that error.
+    for (bound, predicate) in [
+        (filter.since, " AND created_at >= ?"),
+        (filter.until, " AND created_at < ?"),
+    ] {
+        if let Some(bound) = bound {
+            arguments.add(bound).map_err(sqlx::Error::Encode)?;
+            sql.push_str(predicate);
+        }
+    }
+    let mut query = QueryBuilder::<MySql>::with_arguments(sql, arguments);
+
     if let Some(entity) = &filter.entity {
         let prefix = format!("{entity}.");
         query
@@ -128,12 +151,8 @@ fn push_filters(query: &mut QueryBuilder<MySql>, filter: &ActivityLogFilter) {
     if let Some(record_type) = &filter.record_type {
         query.push(" AND record_type = ").push_bind(record_type);
     }
-    if let Some(since) = filter.since {
-        query.push(" AND created_at >= ").push_bind(since);
-    }
-    if let Some(until) = filter.until {
-        query.push(" AND created_at < ").push_bind(until);
-    }
+
+    Ok(query)
 }
 
 /// Prune activity log rows before the cutoff.
@@ -147,4 +166,46 @@ pub(crate) async fn prune_older_than(
         .await?;
 
     Ok(result.rows_affected())
+}
+
+#[cfg(test)]
+mod tests {
+    use sqlx::mysql::{MySqlConnectOptions, MySqlPoolOptions};
+
+    use super::*;
+
+    /// Verify that both queries return errors for dates the MySQL driver cannot encode.
+    #[tokio::test]
+    async fn activity_log_queries_return_encoding_errors_for_unrepresentable_dates() {
+        let pool = MySqlPoolOptions::new().connect_lazy_with(MySqlConnectOptions::new());
+        pool.close().await;
+
+        for filter in [
+            ActivityLogFilter {
+                since: Some(DateTime::<Utc>::MIN_UTC),
+                ..ActivityLogFilter::default()
+            },
+            ActivityLogFilter {
+                until: Some(DateTime::<Utc>::MAX_UTC),
+                ..ActivityLogFilter::default()
+            },
+        ] {
+            let rows = list_by_filter(&pool, &filter).await;
+            assert!(
+                matches!(
+                    rows,
+                    Err(DatabaseError::QueryFailed(sqlx::Error::Encode(_)))
+                ),
+                "list with {filter:?} returned {rows:?}"
+            );
+            let count = count_by_filter(&pool, &filter).await;
+            assert!(
+                matches!(
+                    count,
+                    Err(DatabaseError::QueryFailed(sqlx::Error::Encode(_)))
+                ),
+                "count with {filter:?} returned {count:?}"
+            );
+        }
+    }
 }

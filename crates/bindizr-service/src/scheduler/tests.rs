@@ -49,6 +49,27 @@ async fn stop_joins_disabled_worker_without_starting_a_pass() {
     );
 }
 
+/// Verify that a pass finishes when each retention cutoff predates all representable timestamps.
+#[tokio::test]
+async fn retention_finishes_pass_with_unrepresentable_cutoffs() {
+    let (cx, _) = context(0).await;
+    let mut config = (*cx.config()).clone();
+    config.history.max_days = u32::MAX;
+    config.activity_log.max_days = u32::MAX;
+    config.access_log.max_days = u32::MAX;
+    config.transfer_log.max_days = u32::MAX;
+    cx.set_config(config);
+
+    run_scheduler_pass(&cx).await;
+
+    assert!(
+        cx.metrics()
+            .encode()
+            .unwrap()
+            .contains("bindizr_dnssec_scheduler_runs_total{result=\"ok\"} 1")
+    );
+}
+
 /// Verify that shutdown waits for the current database pass and skips ticks
 /// accumulated during that pass.
 #[tokio::test]

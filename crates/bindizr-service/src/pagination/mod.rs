@@ -3,7 +3,7 @@
 use std::str::FromStr;
 
 use bindizr_db::ParseSortError;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Datelike, Utc};
 
 use crate::error::ServiceError;
 use crate::text;
@@ -25,11 +25,23 @@ pub(crate) fn validate_page_limit(limit: Option<u32>) -> Result<(), ServiceError
     Ok(())
 }
 
-/// Validate a listing's time window: `since` must come before `until`.
+/// Validate the UTC bounds and ordering of a listing's time window.
 pub(crate) fn validate_time_window(
     since: Option<DateTime<Utc>>,
     until: Option<DateTime<Utc>>,
 ) -> Result<(), ServiceError> {
+    // SQLite text comparisons rely on fixed-width UTC years. This range also
+    // keeps negative years out of MySQL's timestamp encoder.
+    for (name, bound) in [("since", since), ("until", until)] {
+        if let Some(bound) = bound
+            && !(0..=9999).contains(&bound.year())
+        {
+            return Err(ServiceError::invalid_input(format!(
+                "{name} must have a four-digit UTC year"
+            )));
+        }
+    }
+
     if let (Some(since), Some(until)) = (since, until)
         && since >= until
     {

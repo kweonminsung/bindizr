@@ -56,6 +56,37 @@ fn page_limit_accepts_absence_and_rejects_out_of_range() {
     }
 }
 
+/// Verify that both ends of the four-digit UTC year range remain usable.
+#[test]
+fn time_window_accepts_four_digit_utc_years() {
+    let since = DateTime::parse_from_rfc3339("0000-01-01T00:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let until = DateTime::parse_from_rfc3339("9999-12-31T23:59:59Z")
+        .unwrap()
+        .with_timezone(&Utc);
+
+    validate_time_window(Some(since), Some(until)).unwrap();
+}
+
+/// Verify that offsets cannot move a query bound outside the UTC text range.
+#[test]
+fn time_window_rejects_offsets_that_produce_extended_utc_years() {
+    let before_range = DateTime::parse_from_rfc3339("0000-01-01T00:00:00+01:00")
+        .unwrap()
+        .with_timezone(&Utc);
+    let after_range = DateTime::parse_from_rfc3339("9999-12-31T23:30:00-01:00")
+        .unwrap()
+        .with_timezone(&Utc);
+
+    for (since, until) in [(Some(before_range), None), (None, Some(after_range))] {
+        assert_eq!(
+            validate_time_window(since, until).unwrap_err().code(),
+            ErrorCode::InvalidInput
+        );
+    }
+}
+
 /// Verify that joined metadata pages preserve role filters, all-zone grants, key names, and counts.
 #[tokio::test]
 async fn management_metadata_pages_keep_names_filters_and_cardinalities() {
