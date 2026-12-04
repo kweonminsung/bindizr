@@ -6,7 +6,7 @@ use bindizr_db::LockLevel;
 
 use crate::authorization::Caller;
 use crate::error::ServiceError;
-use crate::{Context, dnssec, serial, transaction, zone};
+use crate::{Context, activity, dnssec, serial, transaction, zone};
 
 /// Advance a named zone's serial for a manual NOTIFY and save its signed version atomically.
 /// Report whether the locked zone was still enabled and could be bumped.
@@ -41,7 +41,7 @@ pub(super) async fn bump_zone_serial(
         dnssec::sign_zone_tx(&mut tx, &zone, new_serial).await?;
         zone::advance_serial_tx(&mut tx, &zone, new_serial, caller.change_origin()).await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::ZoneNotify,
             zone::activity_target(&zone.name),

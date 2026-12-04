@@ -2,11 +2,12 @@ use bindizr_core::config::{DatabaseConfig, SqliteConfig};
 use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult, ActivityTarget};
 use bindizr_core::model::change::{ChangeActor, ChangeSource};
 use chrono::TimeDelta;
+use tempfile::TempDir;
 
 use super::*;
 
 /// Open an isolated WAL database to let readers query during a write.
-async fn database(directory: &tempfile::TempDir) -> Db {
+async fn database(directory: &TempDir) -> Db {
     Db::connect(&DatabaseConfig {
         sqlite: SqliteConfig {
             file_path: directory
@@ -15,12 +16,13 @@ async fn database(directory: &tempfile::TempDir) -> Db {
                 .display()
                 .to_string(),
         },
-        ..DatabaseConfig::default()
+        ..Default::default()
     })
     .await
     .unwrap()
 }
 
+/// Build a record update event with a fixed timestamp.
 fn record_log(record_id: i32) -> ActivityLog {
     ActivityLog {
         id: 0,
@@ -42,15 +44,14 @@ fn record_log(record_id: i32) -> ActivityLog {
     }
 }
 
-/// Keep uncommitted events out of listings and preserve the order of a batch
-/// spanning multiple insert statements, even when its timestamps are tied.
+/// Verify that only committed events are listed in batch order, even across inserts with tied timestamps.
 #[tokio::test]
-async fn activity_log_list_committed_batches_in_order() {
+async fn activity_log_lists_committed_batches_in_order() {
     let directory = tempfile::tempdir().unwrap();
     let db = database(&directory).await;
     let filter = ActivityLogFilter {
         order: SortOrder::Asc,
-        ..ActivityLogFilter::default()
+        ..Default::default()
     };
     let mut tx = db.begin().await.unwrap();
     create_tx(&mut tx, &record_log(10)).await.unwrap();
@@ -59,9 +60,9 @@ async fn activity_log_list_committed_batches_in_order() {
     tx.rollback().await.unwrap();
     assert!(list_by_filter(&db, &filter).await.unwrap().is_empty());
 
-    let events = (1..=501).map(record_log).collect::<Vec<_>>();
+    let logs: Vec<_> = (1..=501).map(record_log).collect();
     let mut tx = db.begin().await.unwrap();
-    create_many_tx(&mut tx, &events).await.unwrap();
+    create_many_tx(&mut tx, &logs).await.unwrap();
     tx.commit().await.unwrap();
 
     assert_eq!(count_by_filter(&db, &filter).await.unwrap(), 501);
@@ -90,9 +91,9 @@ async fn activity_log_list_committed_batches_in_order() {
     assert!(first.id < last[0].id && last[0].id < last[1].id);
 }
 
-/// Reopening and pruning the log preserve unique ids for later activity.
+/// Verify that new events receive unique IDs after pruning and reopening the database.
 #[tokio::test]
-async fn activity_log_keep_ids_across_restart_and_pruning() {
+async fn activity_log_keeps_ids_across_restart_and_pruning() {
     let directory = tempfile::tempdir().unwrap();
     let db = database(&directory).await;
     let filter = ActivityLogFilter::default();
@@ -105,7 +106,7 @@ async fn activity_log_keep_ids_across_restart_and_pruning() {
         prune_older_than(&db, event.created_at + TimeDelta::seconds(1))
             .await
             .unwrap(),
-        1,
+        1
     );
     drop(db);
 
@@ -127,9 +128,9 @@ async fn activity_log_keep_ids_across_restart_and_pruning() {
     );
 }
 
-/// A filtered page and its total use the same predicates and a stable sort.
+/// Verify that filtered pages and counts agree and tied rows have a stable order.
 #[tokio::test]
-async fn activity_log_filter_targets_results_and_dates() {
+async fn activity_log_filters_targets_results_and_dates() {
     let directory = tempfile::tempdir().unwrap();
     let db = database(&directory).await;
     let first = record_log(1);
@@ -143,7 +144,7 @@ async fn activity_log_filter_targets_results_and_dates() {
         operation: ActivityOperation::RoleGrantCreate,
         target: ActivityTarget {
             name: Some("example.test".to_string()),
-            ..ActivityTarget::default()
+            ..Default::default()
         },
         ..record_log(4)
     };
@@ -172,7 +173,7 @@ async fn activity_log_filter_targets_results_and_dates() {
     assert_eq!(count_by_filter(&db, &filter).await.unwrap(), 2);
     assert_eq!(
         list_by_filter(&db, &filter).await.unwrap(),
-        [ActivityLog { id: 1, ..first }],
+        [ActivityLog { id: 1, ..first }]
     );
 
     filter.until = Some(last.created_at);
@@ -182,7 +183,7 @@ async fn activity_log_filter_targets_results_and_dates() {
     let named_filter = ActivityLogFilter {
         entity: Some("role_grant".to_string()),
         name: Some("example.test".to_string()),
-        ..ActivityLogFilter::default()
+        ..Default::default()
     };
     let matching = list_by_filter(&db, &named_filter).await.unwrap();
     assert_eq!(matching.len(), 1);

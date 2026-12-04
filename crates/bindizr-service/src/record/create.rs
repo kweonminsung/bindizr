@@ -11,7 +11,7 @@ use crate::error::ServiceError;
 use crate::record::ParsedRecord;
 use crate::types::{CreateRecordRequest, RecordDiffResponse, RecordResponse, WriteRecordResponse};
 use crate::zone::diff;
-use crate::{Context, dnssec, notify, record, serial, transaction, zone};
+use crate::{Context, activity, dnssec, notify, record, serial, transaction, zone};
 
 /// Create a record, bumping the zone serial and recording an ADD change
 /// for IXFR. `caller` is authorized against the zone this tx locked.
@@ -119,7 +119,7 @@ pub async fn create(
         // Advance the serial once so IXFR consumers detect the change
         zone::advance_serial_tx(&mut tx, &zone, new_serial, caller.change_origin()).await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::RecordCreate,
             record::activity_target(&zone.name, &created_record),

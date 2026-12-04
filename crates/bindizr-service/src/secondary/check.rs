@@ -81,7 +81,7 @@ pub async fn check(
         result,
         ActivityTarget {
             name: Some(response.secondary.name.clone()),
-            ..ActivityTarget::default()
+            ..Default::default()
         },
         caller.change_origin(),
     )

@@ -153,7 +153,7 @@ async fn notify_reports_only_serials_it_advanced() {
         .await
         .unwrap();
     assert!(
-        !bump_zone_serial(&cx, &caller, &selected.name)
+        !serial::bump_zone_serial(&cx, &caller, &selected.name)
             .await
             .unwrap()
     );

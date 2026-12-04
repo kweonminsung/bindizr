@@ -146,7 +146,7 @@ pub async fn enable(
         )
         .await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecEnable,
             zone::activity_target(&signed.zone.name),
@@ -382,7 +382,7 @@ pub async fn disable(
         bindizr_db::zone::update_dnssec_policy_id_tx(&mut tx, signed.zone.id, None).await?;
         zone::advance_serial_tx(&mut tx, &signed.zone, new_serial, caller.change_origin()).await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecDisable,
             zone::activity_target(&signed.zone.name),
@@ -435,7 +435,7 @@ pub async fn sign(
                 .is_some();
 
         if changed {
-            crate::activity::save_tx(
+            activity::save_tx(
                 &mut tx,
                 ActivityOperation::DnssecSign,
                 zone::activity_target(&signed.zone.name),

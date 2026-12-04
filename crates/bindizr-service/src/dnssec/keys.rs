@@ -18,7 +18,7 @@ use crate::types::{
     DnssecKeyMaterialResponse, DnssecStatusResponse, ExportDnssecKeysResponse,
     ImportDnssecKeysRequest,
 };
-use crate::{Context, dnssec, dnssec_policy, notify, transaction, zone};
+use crate::{Context, activity, dnssec, dnssec_policy, notify, transaction, zone};
 
 /// Export the zone's keys as BIND file contents (`K*.key` / `K*.private`).
 pub async fn export_keys(
@@ -192,7 +192,7 @@ pub async fn import_keys(
         )
         .await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecImportKeys,
             zone::activity_target(&signed.zone.name),

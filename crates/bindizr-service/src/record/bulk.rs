@@ -13,7 +13,7 @@ use crate::types::{
     CreateBulkRecordsRequest, CreateBulkRecordsResponse, RecordDiffResponse, RecordResponse,
 };
 use crate::zone::diff;
-use crate::{Context, dnssec, notify, record, serial, time, transaction, zone};
+use crate::{Context, activity, dnssec, notify, record, serial, time, transaction, zone};
 
 /// Per-stage timings, emitted as one debug summary after commit + NOTIFY.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -192,7 +192,7 @@ pub async fn create_bulk(
 
             timings.serial_ms = time::elapsed_ms(started);
 
-            crate::activity::save_many_tx(
+            activity::save_many_tx(
                 &mut tx,
                 ActivityOperation::RecordBulkCreate,
                 created_records

@@ -166,7 +166,7 @@ async fn management_metadata_pages_keep_names_filters_and_cardinalities() {
             .collect::<Vec<_>>(),
         ["b-credential", "a-credential"]
     );
-    let keys = tsig_key::list(
+    let tsig_keys = tsig_key::list(
         &cx,
         &caller,
         &TsigKeyFilter {
@@ -177,8 +177,8 @@ async fn management_metadata_pages_keep_names_filters_and_cardinalities() {
     )
     .await
     .unwrap();
-    assert_eq!(keys.pagination.total, 2);
-    assert_eq!(keys.items[0].name, "b-credential");
+    assert_eq!(tsig_keys.pagination.total, 2);
+    assert_eq!(tsig_keys.items[0].name, "b-credential");
     let grants = role::grant::list(
         &cx,
         &caller,

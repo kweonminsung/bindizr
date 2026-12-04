@@ -16,7 +16,7 @@ use crate::error::ServiceError;
 use crate::external_dns::change_set::{RecordSetOperation, ZoneChangeSet, ZoneOperations};
 use crate::external_dns::{change_set, policy};
 use crate::types::{ApplyExternalDnsChangesRequest, ApplyExternalDnsChangesResponse};
-use crate::{Context, dnssec, notify, record, serial, time, transaction, zone};
+use crate::{Context, activity, dnssec, notify, record, serial, time, transaction, zone};
 
 /// Apply all zones' ExternalDNS changes atomically, advancing serial/history
 /// once per changed zone.
@@ -181,7 +181,7 @@ pub async fn apply_changes(
         }
 
         // Publish only after all affected zones have been written and versioned.
-        crate::activity::save_operations_tx(&mut tx, activities, caller.change_origin()).await?;
+        activity::save_operations_tx(&mut tx, activities, caller.change_origin()).await?;
 
         Ok((changed_zones, added, deleted))
     }

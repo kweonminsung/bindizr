@@ -252,12 +252,12 @@ async fn fake_server(behavior: ServerBehavior) -> SocketAddr {
             let query = &buffer[..len];
             let response = match &udp_behavior {
                 ServerBehavior::DsTruncatedOverUdp { .. } => {
-                    build_response(query, FLAG_AA | FLAG_TC, 0, &[], &[])
+                    Some(build_response(query, FLAG_AA | FLAG_TC, 0, &[], &[]))
                 }
-                other => match build_full_response(query, other) {
-                    Some(response) => response,
-                    None => continue,
-                },
+                other => build_full_response(query, other),
+            };
+            let Some(response) = response else {
+                continue;
             };
 
             let _ = socket.send_to(&response, peer).await;

@@ -29,6 +29,7 @@ const MAX_CACHED_HOSTS: u64 = 1024;
 struct AddressExpiry;
 
 impl Expiry<String, Vec<IpAddr>> for AddressExpiry {
+    /// Select the cache lifetime for a new resolution.
     fn expire_after_create(
         &self,
         _key: &String,
@@ -43,6 +44,7 @@ impl Expiry<String, Vec<IpAddr>> for AddressExpiry {
         })
     }
 
+    /// Restart the cache lifetime using the replacement resolution.
     fn expire_after_update(
         &self,
         key: &String,
@@ -195,7 +197,10 @@ mod tests {
             )
             .await
         );
-        assert_eq!(cache.entries.get("missing.example:53").await, Some(vec![]));
+        assert_eq!(
+            cache.entries.get("missing.example:53").await,
+            Some(Vec::new())
+        );
         assert_eq!(
             cache.entries.get("bind9.example:53").await,
             Some(vec![client_ip])
@@ -209,7 +214,10 @@ mod tests {
         let key = "bind9.example:53".to_string();
         let addr = "192.0.2.10".parse().unwrap();
 
-        for (addrs, ttl) in [(vec![addr], RESOLVED_TTL), (vec![], RESOLVE_FAILURE_TTL)] {
+        for (addrs, ttl) in [
+            (vec![addr], RESOLVED_TTL),
+            (Vec::new(), RESOLVE_FAILURE_TTL),
+        ] {
             assert_eq!(
                 AddressExpiry.expire_after_create(&key, &addrs, now),
                 Some(ttl)

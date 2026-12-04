@@ -395,19 +395,19 @@ async fn external_dns_changes_apply_and_stay_idempotent() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|item| {
-            item["target"]["zone_name"] == zone_name && item["operation"] == "record.create"
+        .filter(|log| {
+            log["target"]["zone_name"] == zone_name && log["operation"] == "record.create"
         })
         .collect();
     assert_eq!(changes.len(), 3, "{activity}");
     assert!(
-        changes.iter().all(|item| {
-            item["result"] == "changed"
-                && item["source"] == "api"
-                && item["target"]["record_name"] == "app"
-                && item["target"]["record_id"]
+        changes.iter().all(|log| {
+            log["result"] == "changed"
+                && log["source"] == "api"
+                && log["target"]["record_name"] == "app"
+                && log["target"]["record_id"]
                     .as_i64()
-                    .is_some_and(|id| id > 0)
+                    .is_some_and(|record_id| record_id > 0)
         }),
         "{activity}"
     );
@@ -420,7 +420,7 @@ async fn external_dns_changes_apply_and_stay_idempotent() {
             .as_array()
             .unwrap()
             .iter()
-            .filter(|item| item["operation"] == "external_dns.apply")
+            .filter(|log| log["operation"] == "external_dns.apply")
             .count(),
         1,
         "{activity}"

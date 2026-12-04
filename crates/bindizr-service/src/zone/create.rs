@@ -8,7 +8,7 @@ use chrono::Utc;
 use crate::authorization::Caller;
 use crate::error::ServiceError;
 use crate::types::{CreateZoneRequest, WriteZoneResponse, ZoneResponse};
-use crate::{Context, Transaction, notify, serial, text, transaction, ttl, zone};
+use crate::{Context, Transaction, activity, notify, serial, text, transaction, ttl, zone};
 
 /// Create a zone and NOTIFY the catalog; add an ordinary apex NS naming MNAME
 /// unless opted out. Additional NS records are caller-managed.
@@ -76,7 +76,7 @@ pub async fn create(
         )
         .await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::ZoneCreate,
             zone::activity_target(&created_zone.name),

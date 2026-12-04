@@ -25,7 +25,9 @@ use crate::types::{
     RollbackZoneSummaryResponse, Run, VersionRecordResponse, ZoneVersionResponse,
 };
 use crate::zone::diff;
-use crate::{Context, Transaction, dnssec, notify, pagination, record, serial, transaction, zone};
+use crate::{
+    Context, Transaction, activity, dnssec, notify, pagination, record, serial, transaction, zone,
+};
 
 /// Validate that a serial is diffable: only if it is the current serial or has a version.
 async fn validate_serial_diffable_tx(
@@ -332,7 +334,7 @@ pub async fn rollback(
         dnssec::sign_zone_tx(&mut tx, &restored_zone, new_serial).await?;
         zone::save_version_tx(&mut tx, &restored_zone, new_serial, caller.change_origin()).await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::ZoneRollback,
             zone::activity_target(&restored_zone.name),

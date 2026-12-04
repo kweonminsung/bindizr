@@ -12,7 +12,7 @@ use crate::types::{
     DeleteRecordsRequest, DeleteRecordsResponse, RecordDiffResponse, RecordResponse, Run,
 };
 use crate::zone::diff;
-use crate::{Context, dnssec, notify, record, serial, transaction, zone};
+use crate::{Context, activity, dnssec, notify, record, serial, transaction, zone};
 
 /// Delete a record by id, bumping the zone serial and recording a DEL
 /// change for IXFR. `caller` is authorized against the row this tx locked.
@@ -84,7 +84,7 @@ pub async fn delete(
             RecordDiffResponse::default()
         };
 
-        let response = build_delete_response(&zone, caller, run, deleted, diff);
+        let response = build_delete_response(caller, &zone, run, deleted, diff);
 
         if run.is_dry_run() {
             return Ok((response, zone.name));
@@ -98,7 +98,7 @@ pub async fn delete(
         // Advance the serial once so IXFR consumers detect the change
         zone::advance_serial_tx(&mut tx, &zone, new_serial, caller.change_origin()).await?;
 
-        crate::activity::save_tx(
+        activity::save_tx(
             &mut tx,
             ActivityOperation::RecordDelete,
             record::activity_target(&zone.name, &existing_record),
@@ -196,7 +196,7 @@ pub async fn delete_matching(
             RecordDiffResponse::default()
         };
 
-        let response = build_delete_response(&zone, caller, run, &matched, diff);
+        let response = build_delete_response(caller, &zone, run, &matched, diff);
         if run.is_dry_run() || matched.is_empty() {
             return Ok(response);
         }
@@ -209,7 +209,7 @@ pub async fn delete_matching(
         // Once for the whole set, so IXFR consumers see one step.
         zone::advance_serial_tx(&mut tx, &zone, new_serial, caller.change_origin()).await?;
 
-        crate::activity::save_many_tx(
+        activity::save_many_tx(
             &mut tx,
             ActivityOperation::RecordDelete,
             matched
@@ -244,8 +244,8 @@ pub async fn delete_matching(
 
 /// Project the deletion through the caller's read grants, while counting every matched row.
 fn build_delete_response(
-    zone: &Zone,
     caller: &Caller,
+    zone: &Zone,
     run: Run,
     deleted: &[Record],
     diff: RecordDiffResponse,

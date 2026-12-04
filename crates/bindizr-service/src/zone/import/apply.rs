@@ -21,7 +21,7 @@ use crate::types::{
 use crate::zone::import::plan::{DesiredRecord, ImportPlan};
 use crate::zone::import::{ImportOptions, ImportSource, MissingZoneAction};
 use crate::zone::{diff, import};
-use crate::{Context, dnssec, notify, record, serial, time, transaction, ttl, zone};
+use crate::{Context, activity, dnssec, notify, record, serial, time, transaction, ttl, zone};
 
 /// Resolve a new zone from the imported SOA and configured creation defaults.
 fn prepare_zone(
@@ -362,7 +362,7 @@ pub(crate) async fn apply_import(
 
         let changed = will_apply && (has_changes || zone_missing);
         if changed {
-            crate::activity::save_tx(
+            activity::save_tx(
                 &mut tx,
                 ActivityOperation::ZoneImport,
                 zone::activity_target(&zone.name),

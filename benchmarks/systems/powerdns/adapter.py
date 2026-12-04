@@ -10,7 +10,7 @@ from pathlib import Path
 import aiohttp
 
 from adapters.base import DnsAdapter, Endpoint
-from lib import docker
+from lib import docker, zonefile
 
 HERE = Path(__file__).resolve().parent
 
@@ -81,7 +81,7 @@ class PowerDnsAdapter(DnsAdapter):
 
     async def create_zone(self, zone_name: str) -> None:
         """Create the zone used by the benchmark."""
-        fqdn_zone_name = zone_name if zone_name.endswith(".") else zone_name + "."
+        fqdn_zone_name = zonefile.with_trailing_dot(zone_name)
         body = {
             "name": fqdn_zone_name,
             "kind": "Native",
@@ -94,7 +94,7 @@ class PowerDnsAdapter(DnsAdapter):
 
     async def delete_zone(self, zone_name: str) -> None:
         """Remove the benchmark zone and its records."""
-        fqdn_zone_name = zone_name if zone_name.endswith(".") else zone_name + "."
+        fqdn_zone_name = zonefile.with_trailing_dot(zone_name)
         async with self.session.delete(self.base + f"/zones/{fqdn_zone_name}") as response:
             if response.status not in (200, 204, 404):
                 raise RuntimeError(f"delete_zone {response.status}: {await response.text()}")
@@ -102,7 +102,7 @@ class PowerDnsAdapter(DnsAdapter):
     async def _patch(self, zone_name: str, name: str, record_type: str, changetype: str,
                      record: dict | None) -> bool:
         """Submit a record-group change through the PowerDNS API."""
-        fqdn_zone_name = zone_name if zone_name.endswith(".") else zone_name + "."
+        fqdn_zone_name = zonefile.with_trailing_dot(zone_name)
         rrset = {"name": self._fqdn(zone_name, name), "type": record_type, "changetype": changetype}
 
         if changetype == "REPLACE":
@@ -121,7 +121,7 @@ class PowerDnsAdapter(DnsAdapter):
 
     async def import_records(self, zone_name: str, records: list[dict]) -> None:
         """Import records in batched PowerDNS PATCH requests for throughput."""
-        fqdn_zone_name = zone_name if zone_name.endswith(".") else zone_name + "."
+        fqdn_zone_name = zonefile.with_trailing_dot(zone_name)
         batch = 500
 
         for start in range(0, len(records), batch):
@@ -141,7 +141,7 @@ class PowerDnsAdapter(DnsAdapter):
     async def get_record(self, zone_name: str, handle: str) -> bool:
         """Check whether the record identified by the handle is present."""
         fqdn, record_type = handle.rsplit("|", 1)
-        fqdn_zone_name = zone_name if zone_name.endswith(".") else zone_name + "."
+        fqdn_zone_name = zonefile.with_trailing_dot(zone_name)
         params = {"rrset_name": fqdn, "rrset_type": record_type}
         async with self.session.get(self.base + f"/zones/{fqdn_zone_name}", params=params) as response:
             if response.status == 404:

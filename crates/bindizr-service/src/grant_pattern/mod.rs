@@ -2,10 +2,10 @@
 //! Core's `grant_pattern` owns the name grammar and matching.
 
 use bindizr_core::dns::name::{OwnerName, ParseNameError, ZoneName};
-use bindizr_core::model::grant_pattern::{MATCH_ANY, ParsePatternOwnerError, parse_pattern_owner};
+use bindizr_core::model::grant_pattern::{self, MATCH_ANY, ParsePatternOwnerError};
 
 use crate::error::ServiceError;
-use crate::record;
+use crate::{record, text};
 
 /// Derive a domain filter, which includes the name and all its descendants.
 /// Skip patterns whose root is already too long to be an owner in this zone.
@@ -18,7 +18,7 @@ pub(crate) fn pattern_domain(
     }
 
     let name_part = pattern.strip_prefix("*.").unwrap_or(pattern);
-    let owner = parse_pattern_owner(name_part).map_err(|source| {
+    let owner = grant_pattern::parse_pattern_owner(name_part).map_err(|source| {
         ServiceError::internal_with_source("invalid stored record name pattern", source)
     })?;
 
@@ -34,7 +34,7 @@ pub(crate) fn pattern_domain(
 
 /// Normalize and validate a record name pattern; `None` grants all names.
 pub(crate) fn normalize_pattern(value: Option<&str>) -> Result<String, ServiceError> {
-    let Some(raw) = value.map(str::trim).filter(|raw| !raw.is_empty()) else {
+    let Some(raw) = text::trim_optional(value) else {
         return Ok(MATCH_ANY.to_string());
     };
 
@@ -44,7 +44,7 @@ pub(crate) fn normalize_pattern(value: Option<&str>) -> Result<String, ServiceEr
 
     let name_part = raw.strip_prefix("*.").unwrap_or(raw);
 
-    let owner = parse_pattern_owner(name_part).map_err(|source| {
+    let owner = grant_pattern::parse_pattern_owner(name_part).map_err(|source| {
         let message = match source {
             ParsePatternOwnerError::Name(ParseNameError::Absolute)
             | ParsePatternOwnerError::Wildcard => format!(
@@ -64,7 +64,7 @@ pub(crate) fn normalize_pattern(value: Option<&str>) -> Result<String, ServiceEr
 
 /// Normalize and validate a record type list; `None` grants all types.
 pub(crate) fn normalize_types(value: Option<&str>) -> Result<String, ServiceError> {
-    let Some(raw) = value.map(str::trim).filter(|raw| !raw.is_empty()) else {
+    let Some(raw) = text::trim_optional(value) else {
         return Ok(MATCH_ANY.to_string());
     };
 

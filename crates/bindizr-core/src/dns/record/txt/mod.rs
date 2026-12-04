@@ -145,8 +145,8 @@ impl TxtRecordValue {
         // Every constructor validated the chain, so the walk cannot fail.
         let chunks = char_strings(&self.0).expect("TXT RDATA validated at construction");
         chunks
-            .iter()
-            .map(|chunk| to_quoted_charstr(chunk))
+            .into_iter()
+            .map(to_quoted_charstr)
             .collect::<Vec<_>>()
             .join(" ")
     }

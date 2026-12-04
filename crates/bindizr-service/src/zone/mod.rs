@@ -49,6 +49,6 @@ pub(crate) use version::{advance_serial_tx, save_version_tx};
 pub(crate) fn activity_target(zone_name: &ZoneName) -> ActivityTarget {
     ActivityTarget {
         zone_name: Some(zone_name.to_string()),
-        ..ActivityTarget::default()
+        ..Default::default()
     }
 }

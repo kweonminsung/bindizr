@@ -4,13 +4,13 @@ use std::net::IpAddr;
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::{ConfigError, TlsFiles, default_listen_addr, validate_tls_pair};
+use crate::config::{self, ConfigError, TlsFiles};
 
 /// HTTP API server settings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ApiConfig {
-    #[serde(default = "default_listen_addr")]
+    #[serde(default = "config::default_listen_addr")]
     pub listen_addr: IpAddr,
     #[serde(default = "default_api_listen_port")]
     pub listen_port: u16,
@@ -46,7 +46,7 @@ impl Default for ApiConfig {
     /// Build the default HTTP listener and API settings.
     fn default() -> Self {
         Self {
-            listen_addr: default_listen_addr(),
+            listen_addr: config::default_listen_addr(),
             listen_port: default_api_listen_port(),
             authentication_required: default_authentication_required(),
             metrics_enabled: default_metrics_enabled(),
@@ -86,7 +86,7 @@ impl ApiTlsConfig {
     fn validate(&self) -> Result<(), ConfigError> {
         // Half a pair would serve plain HTTP on a port the operator means to
         // be HTTPS, which no later error would reveal.
-        validate_tls_pair(
+        config::validate_tls_pair(
             "api.tls",
             self.cert_file.as_deref(),
             self.key_file.as_deref(),

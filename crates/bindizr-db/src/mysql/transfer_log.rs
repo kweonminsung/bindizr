@@ -186,11 +186,11 @@ mod tests {
         for filter in [
             TransferLogFilter {
                 since: Some(DateTime::<Utc>::MIN_UTC),
-                ..TransferLogFilter::default()
+                ..Default::default()
             },
             TransferLogFilter {
                 until: Some(DateTime::<Utc>::MAX_UTC),
-                ..TransferLogFilter::default()
+                ..Default::default()
             },
         ] {
             let rows = list_by_filter_with_zone(&pool, &filter).await;
@@ -222,7 +222,7 @@ mod tests {
                     since: Some(DateTime::UNIX_EPOCH),
                     until: DateTime::from_timestamp(1, 0),
                     client_ips: Some(vec!["192.0.2.1".to_string()]),
-                    ..TransferLogFilter::default()
+                    ..Default::default()
                 },
                 3,
             ),
@@ -231,7 +231,7 @@ mod tests {
                     until: DateTime::from_timestamp(1, 0),
                     zone_name: Some(ZoneName::parse("example.test").unwrap()),
                     result: Some(TransferResult::Ok),
-                    ..TransferLogFilter::default()
+                    ..Default::default()
                 },
                 3,
             ),

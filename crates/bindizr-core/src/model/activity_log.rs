@@ -46,12 +46,12 @@ macro_rules! activity_operations {
             pub fn entity(self) -> &'static str {
                 self.as_str().split('.').next().unwrap_or_default()
             }
-
         }
 
         impl FromStr for ActivityOperation {
             type Err = ParseActivityOperationError;
 
+            /// Parse a canonical operation name.
             fn from_str(value: &str) -> Result<Self, Self::Err> {
                 match value {
                     $($name => Ok(Self::$operation),)+
@@ -107,6 +107,7 @@ activity_operations! {
 }
 
 impl fmt::Display for ActivityOperation {
+    /// Write the canonical operation name.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
@@ -130,6 +131,7 @@ impl utoipa::ToSchema for ActivityOperation {}
 impl TryFrom<String> for ActivityOperation {
     type Error = ParseActivityOperationError;
 
+    /// Parse the operation from its stored name.
     fn try_from(value: String) -> Result<Self, Self::Error> {
         value.parse()
     }
@@ -169,6 +171,7 @@ impl ActivityResult {
 }
 
 impl fmt::Display for ActivityResult {
+    /// Write the canonical result name.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
@@ -177,6 +180,7 @@ impl fmt::Display for ActivityResult {
 impl FromStr for ActivityResult {
     type Err = ParseActivityResultError;
 
+    /// Parse a canonical result name.
     fn from_str(value: &str) -> Result<Self, Self::Err> {
         match value {
             "changed" => Ok(Self::Changed),
@@ -192,6 +196,7 @@ impl FromStr for ActivityResult {
 impl TryFrom<String> for ActivityResult {
     type Error = ParseActivityResultError;
 
+    /// Parse the result from its stored name.
     fn try_from(value: String) -> Result<Self, Self::Error> {
         value.parse()
     }
@@ -241,6 +246,7 @@ mod tests {
 
     use super::*;
 
+    /// Verify that every operation uses the same name in JSON and text.
     #[test]
     fn activity_operation_spells_itself_once() {
         for &operation in ActivityOperation::ALL {
@@ -254,6 +260,7 @@ mod tests {
         }
     }
 
+    /// Verify that every result uses the same name in JSON and text.
     #[test]
     fn activity_result_spells_itself_once() {
         for result in ActivityResult::ALL {

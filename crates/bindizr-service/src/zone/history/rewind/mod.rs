@@ -66,16 +66,17 @@ fn undo_changes(records: Vec<Record>, changes: &[ZoneChange]) -> Vec<RecordData>
         let key = record.match_key();
 
         match change.operation {
-            ChangeOperation::Add => match state.get_mut(&key).and_then(Vec::pop) {
-                Some(_) => {}
+            ChangeOperation::Add => {
                 // Tolerated: history anomalies (e.g. rows removed outside
                 // the change log) must not brick the rewind.
-                None => log::warn!(
-                    "No matching record to undo ADD of '{}' {} during rewind",
-                    change.record_name,
-                    change.record_type
-                ),
-            },
+                if state.get_mut(&key).and_then(Vec::pop).is_none() {
+                    log::warn!(
+                        "No matching record to undo ADD of '{}' {} during rewind",
+                        change.record_name,
+                        change.record_type
+                    );
+                }
+            }
             ChangeOperation::Delete => {
                 // The recorded row existed before this serial; restore it.
                 state.entry(key).or_default().push(record);

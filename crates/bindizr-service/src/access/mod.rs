@@ -193,12 +193,7 @@ fn normalize_filter(
 ) -> Result<bindizr_db::access_log::AccessLogFilter, ServiceError> {
     let source = text::parse_optional::<AccessSource>(filter.source.as_deref())?;
     let result = text::parse_optional::<AccessResult>(filter.result.as_deref())?;
-    let actor_name = filter
-        .actor_name
-        .as_deref()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(str::to_ascii_lowercase);
+    let actor_name = text::trim_optional(filter.actor_name.as_deref()).map(str::to_ascii_lowercase);
     let client_ip =
         text::normalize_ip_address(filter.client_ip.as_deref())?.map(|ip| ip.to_string());
 

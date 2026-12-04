@@ -81,19 +81,16 @@ pub(crate) async fn wait_for_dns_records(
     );
 
     for attempt in 1..=120 {
-        match query_dns_records(port, name, record_type) {
-            Ok(records)
-                if records
-                    .iter()
-                    .filter(|record| record.record_type == record_type)
-                    .count()
-                    == expected_count
-                    && matches_dns_values(record_type, expected, &records) =>
-            {
-                eprintln!("{name} type {record_type} propagated through 127.0.0.1:{port}.");
-                return;
-            }
-            _ => {}
+        if let Ok(records) = query_dns_records(port, name, record_type)
+            && records
+                .iter()
+                .filter(|record| record.record_type == record_type)
+                .count()
+                == expected_count
+            && matches_dns_values(record_type, expected, &records)
+        {
+            eprintln!("{name} type {record_type} propagated through 127.0.0.1:{port}.");
+            return;
         }
 
         if attempt % 10 == 0 {

@@ -6,15 +6,15 @@ use serde_json::{Value, json};
 
 use crate::common::{TestApp, TestAppOptions};
 
-/// List the rows `query` selects, newest first, with the total the page reports.
-async fn list_activity_log(app: &TestApp, query: &str) -> (Vec<Value>, u64) {
+/// List the activity logs selected by `query` and return the total for all pages.
+async fn list_activity_logs(app: &TestApp, query: &str) -> (Vec<Value>, u64) {
     let (status, body) = app
         .send_request(Method::GET, &format!("/logs/activity?{query}"), None)
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    let items = body["items"].as_array().unwrap().clone();
-    (items, body["pagination"]["total"].as_u64().unwrap())
+    let logs = body["items"].as_array().unwrap().clone();
+    (logs, body["pagination"]["total"].as_u64().unwrap())
 }
 
 /// Verify that every management change leaves one row naming the object,
@@ -150,7 +150,7 @@ async fn activity_log_records_management_changes_with_their_actor() {
     assert_eq!(status, StatusCode::CONFLICT);
 
     // The role and its grant share the role's name; newest first.
-    let (logs, total) = list_activity_log(&app, &format!("name={role_name}")).await;
+    let (logs, total) = list_activity_logs(&app, &format!("name={role_name}")).await;
 
     assert_eq!(total, 2, "{logs:?}");
     assert_eq!(logs[0]["operation"], "role_grant.create");
@@ -194,7 +194,7 @@ async fn activity_log_records_management_changes_with_their_actor() {
     ];
 
     for (entity, name, operations) in expected_operations {
-        let (logs, total) = list_activity_log(&app, &format!("entity={entity}&name={name}")).await;
+        let (logs, total) = list_activity_logs(&app, &format!("entity={entity}&name={name}")).await;
 
         assert_eq!(total, operations.len() as u64, "{entity} {name}: {logs:?}");
         let listed: Vec<&str> = logs
@@ -207,7 +207,7 @@ async fn activity_log_records_management_changes_with_their_actor() {
     }
 
     // The detail: what a change set, or what an update moved.
-    let (logs, _) = list_activity_log(&app, &format!("entity=token&name={token_name}")).await;
+    let (logs, _) = list_activity_logs(&app, &format!("entity=token&name={token_name}")).await;
 
     assert_eq!(
         logs[0]["detail"],
@@ -215,7 +215,7 @@ async fn activity_log_records_management_changes_with_their_actor() {
     );
 
     let (logs, _) =
-        list_activity_log(&app, &format!("entity=secondary&name={secondary_name}")).await;
+        list_activity_logs(&app, &format!("entity=secondary&name={secondary_name}")).await;
 
     assert!(logs[0]["detail"].is_null(), "{logs:?}");
     assert_eq!(logs[1]["detail"], "enabled true -> false");
@@ -225,11 +225,11 @@ async fn activity_log_records_management_changes_with_their_actor() {
     );
 
     let (logs, _) =
-        list_activity_log(&app, &format!("entity=dnssec_policy&name={policy_name}")).await;
+        list_activity_logs(&app, &format!("entity=dnssec_policy&name={policy_name}")).await;
 
     assert_eq!(logs[1]["detail"], "signature_validity_days 14 -> 21");
 
-    let (logs, _) = list_activity_log(&app, &format!("entity=zone&name={zone_name}")).await;
+    let (logs, _) = list_activity_logs(&app, &format!("entity=zone&name={zone_name}")).await;
 
     assert_eq!(
         logs[0]["detail"],
@@ -240,7 +240,7 @@ async fn activity_log_records_management_changes_with_their_actor() {
     );
 
     // Any column, either direction; newest first by default.
-    let (logs, _) = list_activity_log(
+    let (logs, _) = list_activity_logs(
         &app,
         &format!("entity=secondary&name={secondary_name}&sort=operation&order=asc"),
     )
@@ -256,7 +256,7 @@ async fn activity_log_records_management_changes_with_their_actor() {
     );
 
     let (logs, _) =
-        list_activity_log(&app, &format!("name={role_name}&sort=created_at&order=asc")).await;
+        list_activity_logs(&app, &format!("name={role_name}&sort=created_at&order=asc")).await;
 
     assert_eq!(logs[0]["operation"], "role.create");
     assert_eq!(logs[1]["operation"], "role_grant.create");
@@ -276,7 +276,7 @@ async fn activity_log_records_management_changes_with_their_actor() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["code"], "INVALID_INPUT");
 
-    let (_, total) = list_activity_log(&app, "since=2100-01-01T00:00:00Z").await;
+    let (_, total) = list_activity_logs(&app, "since=2100-01-01T00:00:00Z").await;
 
     assert_eq!(total, 0);
 
@@ -291,7 +291,7 @@ async fn activity_log_records_management_changes_with_their_actor() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["code"], "INVALID_INPUT");
 
-    let (logs, _) = list_activity_log(&app, &format!("name={role_name}&limit=1")).await;
+    let (logs, _) = list_activity_logs(&app, &format!("name={role_name}&limit=1")).await;
 
     assert_eq!(logs.len(), 1);
 }
@@ -315,7 +315,7 @@ async fn activity_log_records_dnssec_settings_changes() {
 
     assert_eq!(status, StatusCode::OK, "{body}");
 
-    let (logs, total) = list_activity_log(
+    let (logs, total) = list_activity_logs(
         &app,
         &format!("operation=dnssec.update&zone_name={zone_name}"),
     )
@@ -377,7 +377,7 @@ async fn activity_log_requires_log_read_in_all_zones() {
     app.set_auth_token(scoped_token);
 
     let (logs, total) =
-        list_activity_log(&app, &format!("entity=role_grant&name={scoped_name}")).await;
+        list_activity_logs(&app, &format!("entity=role_grant&name={scoped_name}")).await;
 
     assert_eq!(total, 1, "{logs:?}");
     assert_eq!(logs[0]["operation"], "role_grant.create");
@@ -665,19 +665,19 @@ async fn activity_log_lists_committed_operations_from_api_and_socket() {
         empty["operations"]
     );
 
-    let (initial, offset) = list_activity_log(&app, "order=asc").await;
+    let (initial, offset) = list_activity_logs(&app, "order=asc").await;
     assert!(
         initial
             .iter()
-            .any(|item| item["operation"] == "token.create" && item["source"] == "socket"),
+            .any(|log| log["operation"] == "token.create" && log["source"] == "socket"),
         "socket token creation should already be visible: {initial:?}"
     );
 
-    let zone = app.zone_name("activity.example");
+    let zone_name = app.zone_name("activity.example");
     let mut request = json!({
-        "name": zone,
-        "mname": format!("ns.{zone}"),
-        "rname": format!("hostmaster@{zone}"),
+        "name": zone_name,
+        "mname": format!("ns.{zone_name}"),
+        "rname": format!("hostmaster@{zone_name}"),
         "dry_run": true,
     });
     let (status, preview) = app
@@ -696,7 +696,7 @@ async fn activity_log_lists_committed_operations_from_api_and_socket() {
             Method::POST,
             "/records",
             Some(json!({
-                "zone_name": zone,
+                "zone_name": zone_name,
                 "name": "www",
                 "type": "A",
                 "value": "192.0.2.61",
@@ -705,27 +705,28 @@ async fn activity_log_lists_committed_operations_from_api_and_socket() {
         .await;
     assert_eq!(status, StatusCode::CREATED, "{record}");
 
-    let role = format!("{}-activity", app.namespace());
-    app.run_cli_success(&["role", "create", &role], None).await;
+    let role_name = format!("{}-activity", app.namespace());
+    app.run_cli_success(&["role", "create", &role_name], None)
+        .await;
 
-    let mut ids = Vec::new();
+    let mut log_ids = Vec::new();
     for (index, (operation, source, target)) in [
-        ("zone.create", "api", json!({ "zone_name": zone })),
+        ("zone.create", "api", json!({ "zone_name": zone_name })),
         (
             "record.create",
             "api",
             json!({
-                "zone_name": zone,
+                "zone_name": zone_name,
                 "record_id": record["record"]["id"],
                 "record_type": "A",
             }),
         ),
-        ("role.create", "socket", json!({ "name": role })),
+        ("role.create", "socket", json!({ "name": role_name })),
     ]
     .into_iter()
     .enumerate()
     {
-        let (items, total) = list_activity_log(
+        let (logs, total) = list_activity_logs(
             &app,
             &format!(
                 "result=changed&order=asc&offset={}&limit=1",
@@ -734,22 +735,22 @@ async fn activity_log_lists_committed_operations_from_api_and_socket() {
         )
         .await;
         assert_eq!(total, offset + 3);
-        assert_eq!(items.len(), 1, "{items:?}");
-        let item = &items[0];
-        assert_eq!(item["operation"], operation);
-        assert_eq!(item["result"], "changed");
-        assert_eq!(item["source"], source);
+        assert_eq!(logs.len(), 1, "{logs:?}");
+        let log = &logs[0];
+        assert_eq!(log["operation"], operation);
+        assert_eq!(log["result"], "changed");
+        assert_eq!(log["source"], source);
         let expected_actor = if source == "api" {
             json!({ "kind": "token", "name": actor })
         } else {
             Value::Null
         };
-        assert_eq!(item["actor"], expected_actor);
+        assert_eq!(log["actor"], expected_actor);
         for (key, value) in target.as_object().unwrap() {
-            assert_eq!(&item["target"][key], value, "{item}");
+            assert_eq!(&log["target"][key], value, "{log}");
         }
-        assert!(!item.to_string().contains("192.0.2.61"), "{item}");
-        ids.push(item["id"].as_i64().unwrap());
+        assert!(!log.to_string().contains("192.0.2.61"), "{log}");
+        log_ids.push(log["id"].as_i64().unwrap());
     }
 
     let output = app
@@ -767,8 +768,8 @@ async fn activity_log_lists_committed_operations_from_api_and_socket() {
             .as_array()
             .unwrap()
             .iter()
-            .map(|item| item["id"].as_i64().unwrap())
+            .map(|log| log["id"].as_i64().unwrap())
             .collect::<Vec<_>>(),
-        ids.into_iter().rev().collect::<Vec<_>>(),
+        log_ids.into_iter().rev().collect::<Vec<_>>()
     );
 }
