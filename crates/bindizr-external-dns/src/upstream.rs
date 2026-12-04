@@ -5,7 +5,7 @@ use std::time::Duration;
 use std::{fmt, fs, io};
 
 use reqwest::{Certificate, Client, Method, RequestBuilder, Response, StatusCode};
-use rustls::crypto::ring;
+use rustls::ClientConfig;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -99,9 +99,9 @@ impl UpstreamClient {
         timeout_secs: u64,
         ca_file: Option<&str>,
     ) -> Result<Self, BuildClientError> {
-        // reqwest builds no rustls client without a process-level provider;
-        // Err means one is installed already.
-        let _ = ring::default_provider().install_default();
+        // reqwest needs a process provider. The rustls builder installs the one
+        // selected by Cargo features on first use.
+        let _ = ClientConfig::builder();
         let mut builder = Client::builder().timeout(Duration::from_secs(timeout_secs));
 
         // Added to the system roots rather than replacing them, so one private

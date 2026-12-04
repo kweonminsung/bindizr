@@ -4,7 +4,7 @@
 use std::sync::{Arc, PoisonError, RwLock};
 
 use bindizr_core::config::{Config, TlsFiles};
-use rustls::crypto::ring;
+use rustls::ServerConfig;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem};
 use rustls::server::{ClientHello, ResolvesServerCert};
@@ -92,7 +92,8 @@ fn load_certified_key(files: TlsFiles<'_>) -> Result<CertifiedKey, LoadCertifica
         }
     })?;
 
-    CertifiedKey::from_der(certificates, key, &ring::default_provider()).map_err(|source| {
+    let config = ServerConfig::builder();
+    CertifiedKey::from_der(certificates, key, config.crypto_provider()).map_err(|source| {
         LoadCertificateError::Pair {
             cert_file: files.cert_file.to_string(),
             key_file: files.key_file.to_string(),
