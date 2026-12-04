@@ -18,10 +18,9 @@ use bindizr_core::logger::Logger;
 use clap::Parser;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{self, Signal, SignalKind};
-use tokio::sync::watch;
-use tokio::sync::watch::Receiver;
 use tokio::task::{JoinError, JoinHandle, JoinSet};
 use tokio::time;
+use tokio_util::sync::CancellationToken;
 
 use crate::config::{AdapterConfig, Cli};
 use crate::metrics::AdapterMetrics;
@@ -119,12 +118,13 @@ pub async fn execute() {
         adapter_config.health_listen_addr
     );
 
-    // Both servers watch one flag, so a signal or a failed server stops both.
-    let stop = watch::channel(false).0;
+    // A signal or a failed server stops both listeners.
+    let stop = CancellationToken::new();
+    let _stop_on_drop = stop.clone().drop_guard();
     let webhook = axum::serve(webhook_listener, server::webhook_router(state.clone()))
-        .with_graceful_shutdown(wait_for_stop(stop.subscribe()));
+        .with_graceful_shutdown(stop.clone().cancelled_owned());
     let health = axum::serve(health_listener, server::health_router(state))
-        .with_graceful_shutdown(wait_for_stop(stop.subscribe()));
+        .with_graceful_shutdown(stop.clone().cancelled_owned());
     let mut servers = Servers::new();
     watch(&mut servers, "Webhook", tokio::spawn(webhook.into_future()));
     watch(&mut servers, "Health", tokio::spawn(health.into_future()));
@@ -149,7 +149,7 @@ pub async fn execute() {
 
     // Answer what external-dns already sent before going: a severed reply
     // leaves it unable to tell an applied change from a dropped one.
-    let _ = stop.send(true);
+    stop.cancel();
 
     let drained = time::timeout(DRAIN_TIMEOUT, async {
         while let Some(result) = servers.join_next().await {
@@ -173,15 +173,6 @@ pub async fn execute() {
     // restart only what failed brings the adapter back.
     if failed {
         process::exit(1);
-    }
-}
-
-/// Resolve once the adapter is asked to stop.
-async fn wait_for_stop(mut stop: Receiver<bool>) {
-    while !*stop.borrow_and_update() {
-        if stop.changed().await.is_err() {
-            break;
-        }
     }
 }
 

@@ -25,6 +25,7 @@ ring.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 utoipa.workspace = true
 
 [dev-dependencies]

@@ -1,15 +1,14 @@
 //! The signal every front end stops on.
 
 use std::future::Future;
+use std::sync::Arc;
 
-use tokio::sync::watch;
-use tokio::sync::watch::Sender;
+use tokio_util::sync::{CancellationToken, DropGuard};
 
-/// A watch, not a broadcast, so a server that subscribes after the trigger
-/// still sees it.
+/// A shutdown signal that also fires when its last owner drops it.
 #[derive(Debug, Clone)]
 pub(crate) struct Shutdown {
-    stop_tx: Sender<bool>,
+    signal: Arc<DropGuard>,
 }
 
 impl Default for Shutdown {
@@ -23,26 +22,18 @@ impl Shutdown {
     /// Create a shared shutdown signal.
     pub(crate) fn new() -> Self {
         Self {
-            stop_tx: watch::channel(false).0,
+            signal: Arc::new(CancellationToken::new().drop_guard()),
         }
     }
 
     /// Signal all listeners to begin shutdown.
     pub(crate) fn trigger(&self) {
-        self.stop_tx.send_replace(true);
+        self.signal.token().cancel();
     }
 
     /// Resolve once [`Shutdown::trigger`] has been called, before or after.
     pub(crate) fn waiter(&self) -> impl Future<Output = ()> + Send + 'static {
-        let mut stop_rx = self.stop_tx.subscribe();
-
-        async move {
-            // `changed` only reports transitions, so test the current value first.
-            if *stop_rx.borrow_and_update() {
-                return;
-            }
-            let _ = stop_rx.changed().await;
-        }
+        self.signal.token().clone().cancelled_owned()
     }
 }
 
@@ -68,6 +59,25 @@ mod tests {
         let waiter = early.waiter();
         early.trigger();
 
+        time::timeout(Duration::from_secs(1), waiter).await.unwrap();
+    }
+
+    /// Verify that the waiter observes the last signal owner's drop and does not own the signal.
+    #[tokio::test(start_paused = true)]
+    async fn waiter_finishes_when_the_last_signal_owner_drops() {
+        let shutdown = Shutdown::new();
+        let other = shutdown.clone();
+        let waiter = shutdown.waiter();
+        tokio::pin!(waiter);
+
+        drop(shutdown);
+        assert!(
+            time::timeout(Duration::from_secs(1), &mut waiter)
+                .await
+                .is_err()
+        );
+
+        drop(other);
         time::timeout(Duration::from_secs(1), waiter).await.unwrap();
     }
 }

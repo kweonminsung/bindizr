@@ -1,18 +1,20 @@
 use std::sync::Arc;
 
+use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router, routing};
 use bindizr_service::types::{ErrorResponse, PermissionsResponse};
 use bindizr_service::{Context, permission};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
 use crate::api::extract::RequestCaller;
 
 /// Build the permission API routes.
-pub(crate) fn routes() -> Router<Arc<Context>> {
-    Router::new().route("/permissions", routing::get(get_permissions))
+pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+    OpenApiRouter::default().routes(routes!(get_permissions))
 }
 
 /// Report what the request's caller may do.

@@ -1,8 +1,9 @@
-use bindizr_core::model::transfer::{TransferLog, TransferLogWithZone, TransferResult};
+use bindizr_core::model::transfer::{TransferLog, TransferLogWithZone};
 use chrono::{DateTime, Utc};
-use sqlx::{AssertSqlSafe, MySql, Pool};
+use sqlx::{MySql, Pool, QueryBuilder};
 
 use crate::error::DatabaseError;
+use crate::mysql::query;
 use crate::sql;
 use crate::transfer_log::TransferLogFilter;
 
@@ -36,60 +37,24 @@ pub(crate) async fn list_by_filter_with_zone(
     pool: &Pool<MySql>,
     filter: &TransferLogFilter,
 ) -> Result<Vec<TransferLogWithZone>, DatabaseError> {
-    let mut connection = pool.acquire().await?;
-
-    let client_ips = filter.client_ips.as_deref().unwrap_or_default();
-    // An empty address list selects nothing; `IN ()` is not valid SQL.
-    let client_ip_clause = match &filter.client_ips {
-        Some(client_ips) if client_ips.is_empty() => "AND 1 = 0".to_string(),
-        Some(client_ips) => format!(
-            "AND t.client_ip IN ({})",
-            sql::placeholders(client_ips.len())
-        ),
-        None => String::new(),
-    };
-    let result = filter.result.map(TransferResult::as_str);
-
-    let order_by = filter.sort.order_by_sql(filter.order);
-
-    let mut query = sqlx::query_as::<_, TransferLogWithZone>(AssertSqlSafe(format!(
+    let mut query = query_with_filters(
         r#"
         SELECT t.client_ip, t.zone_id, t.kind, t.result, t.transport, t.incremental, t.serial, t.created_at, t.error_code, z.name AS zone_name
         FROM transfer_log t
         INNER JOIN zones z ON z.id = t.zone_id
-        WHERE (? IS NULL OR z.name = ?)
-          AND (? IS NULL OR t.result = ?)
-          AND (? IS NULL OR t.created_at >= ?)
-          AND (? IS NULL OR t.created_at < ?)
-          {client_ip_clause}
-        {order_by}
-        LIMIT ? OFFSET ?
-        "#
-    )))
-    .bind(&filter.zone_name)
-    .bind(&filter.zone_name)
-    .bind(result)
-    .bind(result)
-    .bind(filter.since)
-    .bind(filter.since)
-    .bind(filter.until)
-    .bind(filter.until);
+        WHERE TRUE
+        "#,
+        filter,
+    )?;
+    query
+        .push(" ")
+        .push(filter.sort.order_by_sql(filter.order))
+        .push(" LIMIT ")
+        .push_bind(sql::limit(filter.limit))
+        .push(" OFFSET ")
+        .push_bind(sql::offset(filter.offset));
 
-    for client_ip in client_ips {
-        query = query.bind(client_ip);
-    }
-
-    let logs = query
-        .bind(filter.limit.map_or(i64::MAX, i64::from))
-        .bind(
-            filter
-                .offset
-                .map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX)),
-        )
-        .fetch_all(&mut *connection)
-        .await?;
-
-    Ok(logs)
+    Ok(query.build_query_as().fetch_all(pool).await?)
 }
 
 /// Count the rows `filter` selects, its paging aside.
@@ -97,48 +62,39 @@ pub(crate) async fn count_by_filter(
     pool: &Pool<MySql>,
     filter: &TransferLogFilter,
 ) -> Result<u64, DatabaseError> {
-    let mut connection = pool.acquire().await?;
-
-    let client_ips = filter.client_ips.as_deref().unwrap_or_default();
-    // An empty address list selects nothing; `IN ()` is not valid SQL.
-    let client_ip_clause = match &filter.client_ips {
-        Some(client_ips) if client_ips.is_empty() => "AND 1 = 0".to_string(),
-        Some(client_ips) => format!(
-            "AND t.client_ip IN ({})",
-            sql::placeholders(client_ips.len())
-        ),
-        None => String::new(),
-    };
-    let result = filter.result.map(TransferResult::as_str);
-
-    let mut query = sqlx::query_scalar::<_, i64>(AssertSqlSafe(format!(
+    let mut query = query_with_filters(
         r#"
         SELECT COUNT(*)
         FROM transfer_log t
         INNER JOIN zones z ON z.id = t.zone_id
-        WHERE (? IS NULL OR z.name = ?)
-          AND (? IS NULL OR t.result = ?)
-          AND (? IS NULL OR t.created_at >= ?)
-          AND (? IS NULL OR t.created_at < ?)
-          {client_ip_clause}
-        "#
-    )))
-    .bind(&filter.zone_name)
-    .bind(&filter.zone_name)
-    .bind(result)
-    .bind(result)
-    .bind(filter.since)
-    .bind(filter.since)
-    .bind(filter.until)
-    .bind(filter.until);
+        WHERE TRUE
+        "#,
+        filter,
+    )?;
 
-    for client_ip in client_ips {
-        query = query.bind(client_ip);
+    Ok(query.build_query_scalar::<i64>().fetch_one(pool).await? as u64)
+}
+
+/// Build a listing or count query with the same transfer filters.
+fn query_with_filters(
+    select: &str,
+    filter: &TransferLogFilter,
+) -> Result<QueryBuilder<MySql>, DatabaseError> {
+    let mut query = query::with_time_window(select, "t.created_at", filter.since, filter.until)?;
+
+    if let Some(zone_name) = &filter.zone_name {
+        query.push(" AND z.name = ").push_bind(zone_name);
+    }
+    if let Some(result) = filter.result {
+        query.push(" AND t.result = ").push_bind(result.as_str());
     }
 
-    let count = query.fetch_one(&mut *connection).await?;
+    if let Some(client_ips) = &filter.client_ips {
+        query.push(" AND ");
+        sql::push_in(&mut query, "t.client_ip", client_ips);
+    }
 
-    Ok(count as u64)
+    Ok(query)
 }
 
 /// List the newest row of each zone any of `client_ips` asked for, with
@@ -147,14 +103,12 @@ pub(crate) async fn list_by_client_ips_with_zone_latest_per_zone(
     pool: &Pool<MySql>,
     client_ips: &[String],
 ) -> Result<Vec<TransferLogWithZone>, DatabaseError> {
-    // An empty address list selects nothing; `IN ()` is not valid SQL.
     if client_ips.is_empty() {
         return Ok(Vec::new());
     }
 
     let mut connection = pool.acquire().await?;
-
-    let sql = format!(
+    let mut query = QueryBuilder::<MySql>::new(
         r#"
         SELECT client_ip, zone_id, kind, result, transport, incremental, serial, created_at, error_code, zone_name
         FROM (
@@ -162,20 +116,21 @@ pub(crate) async fn list_by_client_ips_with_zone_latest_per_zone(
                 ROW_NUMBER() OVER (PARTITION BY t.zone_id ORDER BY t.created_at DESC, t.id DESC) AS recency
             FROM transfer_log t
             INNER JOIN zones z ON z.id = t.zone_id
-            WHERE t.client_ip IN ({})
+            WHERE "#,
+    );
+    sql::push_in(&mut query, "t.client_ip", client_ips);
+    query.push(
+        r#"
         ) latest
         WHERE recency = 1
         ORDER BY created_at DESC, id DESC
         "#,
-        sql::placeholders(client_ips.len()),
     );
-    let mut query = sqlx::query_as::<_, TransferLogWithZone>(AssertSqlSafe(sql));
 
-    for client_ip in client_ips {
-        query = query.bind(client_ip);
-    }
-
-    let logs = query.fetch_all(&mut *connection).await?;
+    let logs = query
+        .build_query_as::<TransferLogWithZone>()
+        .fetch_all(&mut *connection)
+        .await?;
 
     Ok(logs)
 }
@@ -211,4 +166,86 @@ pub(crate) async fn prune_older_than(
     .await?;
 
     Ok(result.rows_affected())
+}
+
+#[cfg(test)]
+mod tests {
+    use bindizr_core::dns::name::ZoneName;
+    use bindizr_core::model::transfer::TransferResult;
+    use sqlx::mysql::{MySqlConnectOptions, MySqlPoolOptions};
+    use sqlx::{Arguments, Execute};
+
+    use super::*;
+
+    /// Verify that both queries reject unencodable dates before acquiring a connection.
+    #[tokio::test]
+    async fn transfer_log_queries_return_encoding_errors_for_unrepresentable_dates() {
+        let pool = MySqlPoolOptions::new().connect_lazy_with(MySqlConnectOptions::new());
+        pool.close().await;
+
+        for filter in [
+            TransferLogFilter {
+                since: Some(DateTime::<Utc>::MIN_UTC),
+                ..TransferLogFilter::default()
+            },
+            TransferLogFilter {
+                until: Some(DateTime::<Utc>::MAX_UTC),
+                ..TransferLogFilter::default()
+            },
+        ] {
+            let rows = list_by_filter_with_zone(&pool, &filter).await;
+            assert!(
+                matches!(
+                    rows,
+                    Err(DatabaseError::QueryFailed(sqlx::Error::Encode(_)))
+                ),
+                "list with {filter:?} returned {rows:?}"
+            );
+            let count = count_by_filter(&pool, &filter).await;
+            assert!(
+                matches!(
+                    count,
+                    Err(DatabaseError::QueryFailed(sqlx::Error::Encode(_)))
+                ),
+                "count with {filter:?} returned {count:?}"
+            );
+        }
+    }
+
+    /// Verify that the query binds one argument for each supplied filter.
+    #[test]
+    fn query_with_filters_binds_only_supplied_filters() {
+        for (filter, expected) in [
+            (TransferLogFilter::default(), 0),
+            (
+                TransferLogFilter {
+                    since: Some(DateTime::UNIX_EPOCH),
+                    until: DateTime::from_timestamp(1, 0),
+                    client_ips: Some(vec!["192.0.2.1".to_string()]),
+                    ..TransferLogFilter::default()
+                },
+                3,
+            ),
+            (
+                TransferLogFilter {
+                    until: DateTime::from_timestamp(1, 0),
+                    zone_name: Some(ZoneName::parse("example.test").unwrap()),
+                    result: Some(TransferResult::Ok),
+                    ..TransferLogFilter::default()
+                },
+                3,
+            ),
+        ] {
+            let mut query = query_with_filters(
+                "SELECT COUNT(*) FROM transfer_log t INNER JOIN zones z ON z.id = t.zone_id WHERE TRUE",
+                &filter,
+            )
+            .unwrap();
+            let placeholders = query.sql().as_str().matches('?').count();
+            let arguments = query.build().take_arguments().unwrap().unwrap();
+
+            assert_eq!(placeholders, expected, "filter {filter:?}");
+            assert_eq!(arguments.len(), expected, "filter {filter:?}");
+        }
+    }
 }

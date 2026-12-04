@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{AssertSqlSafe, Postgres, Transaction};
 
 use crate::error::DatabaseError;
+use crate::sql;
 
 /// Insert many zone changes in one statement (chunked). Ids are not returned.
 pub(crate) async fn create_many_tx(
@@ -142,9 +143,10 @@ pub(crate) async fn prune_by_zone_id_outside_serial_window_tx(
     zone_id: ZoneId,
     current: Serial,
 ) -> Result<u64, DatabaseError> {
-    let result = sqlx::query(
-        "DELETE FROM zone_journal WHERE zone_id = $1 AND (($2 - serial + 4294967296) % 4294967296) >= 2147483648",
-    )
+    let predicate = sql::zone_history::outside_serial_window_sql("$2");
+    let result = sqlx::query(AssertSqlSafe(format!(
+        "DELETE FROM zone_journal WHERE zone_id = $1 AND {predicate}"
+    )))
     .bind(zone_id)
     .bind(current)
     .execute(&mut **tx)

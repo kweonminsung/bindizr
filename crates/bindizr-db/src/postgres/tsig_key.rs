@@ -3,9 +3,9 @@ use bindizr_core::model::tsig_key::{TsigKey, TsigKeyId, TsigKeyMetadata};
 use chrono::Utc;
 use sqlx::{AssertSqlSafe, Pool, Postgres, Row, Transaction};
 
-use crate::LockLevel;
 use crate::error::DatabaseError;
 use crate::tsig_key::TsigKeyFilter;
+use crate::{LockLevel, sql};
 
 /// Insert a TSIG key.
 pub(crate) async fn create_tx(
@@ -137,12 +137,8 @@ pub(crate) async fn list_by_filter_with_role(
     )
     .bind(filter.role_id)
     .bind(filter.role_id)
-    .bind(filter.limit.map_or(i64::MAX, i64::from))
-    .bind(
-        filter
-            .offset
-            .map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX)),
-    )
+    .bind(sql::limit(filter.limit))
+    .bind(sql::offset(filter.offset))
     .fetch_all(&mut *connection)
     .await?;
 

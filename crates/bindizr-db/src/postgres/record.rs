@@ -2,7 +2,7 @@ use bindizr_core::dns::name::OwnerName;
 use bindizr_core::model::record::{Record, RecordId, RecordType, RecordWithZone};
 use bindizr_core::model::zone::ZoneId;
 use chrono::Utc;
-use sqlx::{AssertSqlSafe, Pool, Postgres, Row, Transaction};
+use sqlx::{AssertSqlSafe, Pool, Postgres, QueryBuilder, Row, Transaction};
 
 use crate::error::DatabaseError;
 use crate::record::RecordFilter;
@@ -172,24 +172,16 @@ pub(crate) async fn list_by_record_types_tx(
         return Ok(Vec::new());
     }
 
-    let mut sql = "SELECT id, name, record_type, value, ttl, priority, created_at, zone_id FROM records WHERE zone_id = $1 AND record_type IN (".to_string();
-
-    for i in 0..record_types.len() {
-        if i > 0 {
-            sql.push(',');
-        }
-        sql.push_str(&format!("${}", i + 2));
-    }
-
-    sql.push_str(") ORDER BY name, id");
-
-    let mut query = sqlx::query_as::<_, Record>(AssertSqlSafe(sql)).bind(zone_id);
-
-    for record_type in record_types {
-        query = query.bind(record_type);
-    }
-
-    let records = query.fetch_all(&mut **tx).await?;
+    let mut query = QueryBuilder::<Postgres>::new(
+        "SELECT id, name, record_type, value, ttl, priority, created_at, zone_id FROM records WHERE zone_id = ",
+    );
+    query.push_bind(zone_id).push(" AND ");
+    sql::push_in(&mut query, "record_type", record_types);
+    query.push(" ORDER BY name, id");
+    let records = query
+        .build_query_as::<Record>()
+        .fetch_all(&mut **tx)
+        .await?;
 
     Ok(records)
 }
@@ -223,25 +215,18 @@ pub(crate) async fn list_by_names_tx(
     let mut records = Vec::new();
 
     for chunk in names.chunks(CHUNK) {
-        let mut sql = "SELECT id, name, record_type, value, ttl, priority, created_at, zone_id FROM records WHERE zone_id = $1 AND name IN (".to_string();
-
-        for i in 0..chunk.len() {
-            if i > 0 {
-                sql.push(',');
-            }
-            sql.push_str(&format!("${}", i + 2));
-        }
-
-        sql.push(')');
-        sql.push_str(lock_level.clause());
-
-        let mut query = sqlx::query_as::<_, Record>(AssertSqlSafe(sql)).bind(zone_id);
-
-        for name in chunk {
-            query = query.bind(name);
-        }
-
-        records.extend(query.fetch_all(&mut **tx).await?);
+        let mut query = QueryBuilder::<Postgres>::new(
+            "SELECT id, name, record_type, value, ttl, priority, created_at, zone_id FROM records WHERE zone_id = ",
+        );
+        query.push_bind(zone_id).push(" AND ");
+        sql::push_in(&mut query, "name", chunk);
+        query.push(lock_level.clause());
+        records.extend(
+            query
+                .build_query_as::<Record>()
+                .fetch_all(&mut **tx)
+                .await?,
+        );
     }
 
     Ok(records)
@@ -332,12 +317,8 @@ pub(crate) async fn list_by_filter_with_zone(
     .bind(&search)
     .bind(&search)
     .bind(&search)
-    .bind(filter.limit.map_or(i64::MAX, i64::from))
-    .bind(
-        filter
-            .offset
-            .map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX)),
-    )
+    .bind(sql::limit(filter.limit))
+    .bind(sql::offset(filter.offset))
     .bind(filter.scope_role_id)
     .bind(value_exact)
     .fetch_all(&mut *connection)

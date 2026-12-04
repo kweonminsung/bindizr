@@ -6,24 +6,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{AssertSqlSafe, MySql, Pool, Transaction};
 
 use crate::error::DatabaseError;
-
-/// Exclude past versions whose nonempty journal contains only derived changes.
-/// Bind one extra zone id to keep the current-serial subquery uncorrelated.
-const EXCLUDE_PAST_SIGNER_ONLY_FILTER: &str = r#"
-              AND (
-                  zone_versions.serial = (SELECT zones.serial FROM zones WHERE zones.id = ?)
-                  OR EXISTS (
-                      SELECT 1 FROM zone_journal
-                      WHERE zone_journal.zone_id = zone_versions.zone_id
-                        AND zone_journal.serial = zone_versions.serial
-                        AND zone_journal.derived = FALSE
-                  )
-                  OR NOT EXISTS (
-                      SELECT 1 FROM zone_journal
-                      WHERE zone_journal.zone_id = zone_versions.zone_id
-                        AND zone_journal.serial = zone_versions.serial
-                  )
-              )"#;
+use crate::sql;
 
 /// Insert or update a zone version in the current transaction.
 pub(crate) async fn upsert_tx(
@@ -108,30 +91,23 @@ pub(crate) async fn list_by_filter(
 ) -> Result<Vec<ZoneVersion>, DatabaseError> {
     let mut connection = pool.acquire().await?;
 
-    let predicate = match filter {
-        VersionFilter::ExcludePastSignerOnly => EXCLUDE_PAST_SIGNER_ONLY_FILTER,
-        VersionFilter::All => "",
-    };
-    let mut query = sqlx::query_as::<_, ZoneVersion>(AssertSqlSafe(format!(
+    let predicate = sql::zone_history::version_filter_sql(filter);
+    let versions = sqlx::query_as::<_, ZoneVersion>(AssertSqlSafe(format!(
         r#"
-        SELECT id, zone_id, serial, mname, rname, default_ttl, refresh, retry, expire, minimum_ttl, source, actor_kind, actor_name, created_at
-        FROM zone_versions
-        WHERE zone_id = ?{predicate}
-        ORDER BY created_at DESC, id DESC
+        SELECT v.id, v.zone_id, v.serial, v.mname, v.rname, v.default_ttl, v.refresh, v.retry,
+               v.expire, v.minimum_ttl, v.source, v.actor_kind, v.actor_name, v.created_at
+        FROM zone_versions v
+        INNER JOIN zones z ON z.id = v.zone_id
+        WHERE v.zone_id = ?{predicate}
+        ORDER BY v.created_at DESC, v.id DESC
         LIMIT ? OFFSET ?
         "#
     )))
-    .bind(zone_id);
-
-    if filter == VersionFilter::ExcludePastSignerOnly {
-        query = query.bind(zone_id);
-    }
-
-    let versions = query
-        .bind(limit.map_or(i64::MAX, i64::from))
-        .bind(offset.map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX)))
-        .fetch_all(&mut *connection)
-        .await?;
+    .bind(zone_id)
+    .bind(sql::limit(limit))
+    .bind(sql::offset(offset))
+    .fetch_all(&mut *connection)
+    .await?;
 
     Ok(versions)
 }
@@ -158,20 +134,18 @@ pub(crate) async fn count_by_filter(
 ) -> Result<u64, DatabaseError> {
     let mut connection = pool.acquire().await?;
 
-    let predicate = match filter {
-        VersionFilter::ExcludePastSignerOnly => EXCLUDE_PAST_SIGNER_ONLY_FILTER,
-        VersionFilter::All => "",
-    };
-    let mut query = sqlx::query_scalar::<_, i64>(AssertSqlSafe(format!(
-        "SELECT COUNT(*) FROM zone_versions WHERE zone_id = ?{predicate}"
+    let predicate = sql::zone_history::version_filter_sql(filter);
+    let count = sqlx::query_scalar::<_, i64>(AssertSqlSafe(format!(
+        r#"
+        SELECT COUNT(*)
+        FROM zone_versions v
+        INNER JOIN zones z ON z.id = v.zone_id
+        WHERE v.zone_id = ?{predicate}
+        "#
     )))
-    .bind(zone_id);
-
-    if filter == VersionFilter::ExcludePastSignerOnly {
-        query = query.bind(zone_id);
-    }
-
-    let count = query.fetch_one(&mut *connection).await?;
+    .bind(zone_id)
+    .fetch_one(&mut *connection)
+    .await?;
 
     Ok(count as u64)
 }
@@ -228,9 +202,10 @@ pub(crate) async fn prune_by_zone_id_outside_serial_window_tx(
     zone_id: ZoneId,
     current: Serial,
 ) -> Result<u64, DatabaseError> {
-    let result = sqlx::query(
-        "DELETE FROM zone_versions WHERE zone_id = ? AND ((? - serial + 4294967296) % 4294967296) >= 2147483648",
-    )
+    let predicate = sql::zone_history::outside_serial_window_sql("?");
+    let result = sqlx::query(AssertSqlSafe(format!(
+        "DELETE FROM zone_versions WHERE zone_id = ? AND {predicate}"
+    )))
     .bind(zone_id)
     .bind(current)
     .execute(&mut **tx)

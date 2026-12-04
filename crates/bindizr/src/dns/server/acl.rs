@@ -1,14 +1,14 @@
 //! Access control for zone transfers: matches client addresses against the
 //! enabled secondaries.
 
-use std::collections::HashMap;
 use std::net::IpAddr;
-use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use bindizr_core::dns::address::AddressTarget;
 use bindizr_service::error::ServiceError;
 use bindizr_service::{dns_client, secondary};
+use moka::Expiry;
+use moka::future::Cache;
 
 use crate::dns::server::DnsContext;
 
@@ -21,37 +21,54 @@ const RESOLVE_FAILURE_TTL: Duration = Duration::from_secs(5);
 /// A resolver that never answers must not hold a DNS request open.
 const RESOLVE_TIMEOUT: Duration = Duration::from_secs(2);
 
-/// One hostname's resolved addresses, kept until they expire.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct CachedAddrs {
-    addrs: Vec<IpAddr>,
-    expires_at: Instant,
+/// Capacity for remembered hostname resolutions, including failures.
+const MAX_CACHED_HOSTS: u64 = 1024;
+
+/// Expire both successful and failed resolutions from the time they were stored.
+#[derive(Debug)]
+struct AddressExpiry;
+
+impl Expiry<String, Vec<IpAddr>> for AddressExpiry {
+    fn expire_after_create(
+        &self,
+        _key: &String,
+        addrs: &Vec<IpAddr>,
+        _created_at: Instant,
+    ) -> Option<Duration> {
+        // A successful lookup always has at least one address.
+        Some(if addrs.is_empty() {
+            RESOLVE_FAILURE_TTL
+        } else {
+            RESOLVED_TTL
+        })
+    }
+
+    fn expire_after_update(
+        &self,
+        key: &String,
+        addrs: &Vec<IpAddr>,
+        updated_at: Instant,
+        _duration_until_expiry: Option<Duration>,
+    ) -> Option<Duration> {
+        self.expire_after_create(key, addrs, updated_at)
+    }
 }
 
 /// Hostname resolutions reused by secondary ACL checks until they expire.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct AddressCache {
-    cache: Mutex<HashMap<String, CachedAddrs>>,
+    entries: Cache<String, Vec<IpAddr>>,
 }
 
 impl AddressCache {
     /// Build an empty resolution cache.
     pub(crate) fn new() -> Self {
-        Self::default()
-    }
-
-    /// Return cached address resolutions for an ACL hostname.
-    fn cached_addrs(&self, host_port: &str) -> Option<Vec<IpAddr>> {
-        self.locked()
-            .get(host_port)
-            .filter(|cached| cached.expires_at > Instant::now())
-            .map(|cached| cached.addrs.clone())
-    }
-
-    /// Lock the resolution cache, recovering a poisoned lock because a panic
-    /// cannot leave a map of addresses inconsistent.
-    fn locked(&self) -> MutexGuard<'_, HashMap<String, CachedAddrs>> {
-        self.cache.lock().unwrap_or_else(PoisonError::into_inner)
+        Self {
+            entries: Cache::builder()
+                .max_capacity(MAX_CACHED_HOSTS)
+                .expire_after(AddressExpiry)
+                .build(),
+        }
     }
 }
 
@@ -90,31 +107,18 @@ async fn matches_client_address<'a>(
             continue;
         };
 
-        let addrs = match cache.cached_addrs(host_port) {
-            Some(addrs) => addrs,
-            None => {
-                let (addrs, ttl) =
-                    match dns_client::resolve_address_entry(address, RESOLVE_TIMEOUT).await {
-                        Ok(addrs) => (
-                            addrs.into_iter().map(|addr| addr.ip()).collect::<Vec<_>>(),
-                            RESOLVED_TTL,
-                        ),
-                        Err(error) => {
-                            log::warn!("Transfer ACL host '{address}' did not resolve: {error}");
-                            (Vec::new(), RESOLVE_FAILURE_TTL)
-                        }
-                    };
-                cache.locked().insert(
-                    host_port.clone(),
-                    CachedAddrs {
-                        addrs: addrs.clone(),
-                        expires_at: Instant::now() + ttl,
-                    },
-                );
-
-                addrs
-            }
-        };
+        let addrs = cache
+            .entries
+            .get_with_by_ref(host_port.as_str(), async {
+                match dns_client::resolve_address_entry(address, RESOLVE_TIMEOUT).await {
+                    Ok(addrs) => addrs.into_iter().map(|addr| addr.ip()).collect(),
+                    Err(error) => {
+                        log::warn!("Transfer ACL host '{address}' did not resolve: {error}");
+                        Vec::new()
+                    }
+                }
+            })
+            .await;
 
         if addrs.contains(&client_ip) {
             return true;
@@ -155,7 +159,7 @@ mod tests {
             );
         }
 
-        assert!(cache.locked().is_empty());
+        assert!(!cache.entries.contains_key("no-such-host.invalid:53"));
     }
 
     /// Verify that unmatched clients are denied, including when the registry is empty.
@@ -173,23 +177,14 @@ mod tests {
         let addresses = targets(&["Missing.Example.", "Bind9.Example."]);
         let cache = AddressCache::new();
         let client_ip = "192.0.2.10".parse::<IpAddr>().unwrap();
-        let expires_at = Instant::now() + RESOLVED_TTL;
-        cache.locked().extend([
-            (
-                "missing.example:53".to_string(),
-                CachedAddrs {
-                    addrs: Vec::new(),
-                    expires_at,
-                },
-            ),
-            (
-                "bind9.example:53".to_string(),
-                CachedAddrs {
-                    addrs: vec![client_ip],
-                    expires_at,
-                },
-            ),
-        ]);
+        cache
+            .entries
+            .insert("missing.example:53".to_string(), Vec::new())
+            .await;
+        cache
+            .entries
+            .insert("bind9.example:53".to_string(), vec![client_ip])
+            .await;
 
         assert!(matches_client_address(&cache, addresses.iter(), client_ip).await);
         assert!(
@@ -200,7 +195,29 @@ mod tests {
             )
             .await
         );
-        assert_eq!(cache.locked()["missing.example:53"].expires_at, expires_at);
-        assert_eq!(cache.locked()["bind9.example:53"].expires_at, expires_at);
+        assert_eq!(cache.entries.get("missing.example:53").await, Some(vec![]));
+        assert_eq!(
+            cache.entries.get("bind9.example:53").await,
+            Some(vec![client_ip])
+        );
+    }
+
+    /// Verify that refreshing an entry gives its new resolution the corresponding lifetime.
+    #[test]
+    fn acl_cache_applies_resolution_lifetime_on_create_and_refresh() {
+        let now = Instant::now();
+        let key = "bind9.example:53".to_string();
+        let addr = "192.0.2.10".parse().unwrap();
+
+        for (addrs, ttl) in [(vec![addr], RESOLVED_TTL), (vec![], RESOLVE_FAILURE_TTL)] {
+            assert_eq!(
+                AddressExpiry.expire_after_create(&key, &addrs, now),
+                Some(ttl)
+            );
+            assert_eq!(
+                AddressExpiry.expire_after_update(&key, &addrs, now, Some(Duration::ZERO)),
+                Some(ttl)
+            );
+        }
     }
 }

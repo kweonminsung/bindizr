@@ -10,9 +10,10 @@ use bindizr_core::model::access_log::{AccessLog, AccessResult, AccessSource};
 use bindizr_core::model::change::ChangeActor;
 use bindizr_core::model::role_grant::Action;
 use chrono::{DateTime, Utc};
+use tokio::sync::mpsc;
 use tokio::sync::mpsc::{Receiver, Sender};
-use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::authorization::Caller;
 use crate::error::{ErrorCode, ServiceError};
@@ -90,26 +91,27 @@ pub fn channel() -> (Sender<AccessLogEntry>, Receiver<AccessLogEntry>) {
 #[derive(Debug)]
 pub struct AccessLogWorker {
     task: JoinHandle<()>,
-    stop: watch::Sender<bool>,
+    stop: DropGuard,
 }
 
 impl AccessLogWorker {
     /// Stop taking rows and return the task that writes the queued ones.
     pub fn stop(self) -> JoinHandle<()> {
-        let _ = self.stop.send(true);
+        drop(self.stop);
         self.task
     }
 }
 
 /// Spawn the task that writes queued access log rows one at a time.
 pub fn spawn(cx: Arc<Context>, mut logs: Receiver<AccessLogEntry>) -> AccessLogWorker {
-    let (stop_tx, mut stop) = watch::channel(false);
+    let stop = CancellationToken::new();
+    let stop_on_drop = stop.clone().drop_guard();
 
     let task = tokio::spawn(async move {
         loop {
             tokio::select! {
                 biased;
-                _ = stop.changed() => break,
+                () = stop.cancelled() => break,
 
                 log = logs.recv() => match log {
                     Some(log) => write(&cx, log).await,
@@ -128,7 +130,7 @@ pub fn spawn(cx: Arc<Context>, mut logs: Receiver<AccessLogEntry>) -> AccessLogW
 
     AccessLogWorker {
         task,
-        stop: stop_tx,
+        stop: stop_on_drop,
     }
 }
 

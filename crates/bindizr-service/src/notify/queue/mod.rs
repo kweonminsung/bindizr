@@ -6,11 +6,10 @@ use std::time::Duration;
 
 use bindizr_core::dns::name::ZoneName;
 use tokio::sync::mpsc::UnboundedReceiver;
-use tokio::sync::watch;
-use tokio::sync::watch::{Receiver, Sender};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time;
 use tokio::time::Instant;
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::{Context, notify, zone};
 
@@ -35,38 +34,39 @@ impl NotifyJob {
 #[derive(Debug)]
 pub struct NotifyWorker {
     task: JoinHandle<()>,
-    stop: Sender<bool>,
+    stop: DropGuard,
 }
 
 impl NotifyWorker {
     /// Request a final flush and return the worker task to await.
     pub fn stop(self) -> JoinHandle<()> {
-        let _ = self.stop.send(true);
+        drop(self.stop);
         self.task
     }
 }
 
 /// Spawn the background worker that drains queued NOTIFYs.
 pub fn spawn(cx: Arc<Context>, mut jobs: UnboundedReceiver<NotifyJob>) -> NotifyWorker {
-    let (stop_tx, mut stop) = watch::channel(false);
+    let stop = CancellationToken::new();
+    let stop_on_drop = stop.clone().drop_guard();
 
     let task = tokio::spawn(async move {
         // Remote ACK waits must not block collection of the next write batch.
         let mut tasks = JoinSet::new();
 
         loop {
-            if *stop.borrow() {
+            if stop.is_cancelled() {
                 break;
             }
 
             let collect = async {
                 let first = tokio::select! {
                     biased;
-                    _ = stop.changed() => return None,
+                    () = stop.cancelled() => return None,
 
                     job = jobs.recv() => job?,
                 };
-                Some(collect_batch(&cx, &mut jobs, &mut stop, first).await)
+                Some(collect_batch(&cx, &mut jobs, &stop, first).await)
             };
             tokio::pin!(collect);
             let zone_names = loop {
@@ -108,7 +108,7 @@ pub fn spawn(cx: Arc<Context>, mut jobs: UnboundedReceiver<NotifyJob>) -> Notify
 
     NotifyWorker {
         task,
-        stop: stop_tx,
+        stop: stop_on_drop,
     }
 }
 
@@ -154,7 +154,7 @@ async fn lookup_batch_deadline(cx: &Context, job: &NotifyJob) -> Instant {
 async fn collect_batch(
     cx: &Context,
     jobs: &mut UnboundedReceiver<NotifyJob>,
-    stop: &mut Receiver<bool>,
+    stop: &CancellationToken,
     first: NotifyJob,
 ) -> HashSet<ZoneName> {
     let mut zone_names = HashSet::new();
@@ -164,13 +164,9 @@ async fn collect_batch(
     zone_names.insert(first.zone_name);
 
     loop {
-        if *stop.borrow() {
-            break;
-        }
-
         tokio::select! {
             biased;
-            _ = stop.changed() => break,
+            () = stop.cancelled() => break,
 
             () = time::sleep_until(deadline) => break,
 

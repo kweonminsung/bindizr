@@ -1,14 +1,16 @@
 use std::sync::Arc;
 
+use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router, routing};
 use bindizr_service::types::{
     CheckSecondaryResponse, CreateSecondaryRequest, ErrorResponse, MessageResponse, PageRequest,
     PaginatedResponse, SecondaryResponse, SingleSecondaryResponse, UpdateSecondaryRequest,
 };
 use bindizr_service::{Context, secondary};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
 use crate::api::extract::{JsonBody, Path, Query, RequestCaller};
@@ -16,14 +18,11 @@ use crate::api::params::NameParams;
 use crate::api::query::DEFAULT_PAGE_LIMIT;
 
 /// Build the secondary API routes.
-pub(crate) fn routes() -> Router<Arc<Context>> {
-    Router::new()
-        .route("/secondaries", routing::get(list_secondaries))
-        .route("/secondaries", routing::post(create_secondary))
-        .route("/secondaries/{name}", routing::get(get_secondary))
-        .route("/secondaries/{name}", routing::put(update_secondary))
-        .route("/secondaries/{name}", routing::delete(delete_secondary))
-        .route("/secondaries/{name}/check", routing::post(check_secondary))
+pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+    OpenApiRouter::default()
+        .routes(routes!(list_secondaries, create_secondary))
+        .routes(routes!(get_secondary, update_secondary, delete_secondary))
+        .routes(routes!(check_secondary))
 }
 
 /// List all secondaries.

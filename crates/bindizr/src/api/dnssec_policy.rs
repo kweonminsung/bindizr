@@ -1,14 +1,16 @@
 use std::sync::Arc;
 
+use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router, routing};
 use bindizr_service::types::{
     CreateDnssecPolicyRequest, DnssecPolicyResponse, ErrorResponse, MessageResponse, PageRequest,
     PaginatedResponse, SingleDnssecPolicyResponse, UpdateDnssecPolicyRequest,
 };
 use bindizr_service::{Context, dnssec_policy};
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
 use crate::api::extract::{JsonBody, Path, Query, RequestCaller};
@@ -16,19 +18,14 @@ use crate::api::params::NameParams;
 use crate::api::query::DEFAULT_PAGE_LIMIT;
 
 /// Build the DNSSEC policy API routes.
-pub(crate) fn routes() -> Router<Arc<Context>> {
-    Router::new()
-        .route("/dnssec-policies", routing::get(list_dnssec_policies))
-        .route("/dnssec-policies", routing::post(create_dnssec_policy))
-        .route("/dnssec-policies/{name}", routing::get(get_dnssec_policy))
-        .route(
-            "/dnssec-policies/{name}",
-            routing::put(update_dnssec_policy),
-        )
-        .route(
-            "/dnssec-policies/{name}",
-            routing::delete(delete_dnssec_policy),
-        )
+pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+    OpenApiRouter::default()
+        .routes(routes!(list_dnssec_policies, create_dnssec_policy))
+        .routes(routes!(
+            get_dnssec_policy,
+            update_dnssec_policy,
+            delete_dnssec_policy
+        ))
 }
 
 /// List all DNSSEC policies.

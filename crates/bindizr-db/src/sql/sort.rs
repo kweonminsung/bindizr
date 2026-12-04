@@ -24,6 +24,12 @@ fn list_values(values: &[&str]) -> String {
     }
 }
 
+/// Render an order whose unique tiebreaker follows the requested direction.
+fn order_by(column: &'static str, tiebreaker: &'static str, order: SortOrder) -> String {
+    let direction = order.keyword();
+    format!("ORDER BY {column} {direction}, {tiebreaker} {direction}")
+}
+
 /// The column a zone listing sorts by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ZoneSortField {
@@ -62,9 +68,7 @@ impl ZoneSortField {
     /// the same direction, so tied rows neither move between pages nor read
     /// against the order asked for.
     pub(crate) fn order_by_sql(self, order: SortOrder) -> String {
-        let direction = order.keyword();
-
-        format!("ORDER BY {} {direction}, id {direction}", self.column())
+        order_by(self.column(), "id", order)
     }
 }
 
@@ -130,18 +134,17 @@ impl RecordSortField {
     /// the same direction, so tied rows neither move between pages nor read
     /// against the order asked for.
     pub(crate) fn order_by_sql(self, order: SortOrder) -> String {
-        let direction = order.keyword();
-
         // Only priority is nullable, and backends place NULL apart: PostgreSQL
         // sorts it last ascending, MySQL and SQLite first. The NULL test leads,
         // so every backend puts it first ascending.
         if self == Self::Priority {
+            let direction = order.keyword();
             return format!(
                 "ORDER BY (r.priority IS NOT NULL) {direction}, r.priority {direction}, r.id {direction}"
             );
         }
 
-        format!("ORDER BY {} {direction}, r.id {direction}", self.column())
+        order_by(self.column(), "r.id", order)
     }
 }
 
@@ -195,9 +198,7 @@ impl ActivityLogSortField {
     /// the same direction, so tied rows neither move between pages nor read
     /// against the order asked for.
     pub(crate) fn order_by_sql(self, order: SortOrder) -> String {
-        let direction = order.keyword();
-
-        format!("ORDER BY {} {direction}, id {direction}", self.column())
+        order_by(self.column(), "id", order)
     }
 }
 
@@ -255,9 +256,7 @@ impl AccessLogSortField {
     /// the same direction, so tied rows neither move between pages nor read
     /// against the order asked for.
     pub(crate) fn order_by_sql(self, order: SortOrder) -> String {
-        let direction = order.keyword();
-
-        format!("ORDER BY {} {direction}, id {direction}", self.as_str())
+        order_by(self.as_str(), "id", order)
     }
 }
 
@@ -323,9 +322,7 @@ impl TransferLogSortField {
     /// the same direction, so tied rows neither move between pages nor read
     /// against the order asked for.
     pub(crate) fn order_by_sql(self, order: SortOrder) -> String {
-        let direction = order.keyword();
-
-        format!("ORDER BY {} {direction}, t.id {direction}", self.column())
+        order_by(self.column(), "t.id", order)
     }
 }
 

@@ -2,8 +2,8 @@ use bindizr_core::model::dnssec_policy::{DnssecPolicy, PolicyId};
 use chrono::Utc;
 use sqlx::{AssertSqlSafe, Pool, Postgres, Row, Transaction};
 
-use crate::LockLevel;
 use crate::error::DatabaseError;
+use crate::{LockLevel, sql};
 
 /// Insert a DNSSEC policy.
 pub(crate) async fn create_tx(
@@ -139,8 +139,8 @@ pub(crate) async fn list_all(
         OFFSET $2
         "#,
     )
-    .bind(limit.map_or(i64::MAX, i64::from))
-    .bind(offset.map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX)))
+    .bind(sql::limit(limit))
+    .bind(sql::offset(offset))
     .fetch_all(&mut *connection)
     .await?;
 

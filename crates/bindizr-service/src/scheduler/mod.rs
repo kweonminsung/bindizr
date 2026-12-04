@@ -6,12 +6,12 @@ use std::sync::Arc;
 use bindizr_core::metrics::SchedulerResult;
 use bindizr_core::model::dnssec_key::{DnssecKeyRole, DnssecKeyState};
 use bindizr_core::model::zone::ZoneId;
-use chrono::{Duration, Utc};
-use tokio::sync::watch;
-use tokio::sync::watch::{Receiver, Sender};
+use chrono::{DateTime, Duration, Utc};
+use tokio::sync::watch::Receiver;
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time;
 use tokio::time::{Interval, MissedTickBehavior};
+use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::dnssec::maintenance;
 use crate::zone::history;
@@ -21,13 +21,13 @@ use crate::{Context, notify};
 #[derive(Debug)]
 pub struct SchedulerWorker {
     task: JoinHandle<()>,
-    stop: Sender<bool>,
+    stop: DropGuard,
 }
 
 impl SchedulerWorker {
     /// Stop starting passes and return the current pass's task to await.
     pub fn stop(self) -> JoinHandle<()> {
-        let _ = self.stop.send(true);
+        drop(self.stop);
         self.task
     }
 }
@@ -41,19 +41,16 @@ pub fn spawn(cx: Arc<Context>, mut period_rx: Receiver<u64>) -> SchedulerWorker 
         log::info!("Scheduler disabled by dns.scheduler_interval_secs = 0");
     }
 
-    let (stop_tx, mut stop) = watch::channel(false);
+    let stop = CancellationToken::new();
+    let stop_on_drop = stop.clone().drop_guard();
 
     let task = tokio::spawn(async move {
         let mut interval = scheduler_interval(period);
 
         loop {
-            if *stop.borrow() {
-                break;
-            }
-
             tokio::select! {
                 biased;
-                _ = stop.changed() => break,
+                () = stop.cancelled() => break,
 
                 _ = interval.tick(), if period != 0 => {}
 
@@ -90,7 +87,7 @@ pub fn spawn(cx: Arc<Context>, mut period_rx: Receiver<u64>) -> SchedulerWorker 
 
     SchedulerWorker {
         task,
-        stop: stop_tx,
+        stop: stop_on_drop,
     }
 }
 
@@ -100,6 +97,15 @@ fn scheduler_interval(period_secs: u64) -> Interval {
     let mut interval = time::interval(time::Duration::from_secs(period_secs.max(1)));
     interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
     interval
+}
+
+/// Return a representable cutoff when retention is enabled.
+fn retention_cutoff(max_days: u32) -> Option<DateTime<Utc>> {
+    if max_days == 0 {
+        return None;
+    }
+
+    Utc::now().checked_sub_signed(Duration::days(i64::from(max_days)))
 }
 
 /// Run one scheduler pass: journal retention, signature refresh, and rollover
@@ -114,11 +120,7 @@ async fn run_scheduler_pass(cx: &Arc<Context>) {
 
     // Bound retained IXFR and rollback history before maintaining signed zones,
     // one zone per transaction under its lock, like every other step here.
-    let zone_max_days = config.history.max_days;
-
-    if zone_max_days > 0 {
-        let cutoff = Utc::now() - Duration::days(i64::from(zone_max_days));
-
+    if let Some(cutoff) = retention_cutoff(config.history.max_days) {
         match bindizr_db::zone::list_all(cx.db()).await {
             Ok(zones) => {
                 let (mut journal_rows, mut version_rows) = (0u64, 0u64);
@@ -152,11 +154,7 @@ async fn run_scheduler_pass(cx: &Arc<Context>) {
         }
     }
 
-    let activity_max_days = config.activity_log.max_days;
-
-    if activity_max_days > 0 {
-        let cutoff = Utc::now() - Duration::days(i64::from(activity_max_days));
-
+    if let Some(cutoff) = retention_cutoff(config.activity_log.max_days) {
         match bindizr_db::activity_log::prune_older_than(cx.db(), cutoff).await {
             Ok(pruned) => {
                 cx.metrics().track_pruned_activity_log_rows(pruned);
@@ -172,11 +170,7 @@ async fn run_scheduler_pass(cx: &Arc<Context>) {
     }
 
     // One statement bounds the access log too.
-    let access_max_days = config.access_log.max_days;
-
-    if access_max_days > 0 {
-        let cutoff = Utc::now() - Duration::days(i64::from(access_max_days));
-
+    if let Some(cutoff) = retention_cutoff(config.access_log.max_days) {
         match bindizr_db::access_log::prune_older_than(cx.db(), cutoff).await {
             Ok(pruned) => {
                 cx.metrics().track_pruned_access_log_rows(pruned);
@@ -193,11 +187,7 @@ async fn run_scheduler_pass(cx: &Arc<Context>) {
 
     // One statement bounds the transfer log too; the newest row of each
     // client address and zone outlives the cutoff as its last transfer.
-    let transfer_max_days = config.transfer_log.max_days;
-
-    if transfer_max_days > 0 {
-        let cutoff = Utc::now() - Duration::days(i64::from(transfer_max_days));
-
+    if let Some(cutoff) = retention_cutoff(config.transfer_log.max_days) {
         match bindizr_db::transfer_log::prune_older_than(cx.db(), cutoff).await {
             Ok(pruned) => {
                 cx.metrics().track_pruned_transfer_log_rows(pruned);

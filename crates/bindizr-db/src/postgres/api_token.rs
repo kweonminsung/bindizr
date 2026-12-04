@@ -5,6 +5,7 @@ use sqlx::{Pool, Postgres, Row, Transaction};
 
 use crate::api_token::ApiTokenFilter;
 use crate::error::DatabaseError;
+use crate::sql;
 
 /// Insert an API token.
 pub(crate) async fn create_tx(
@@ -169,8 +170,8 @@ pub(crate) async fn list_by_filter_with_role(
     )
     .bind(filter.role_id)
     .bind(filter.role_id)
-    .bind(filter.limit.map_or(i64::MAX, i64::from))
-    .bind(filter.offset.map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX)))
+    .bind(sql::limit(filter.limit))
+    .bind(sql::offset(filter.offset))
     .fetch_all(&mut *connection)
     .await?;
 

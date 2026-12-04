@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
+use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{Json, Router, routing};
 use bindizr_service::types::{
     DnssecStatusResponse, DsCheck, EnableDnssecRequest, ErrorResponse, Holddown, MessageResponse,
     StartDnssecRolloverRequest, UpdateDnssecSettingsRequest,
@@ -11,39 +11,27 @@ use bindizr_service::types::{
 use bindizr_service::{Context, dnssec, zone};
 use serde::Deserialize;
 use utoipa::IntoParams;
+use utoipa_axum::router::OpenApiRouter;
+use utoipa_axum::routes;
 
 use crate::api::error::ApiError;
 use crate::api::extract::{JsonBody, Path, Query, RequestCaller};
 use crate::api::params::NameParams;
 
 /// Build the DNSSEC API routes.
-pub(crate) fn routes() -> Router<Arc<Context>> {
-    Router::new()
-        .route("/zones/{name}/dnssec", routing::get(get_dnssec_status))
-        .route("/zones/{name}/dnssec", routing::post(enable_dnssec))
-        .route("/zones/{name}/dnssec", routing::delete(disable_dnssec))
-        .route("/zones/{name}/dnssec", routing::put(update_dnssec_settings))
-        .route("/zones/{name}/dnssec/sign", routing::post(sign_zone))
-        .route(
-            "/zones/{name}/dnssec/rollover",
-            routing::post(start_dnssec_rollover),
-        )
-        .route(
-            "/zones/{name}/dnssec/rollover/advance",
-            routing::post(advance_dnssec_rollover),
-        )
-        .route(
-            "/zones/{name}/dnssec/withdraw",
-            routing::post(withdraw_dnssec),
-        )
-        .route(
-            "/zones/{name}/dnssec/withdraw",
-            routing::delete(cancel_dnssec_withdrawal),
-        )
-        .route(
-            "/zones/{name}/dnssec/check-ds",
-            routing::post(check_dnssec_ds),
-        )
+pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+    OpenApiRouter::default()
+        .routes(routes!(
+            get_dnssec_status,
+            enable_dnssec,
+            disable_dnssec,
+            update_dnssec_settings
+        ))
+        .routes(routes!(sign_zone))
+        .routes(routes!(start_dnssec_rollover))
+        .routes(routes!(advance_dnssec_rollover))
+        .routes(routes!(withdraw_dnssec, cancel_dnssec_withdrawal))
+        .routes(routes!(check_dnssec_ds))
 }
 
 /// Report the DNSSEC signing state of a zone.

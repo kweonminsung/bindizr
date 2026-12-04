@@ -2,7 +2,7 @@ use bindizr_core::dns::name::OwnerName;
 use bindizr_core::model::record::{Record, RecordId, RecordType, RecordWithZone};
 use bindizr_core::model::zone::ZoneId;
 use chrono::Utc;
-use sqlx::{AssertSqlSafe, Pool, Sqlite, Transaction};
+use sqlx::{AssertSqlSafe, Pool, QueryBuilder, Sqlite, Transaction};
 
 use crate::error::DatabaseError;
 use crate::record::RecordFilter;
@@ -165,19 +165,16 @@ pub(crate) async fn list_by_record_types_tx(
         return Ok(Vec::new());
     }
 
-    let mut sql = "SELECT id, name, record_type, value, ttl, priority, created_at, zone_id FROM records WHERE zone_id = ? AND record_type IN (".to_string();
-
-    sql.push_str(&sql::placeholders(record_types.len()));
-
-    sql.push_str(") ORDER BY name, id");
-
-    let mut query = sqlx::query_as::<_, Record>(AssertSqlSafe(sql)).bind(zone_id);
-
-    for record_type in record_types {
-        query = query.bind(record_type);
-    }
-
-    let records = query.fetch_all(&mut **tx).await?;
+    let mut query = QueryBuilder::<Sqlite>::new(
+        "SELECT id, name, record_type, value, ttl, priority, created_at, zone_id FROM records WHERE zone_id = ",
+    );
+    query.push_bind(zone_id).push(" AND ");
+    sql::push_in(&mut query, "record_type", record_types);
+    query.push(" ORDER BY name, id");
+    let records = query
+        .build_query_as::<Record>()
+        .fetch_all(&mut **tx)
+        .await?;
 
     Ok(records)
 }
@@ -211,19 +208,17 @@ pub(crate) async fn list_by_names_tx(
     let mut records = Vec::new();
 
     for chunk in names.chunks(CHUNK) {
-        let mut sql = "SELECT id, name, record_type, value, ttl, priority, created_at, zone_id FROM records WHERE zone_id = ? AND name IN (".to_string();
-
-        sql.push_str(&sql::placeholders(chunk.len()));
-
-        sql.push(')');
-
-        let mut query = sqlx::query_as::<_, Record>(AssertSqlSafe(sql)).bind(zone_id);
-
-        for name in chunk {
-            query = query.bind(name);
-        }
-
-        records.extend(query.fetch_all(&mut **tx).await?);
+        let mut query = QueryBuilder::<Sqlite>::new(
+            "SELECT id, name, record_type, value, ttl, priority, created_at, zone_id FROM records WHERE zone_id = ",
+        );
+        query.push_bind(zone_id).push(" AND ");
+        sql::push_in(&mut query, "name", chunk);
+        records.extend(
+            query
+                .build_query_as::<Record>()
+                .fetch_all(&mut **tx)
+                .await?,
+        );
     }
 
     Ok(records)
@@ -317,12 +312,8 @@ pub(crate) async fn list_by_filter_with_zone(
     .bind(&search)
     .bind(filter.scope_role_id)
     .bind(filter.scope_role_id)
-    .bind(filter.limit.map_or(i64::MAX, i64::from))
-    .bind(
-        filter
-            .offset
-            .map_or(0, |offset| i64::try_from(offset).unwrap_or(i64::MAX)),
-    )
+    .bind(sql::limit(filter.limit))
+    .bind(sql::offset(filter.offset))
     .fetch_all(&mut *connection)
     .await?;
 
@@ -465,19 +456,10 @@ pub(crate) async fn delete_many_tx(
     const CHUNK: usize = 900;
 
     for chunk in record_ids.chunks(CHUNK) {
-        let mut sql = "DELETE FROM records WHERE id IN (".to_string();
+        let mut query = QueryBuilder::<Sqlite>::new("DELETE FROM records WHERE ");
+        sql::push_in(&mut query, "id", chunk);
 
-        sql.push_str(&sql::placeholders(chunk.len()));
-
-        sql.push(')');
-
-        let mut query = sqlx::query(AssertSqlSafe(sql));
-
-        for record_id in chunk {
-            query = query.bind(record_id);
-        }
-
-        query.execute(&mut **tx).await?;
+        query.build().execute(&mut **tx).await?;
     }
 
     Ok(())

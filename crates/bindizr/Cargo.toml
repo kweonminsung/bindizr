@@ -32,6 +32,7 @@ clap.workspace = true
 clap_complete.workspace = true
 clap_mangen.workspace = true
 log.workspace = true
+moka.workspace = true
 nix.workspace = true
 # The XoT listener builds its own server config; axum-server builds the API's.
 rustls.workspace = true
@@ -42,8 +43,10 @@ thiserror.workspace = true
 tabled.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
+tokio-util.workspace = true
 tower-http.workspace = true
 utoipa.workspace = true
+utoipa-axum.workspace = true
 
 [dev-dependencies]
 sqlx = { workspace = true, features = ["sqlite"] }
