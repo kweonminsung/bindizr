@@ -36,6 +36,7 @@ pub struct Metrics {
     pub database_up: IntGauge,
     db_connections: IntGaugeVec,
     db_connections_max: IntGauge,
+    pub sync_open_incidents: IntGauge,
     pub zones_total: IntGauge,
     pub records_total: IntGauge,
     pub http_requests_total: IntCounterVec,
@@ -130,6 +131,12 @@ impl Metrics {
         .map_err(RegisterMetricsError)?;
         register(&registry, &db_connections_max)?;
 
+        let sync_open_incidents = IntGauge::new(
+            "bindizr_sync_open_incidents",
+            "Ongoing secondary synchronization incidents.",
+        )
+        .map_err(RegisterMetricsError)?;
+        register(&registry, &sync_open_incidents)?;
         let zones_total = IntGauge::new(
             "bindizr_zones_total",
             "Number of zones, refreshed at scrape time.",
@@ -340,6 +347,7 @@ impl Metrics {
             database_up,
             db_connections,
             db_connections_max,
+            sync_open_incidents,
             zones_total,
             records_total,
             http_requests_total,

@@ -29,6 +29,20 @@ async fn metrics_reports_zone_totals_and_database_up() {
     assert!(metric_value(text, "bindizr_started_at_seconds") > 0.0);
 }
 
+/// Verify that a scrape includes the open synchronization incident gauge.
+#[tokio::test]
+#[serial_test::serial(bindizr_e2e)]
+async fn metrics_reports_zero_open_sync_incidents_on_fresh_database() {
+    let app = TestApp::start_local().await;
+
+    let (status, body) = app.send_request(Method::GET, "/metrics", None).await;
+
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let text = body.as_str().unwrap();
+    assert_eq!(metric_value(text, "bindizr_database_up"), 1.0);
+    assert_eq!(metric_value(text, "bindizr_sync_open_incidents"), 0.0);
+}
+
 /// Verify that `metrics` counts HTTP requests by route.
 #[tokio::test]
 #[serial_test::serial(bindizr_e2e)]

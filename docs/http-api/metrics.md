@@ -13,6 +13,7 @@ curl http://localhost:3000/metrics
 | ------ | ---- | ----------- |
 | `bindizr_build_info{version}` | gauge | Build metadata; the value is always 1 |
 | `bindizr_started_at_seconds` | gauge | Unix time the process started |
+| `bindizr_sync_open_incidents` | gauge | Open synchronization incidents across the deployment |
 | `bindizr_database_up` | gauge | Whether this scrape's database probe succeeded (3 s timeout) |
 | `bindizr_db_connections{state}` | gauge | Pooled database connections by state (`idle`/`in_use`); `in_use` reaching the max is the saturation every request then queues behind |
 | `bindizr_db_connections_max` | gauge | Connection ceiling the pool was built with, scaled to the host's cores |

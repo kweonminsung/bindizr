@@ -11,19 +11,22 @@ pub async fn refresh_db_gauges(cx: &Context) -> Result<(), ServiceError> {
     let metrics = cx.metrics();
 
     // Run counts concurrently so the timeout budgets one round trip, not one per query.
-    let (zones, records, dnssec_zones, published, active, retired, expiring, expired) = tokio::try_join!(
-        zone::count_all(cx),
-        record::count_all(cx),
-        dnssec::count_signed_zones(cx),
-        dnssec::count_keys_by_state(cx, DnssecKeyState::Published),
-        dnssec::count_keys_by_state(cx, DnssecKeyState::Active),
-        dnssec::count_keys_by_state(cx, DnssecKeyState::Retired),
-        // Use the scheduler's per-policy refresh window so a persistent nonzero
-        // count indicates that re-signing is not keeping up.
-        dnssec::count_rrsigs_expiring_within_refresh(cx, Utc::now()),
-        dnssec::count_rrsigs_expired(cx, Utc::now()),
-    )?;
+    let (zones, records, dnssec_zones, published, active, retired, expiring, expired, incidents) =
+        tokio::try_join!(
+            zone::count_all(cx),
+            record::count_all(cx),
+            dnssec::count_signed_zones(cx),
+            dnssec::count_keys_by_state(cx, DnssecKeyState::Published),
+            dnssec::count_keys_by_state(cx, DnssecKeyState::Active),
+            dnssec::count_keys_by_state(cx, DnssecKeyState::Retired),
+            // Use the scheduler's per-policy refresh window so a persistent nonzero
+            // count indicates that re-signing is not keeping up.
+            dnssec::count_rrsigs_expiring_within_refresh(cx, Utc::now()),
+            dnssec::count_rrsigs_expired(cx, Utc::now()),
+            async { Ok(bindizr_db::sync_log::count_open(cx.db()).await?) },
+        )?;
 
+    metrics.sync_open_incidents.set(incidents);
     metrics.zones_total.set(zones as i64);
     metrics.records_total.set(records as i64);
     metrics.dnssec_zones_total.set(dnssec_zones as i64);

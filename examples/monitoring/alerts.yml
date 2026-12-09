@@ -82,3 +82,11 @@ groups:
         annotations:
           summary: "The transfer cache is evicting with a low hit ratio"
           description: "Raise dns.transfer.cache_max_records, or accept that transfers read the database."
+
+      - alert: BindizrSecondarySyncIncident
+        expr: bindizr_sync_open_incidents > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "A secondary has a persistent synchronization incident"
+          description: "Inspect the open rows with bindizr log sync --state open."
