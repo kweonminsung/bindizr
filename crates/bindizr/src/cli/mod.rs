@@ -104,7 +104,7 @@ pub(crate) enum Command {
         #[command(subcommand)]
         subcommand: TsigKeyCommand,
     },
-    /// Read the activity, access and transfer logs
+    /// Read the activity, access, transfer and synchronization logs
     Log {
         #[command(subcommand)]
         subcommand: LogCommand,

@@ -13,6 +13,7 @@ mod permission;
 mod record;
 mod role;
 mod secondary;
+mod sync;
 mod token;
 mod transfer;
 mod tsig_key;
@@ -59,6 +60,7 @@ pub use secondary::{
     SecondaryResponse, SecondaryTransferSummaryResponse, SingleSecondaryResponse,
     TransferSummaryResponse, UpdateSecondaryRequest,
 };
+pub use sync::SyncLogFilter;
 pub use token::{
     ApiTokenFilter, ApiTokenResponse, CreateApiTokenRequest, CreateApiTokenResponse,
     SingleApiTokenResponse,

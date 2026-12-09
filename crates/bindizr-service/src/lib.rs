@@ -23,6 +23,7 @@ pub mod role;
 pub mod scheduler;
 pub mod secondary;
 pub(crate) mod serial;
+pub mod sync;
 pub(crate) mod text;
 pub(crate) mod time;
 pub mod token;

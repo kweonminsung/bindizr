@@ -454,12 +454,13 @@ with the current SOA alone leave no row. Count UDP refusals in metrics
 because their source addresses can be forged. IXFR, diff, and rollback
 read `zone_record_changes` and `zone_versions`.
 
-The log service modules carry the subject (`activity`, `access`, `transfer`).
+The log service modules carry the subject (`activity`, `access`, `transfer`, `sync`).
 The storage modules carry the table names (`activity_log`, `access_log`,
-`transfer_log`). Read each log with `GET /logs/<subject>` or
+`transfer_log`, `sync_log`). Read each log with `GET /logs/<subject>` or
 `bindizr log <subject>`. A paged service listing requires `log:read`, an
-all-zones action. Keep the named target, verified actor, result, and selected
-change details such as audited policy timings. Keep raw query strings, bodies,
+all-zones action. Sync incident rows and their pagination count also require
+`zone:read` on the recorded zone. Keep the named target, verified actor, result,
+and selected change details such as audited policy timings. Keep raw query strings, bodies,
 credential material, and record values outside the logs. A classification or
 diagnostic must exclude rejected input and private values.
 

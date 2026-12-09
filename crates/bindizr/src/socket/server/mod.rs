@@ -227,6 +227,9 @@ async fn handle_command(socket_cx: &SocketContext, command: DaemonCommand) -> St
         DaemonCommand::DeleteTsigKey { name } => {
             encode_response(tsig_key::delete_tsig_key(cx, &name).await)
         }
+        DaemonCommand::ListSyncLogs(filter) => {
+            encode_response(logs::list_sync_logs(cx, &filter).await)
+        }
         DaemonCommand::ListAccessLogs(filter) => {
             encode_response(logs::list_access_logs(cx, &filter).await)
         }

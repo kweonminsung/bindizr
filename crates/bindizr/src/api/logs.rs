@@ -8,11 +8,12 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bindizr_core::model::activity_log::ActivityOperation;
+use bindizr_core::model::sync::SyncLog;
 use bindizr_service::types::{
     AccessLogFilter, AccessLogResponse, ActivityLogFilter, ActivityLogResponse, ErrorResponse,
-    PaginatedResponse, TransferLogFilter, TransferLogResponse,
+    PaginatedResponse, SyncLogFilter, TransferLogFilter, TransferLogResponse,
 };
-use bindizr_service::{Context, access, activity, transfer};
+use bindizr_service::{Context, access, activity, sync, transfer};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
@@ -26,6 +27,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
         .routes(routes!(list_activity_logs))
         .routes(routes!(list_access_logs))
         .routes(routes!(list_transfer_logs))
+        .routes(routes!(list_sync_logs))
 }
 
 /// List the activity log rows selected by the filters.
@@ -110,4 +112,27 @@ pub(crate) async fn list_transfer_logs(
     filter.limit = filter.limit.or(Some(DEFAULT_PAGE_LIMIT));
     let response = transfer::list(&cx, &caller, &filter).await?;
     Ok((StatusCode::OK, Json(response)).into_response())
+}
+
+/// Read the sync log. Requires log:read and filters by zone:read.
+#[utoipa::path(
+    get,
+    path = "/logs/sync",
+    tag = "Log",
+    params(SyncLogFilter),
+    responses(
+        (status = 200, description = "Read the sync log. Requires log:read and filters by zone:read.", body = PaginatedResponse<SyncLog>),
+        (status = 400, description = "Invalid filter", body = ErrorResponse),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 403, description = "Forbidden", body = ErrorResponse),
+        (status = 500, description = "Database failure", body = ErrorResponse)
+    )
+)]
+pub(crate) async fn list_sync_logs(
+    State(cx): State<Arc<Context>>,
+    RequestCaller(caller): RequestCaller,
+    Query(mut filter): Query<SyncLogFilter>,
+) -> Result<Response, ApiError> {
+    filter.limit = filter.limit.or(Some(DEFAULT_PAGE_LIMIT));
+    Ok(Json(sync::list(&cx, &caller, &filter).await?).into_response())
 }

@@ -42,6 +42,7 @@ give it only where you would give `admin`.
 | `zone notify` | `zone:update`; for the catalog zone or all zones, `zone:update` in all zones |
 | DNSSEC policies | `dnssec:read` to list or show, `dnssec:manage` to change, both in all zones |
 | Reading the activity, access, or transfer log or the operation catalog | `log:read` in all zones |
+| Reading the sync log | `log:read` in all zones, with `zone:read` on each zone whose incidents are returned |
 
 A view the zone is rebuilt from — an export, a stored version, a diff, an
 import, a rollback — needs a grant with no name or type narrowing: half a zone

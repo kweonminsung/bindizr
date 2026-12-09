@@ -773,3 +773,40 @@ async fn activity_log_lists_committed_operations_from_api_and_socket() {
         log_ids.into_iter().rev().collect::<Vec<_>>()
     );
 }
+
+/// Verify the sync log query and local CLI on a fresh daemon.
+#[tokio::test]
+#[serial_test::serial(bindizr_e2e)]
+async fn sync_log_validates_query_and_requires_log_read() {
+    let mut app = TestApp::start_with_options(TestAppOptions {
+        authentication_required: true,
+        ..Default::default()
+    })
+    .await;
+    let (_, admin_token) = app.create_api_token().await;
+    app.set_auth_token(admin_token);
+
+    let (status, body) = app
+        .send_request(Method::GET, "/logs/sync?state=OPEN", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["items"], json!([]));
+    assert_eq!(body["pagination"]["total"], 0);
+
+    let (status, body) = app
+        .send_request(Method::GET, "/logs/sync?state=unknown", None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    let (_, scoped_token) = app.create_scoped_api_token().await;
+    app.set_auth_token(scoped_token);
+    let (status, body) = app.send_request(Method::GET, "/logs/sync", None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+
+    let output = app
+        .run_cli_success(&["log", "sync", "--state", "open", "-o", "json"], None)
+        .await;
+    let cli: Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(cli["items"], json!([]));
+    assert_eq!(cli["pagination"]["total"], 0);
+}

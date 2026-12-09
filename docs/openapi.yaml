@@ -838,6 +838,94 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /logs/sync:
+    get:
+      tags:
+      - Log
+      summary: Read the sync log. Requires log:read and filters by zone:read.
+      operationId: list_sync_logs
+      parameters:
+      - name: zone_name
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: secondary_name
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: state
+        in: query
+        description: Filter by incident state. Values ignore case. Omit to include both open and closed incidents.
+        required: false
+        schema:
+          type: string
+          description: Whether a synchronization incident is ongoing or has ended.
+          enum:
+          - open
+          - closed
+      - name: since
+        in: query
+        description: Only incidents opened at or after this time (RFC 3339).
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: until
+        in: query
+        description: Only incidents opened before this time (RFC 3339).
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: limit
+        in: query
+        description: Maximum results on one page.
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 1000
+          minimum: 1
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      responses:
+        '200':
+          description: Read the sync log. Requires log:read and filters by zone:read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResponse_SyncLog'
+        '400':
+          description: Invalid filter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Database failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /logs/transfer:
     get:
       tags:
@@ -4578,7 +4666,7 @@ components:
         - `secondary:manage` — register, change, check and remove secondaries; all zones only
         - `access:manage` — manage roles, API tokens and TSIG keys; all zones only,
           and equivalent to admin since its holder can grant itself anything
-        - `log:read` — read the activity, access and transfer logs and the operation catalog; all zones only
+        - `log:read` — read the activity, access, transfer and sync logs and the operation catalog; all zones only
       enum:
       - zone:read
       - zone:create
@@ -6635,6 +6723,82 @@ components:
                 example: notify-key
         pagination:
           $ref: '#/components/schemas/PaginationResponse'
+    PaginatedResponse_SyncLog:
+      type: object
+      description: A page of items together with its pagination metadata.
+      required:
+      - items
+      - pagination
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            description: One outage from first abnormal observation to recovery or withdrawal.
+            required:
+            - id
+            - zone_name
+            - secondary_name
+            - first_observed_at
+            - opened_at
+            - status
+            - expected_serial
+            properties:
+              close_reason:
+                oneOf:
+                - $ref: '#/components/schemas/SyncCloseReason'
+                - type: 'null'
+              closed_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              error:
+                type:
+                - string
+                - 'null'
+              expected_serial:
+                $ref: '#/components/schemas/Serial'
+              first_observed_at:
+                type: string
+                format: date-time
+              id:
+                type: integer
+                format: int64
+              notified_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              notify_error:
+                type:
+                - string
+                - 'null'
+                description: Diagnostic from the last failed NOTIFY attempt.
+              notify_result:
+                oneOf:
+                - $ref: '#/components/schemas/SyncNotifyResult'
+                - type: 'null'
+              opened_at:
+                type: string
+                format: date-time
+              recovered_serial:
+                oneOf:
+                - $ref: '#/components/schemas/Serial'
+                  description: The serial actually served by both sides on recovery.
+                - type: 'null'
+              secondary_name:
+                type: string
+              status:
+                $ref: '#/components/schemas/SecondaryStatus'
+              visible_serial:
+                oneOf:
+                - $ref: '#/components/schemas/Serial'
+                - type: 'null'
+              zone_name:
+                type: string
+        pagination:
+          $ref: '#/components/schemas/PaginationResponse'
     PaginatedResponse_TransferLogResponse:
       type: object
       description: A page of items together with its pagination metadata.
@@ -7378,6 +7542,13 @@ components:
             maximum: 4294967295
             minimum: 0
           - type: 'null'
+    Serial:
+      type: integer
+      format: int64
+      examples:
+      - 42
+      maximum: 4294967295
+      minimum: 0
     ServedRecordType:
       oneOf:
       - $ref: '#/components/schemas/RecordType'
@@ -7466,6 +7637,84 @@ components:
             omitted for CSK zones.
           example: zsk
       additionalProperties: false
+    SyncCloseReason:
+      type: string
+      description: Why an incident stopped being monitored as open.
+      enum:
+      - recovered
+      - withdrawn
+    SyncLog:
+      type: object
+      description: One outage from first abnormal observation to recovery or withdrawal.
+      required:
+      - id
+      - zone_name
+      - secondary_name
+      - first_observed_at
+      - opened_at
+      - status
+      - expected_serial
+      properties:
+        close_reason:
+          oneOf:
+          - $ref: '#/components/schemas/SyncCloseReason'
+          - type: 'null'
+        closed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        error:
+          type:
+          - string
+          - 'null'
+        expected_serial:
+          $ref: '#/components/schemas/Serial'
+        first_observed_at:
+          type: string
+          format: date-time
+        id:
+          type: integer
+          format: int64
+        notified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        notify_error:
+          type:
+          - string
+          - 'null'
+          description: Diagnostic from the last failed NOTIFY attempt.
+        notify_result:
+          oneOf:
+          - $ref: '#/components/schemas/SyncNotifyResult'
+          - type: 'null'
+        opened_at:
+          type: string
+          format: date-time
+        recovered_serial:
+          oneOf:
+          - $ref: '#/components/schemas/Serial'
+            description: The serial actually served by both sides on recovery.
+          - type: 'null'
+        secondary_name:
+          type: string
+        status:
+          $ref: '#/components/schemas/SecondaryStatus'
+        visible_serial:
+          oneOf:
+          - $ref: '#/components/schemas/Serial'
+          - type: 'null'
+        zone_name:
+          type: string
+    SyncNotifyResult:
+      type: string
+      description: The outcome of the latest explicit re-notification.
+      enum:
+      - pending
+      - accepted
+      - failed
     TransferKind:
       type: string
       description: Which transfer a client asked for.

@@ -158,7 +158,7 @@ This workspace is split into several crates:
   (record types, wire format, DNSSEC signing, TSIG, zone files).
 - `bindizr-db`: database access over MySQL, PostgreSQL, and SQLite, and the schema.
 - `bindizr-service`: business logic and authorization (zones, records, roles, tokens
-  and TSIG keys, secondaries, the activity, access and transfer logs, DNSSEC,
+  and TSIG keys, secondaries, the activity, access, transfer and sync logs, DNSSEC,
   notifications), RFC 2136 apply, the shared `Context`, and the outbound DNS calls
   (NOTIFY, SOA and parent-DS probes, inbound AXFR).
 - `bindizr-external-dns`: the ExternalDNS webhook provider adapter, shipped as a

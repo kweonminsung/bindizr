@@ -13,5 +13,6 @@ pub(crate) use format::{
 pub(crate) use table::{
     AccessLogRow, ActivityLogRow, ApiTokenRow, DnssecKeyRow, DnssecPolicyRow, ImportSummaryRow,
     ImportZonesRow, RecordRow, RoleGrantRow, RoleRow, RollbackSummaryRow, SecondaryRow,
-    SecondaryStatusRow, TransferLogRow, TsigKeyRow, VersionRecordRow, VersionRow, ZoneRow,
+    SecondaryStatusRow, SyncLogRow, TransferLogRow, TsigKeyRow, VersionRecordRow, VersionRow,
+    ZoneRow,
 };

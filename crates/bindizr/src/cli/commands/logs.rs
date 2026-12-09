@@ -1,13 +1,14 @@
 use bindizr_core::model::activity_log::ActivityLog;
+use bindizr_core::model::sync::SyncLog;
 use bindizr_service::types::{
-    AccessLogFilter, AccessLogResponse, ActivityLogFilter, PaginatedResponse, TransferLogFilter,
-    TransferLogResponse,
+    AccessLogFilter, AccessLogResponse, ActivityLogFilter, PaginatedResponse, SyncLogFilter,
+    TransferLogFilter, TransferLogResponse,
 };
 use chrono::{DateTime, Utc};
 use clap::Subcommand;
 
 use crate::cli::error::CliError;
-use crate::cli::output::{AccessLogRow, ActivityLogRow, OutputFormat, TransferLogRow};
+use crate::cli::output::{AccessLogRow, ActivityLogRow, OutputFormat, SyncLogRow, TransferLogRow};
 use crate::cli::{output, time};
 use crate::socket::client;
 use crate::socket::types::DaemonCommand;
@@ -15,6 +16,33 @@ use crate::socket::types::DaemonCommand;
 /// Subcommands for reading the logs.
 #[derive(Debug, Clone, PartialEq, Eq, Subcommand)]
 pub(crate) enum LogCommand {
+    /// List synchronization incidents and recovery times
+    Sync {
+        /// Zone whose incidents to list
+        #[arg(long)]
+        zone: Option<String>,
+        /// Secondary whose incidents to list
+        #[arg(long)]
+        secondary: Option<String>,
+        /// Filter by incident state (default: both)
+        #[arg(long, value_name = "open|closed")]
+        state: Option<String>,
+        /// Only incidents opened at or after this time
+        #[arg(long, value_name = "TIME", value_parser = time::parse_time)]
+        since: Option<DateTime<Utc>>,
+        /// Only incidents opened before this time
+        #[arg(long, value_name = "TIME", value_parser = time::parse_time)]
+        until: Option<DateTime<Utc>>,
+        /// Maximum number of rows to return
+        #[arg(long)]
+        limit: Option<u32>,
+        /// Number of rows to skip
+        #[arg(long)]
+        offset: Option<u64>,
+        /// Output format
+        #[arg(short, long, value_enum, default_value_t = OutputFormat::Table)]
+        output: OutputFormat,
+    },
     /// List recorded changes and operation results, newest first
     #[command(after_help = "\
 Examples:
@@ -179,6 +207,31 @@ secondary resolves to now.")]
 /// Handle the `log` subcommand by dispatching to the daemon over the socket.
 pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliError> {
     match subcommand {
+        LogCommand::Sync {
+            zone,
+            secondary,
+            state,
+            since,
+            until,
+            limit,
+            offset,
+            output,
+        } => {
+            let filter = SyncLogFilter {
+                zone_name: zone,
+                secondary_name: secondary,
+                state,
+                since,
+                until,
+                limit,
+                offset,
+            };
+            let response = client::send_command::<PaginatedResponse<SyncLog>>(
+                DaemonCommand::ListSyncLogs(filter),
+            )
+            .await?;
+            output::print_page(&response.data, output, |log| SyncLogRow::from(log))?;
+        }
         LogCommand::Activity {
             entity,
             operation,

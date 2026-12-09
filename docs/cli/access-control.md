@@ -109,7 +109,7 @@ deny rules. How grants combine, and what each operation needs, is in
 | `secondary:read` | Listing secondaries and their details — needs all zones |
 | `secondary:manage` | Creating, updating, deleting, and checking secondaries — needs all zones |
 | `access:manage` | Tokens, TSIG keys, and roles — needs all zones |
-| `log:read` | Reading the [activity, access, and transfer logs](#logs) — needs all zones |
+| `log:read` | Reading the [activity, access, transfer, and sync logs](#logs) — needs all zones |
 
 A response carries only records the role can read. A write preview includes
 the readable records it changes and the readable ones beside them. The regular
@@ -204,14 +204,19 @@ and [Signing zone transfers](advanced.md#signing-zone-transfers).
 
 Read each log with `bindizr log <subject>` or `GET /logs/<subject>`. These
 commands and the activity feed need `log:read`, which only a grant without
-`--zone` carries. The logs list rows newest first. Filter choices such as
-`result=failed` and `operation=zone.create` accept mixed case.
+`--zone` carries. The logs list rows newest first. Filter choices such as `result=failed`,
+`operation=zone.create`, and `state=open` accept mixed case.
 
 | Log | What it holds | Kept |
 | --- | --- | --- |
 | `activity` | Committed DNS and management changes and recorded operation results | `activity_log.max_days`, 365 days |
 | `access` | Management API requests and nsupdates: who asked what, from where, and how it ended | `access_log.max_days`, 30 days |
+| `sync` | Persistent synchronization incidents and their recovery, filtered to zones with `zone:read` | — |
 | `transfer` | Zone transfers answered, refused, or failed — see [Secondaries](secondaries.md#transfer-log) | `transfer_log.max_days`, 90 days |
+
+`bindizr log sync` and `GET /logs/sync` include both open and closed incidents
+by default. Use `--state open` or `?state=open` to see active incidents.
+The time filters use the incident's opening time.
 
 `--since` and `--until` take a span ago (`7d`, `12h`, `30m`), a date (midnight
 UTC, as the times listed are), or an RFC 3339 timestamp; over HTTP they are

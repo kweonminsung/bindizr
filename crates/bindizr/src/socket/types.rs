@@ -10,9 +10,9 @@ use bindizr_service::types::{
     CreateRecordRequest, CreateRoleGrantRequest, CreateRoleRequest, CreateSecondaryRequest,
     CreateTsigKeyRequest, CreateZoneRequest, DeleteRecordsRequest, DsCheck, EnableDnssecRequest,
     Holddown, ImportDnssecKeysRequest, ImportZoneRequest, ImportZonesRequest, MessageResponse,
-    NotifySerial, PageRequest, RecordFilter, Run, StartDnssecRolloverRequest, TransferLogFilter,
-    TsigKeyFilter, UpdateDnssecPolicyRequest, UpdateDnssecSettingsRequest, UpdateRecordRequest,
-    UpdateSecondaryRequest, UpdateZoneRequest, ZoneFilter, ZoneView,
+    NotifySerial, PageRequest, RecordFilter, Run, StartDnssecRolloverRequest, SyncLogFilter,
+    TransferLogFilter, TsigKeyFilter, UpdateDnssecPolicyRequest, UpdateDnssecSettingsRequest,
+    UpdateRecordRequest, UpdateSecondaryRequest, UpdateZoneRequest, ZoneFilter, ZoneView,
 };
 use serde::{Deserialize, Serialize, Serializer};
 
@@ -40,6 +40,7 @@ pub(crate) enum DaemonCommand {
     DeleteTsigKey {
         name: String,
     },
+    ListSyncLogs(SyncLogFilter),
     ListAccessLogs(AccessLogFilter),
     ListTransferLogs(TransferLogFilter),
     ListActivityLogs(ActivityLogFilter),
