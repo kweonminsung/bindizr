@@ -50,6 +50,9 @@ bindizr restart
 # check can branch on it
 bindizr status
 
+# The structured status includes api_authentication_required
+bindizr status -o json
+
 # Check the installation end to end; without a daemon it checks the database, the
 # listen ports, and BIND's catalog setup itself
 bindizr doctor

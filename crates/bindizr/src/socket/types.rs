@@ -240,7 +240,7 @@ pub(crate) struct DaemonStatusResponse {
     /// ends are still starting.
     pub(crate) started_at_ms: Option<u64>,
     pub(crate) api_url: String,
-    pub(crate) api_authentication: bool,
+    pub(crate) api_authentication_required: bool,
     pub(crate) dns_addr: String,
     /// The XoT listener, when a certificate is configured.
     pub(crate) dns_tls_addr: Option<String>,

@@ -56,7 +56,7 @@ pub(crate) async fn get_daemon_status(
             "{scheme}://{}",
             SocketAddr::new(config.api.listen_addr, config.api.listen_port)
         ),
-        api_authentication: config.api.authentication_required,
+        api_authentication_required: config.api.authentication_required,
         dns_addr: SocketAddr::new(config.dns.listen_addr, config.dns.listen_port).to_string(),
         dns_tls_addr: config.dns.tls.tls_files().map(|_| {
             SocketAddr::new(config.dns.listen_addr, config.dns.tls.listen_port).to_string()
