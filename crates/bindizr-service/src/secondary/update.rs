@@ -5,6 +5,7 @@ use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::secondary::Secondary;
 use bindizr_core::model::tsig_key::TsigKey;
 use bindizr_db::LockLevel;
+use chrono::Utc;
 
 use crate::authorization::Caller;
 use crate::error::ServiceError;
@@ -98,6 +99,14 @@ pub async fn update(
             notify_tsig_key_change,
         ]);
 
+        if !enabled || address != secondary.address {
+            bindizr_db::sync_log::update_closure_by_secondary_id_tx(
+                &mut tx,
+                secondary.id,
+                Utc::now(),
+            )
+            .await?;
+        }
         let secondary = bindizr_db::secondary::update_tx(
             &mut tx,
             Secondary {

@@ -5,6 +5,7 @@ use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::zone::Zone;
 use bindizr_core::model::zone_change::{ChangeOperation, ChangeRecordType, ZoneChange};
 use bindizr_db::LockLevel;
+use chrono::Utc;
 
 use crate::authorization::Caller;
 use crate::error::ServiceError;
@@ -196,6 +197,10 @@ pub async fn update(
 
         let new_zone_name = candidate.name.clone();
 
+        if !candidate.enabled || candidate.name != existing_zone.name {
+            bindizr_db::sync_log::update_closure_by_zone_id_tx(&mut tx, zone_id, Utc::now())
+                .await?;
+        }
         let updated_zone = bindizr_db::zone::update_tx(&mut tx, candidate)
             .await
             .map_err(|error| {
