@@ -561,16 +561,27 @@ paths:
       parameters:
       - name: source
         in: query
-        description: 'Only requests that arrived here: `api` or `nsupdate`.'
+        description: 'Only requests that arrived here: `api` or `nsupdate`. Values ignore case.'
         required: false
         schema:
           type: string
+          description: The front end a request arrived at.
+          enum:
+          - api
+          - nsupdate
       - name: result
         in: query
-        description: 'Only requests that ended this way: `ok`, `denied`, or `failed`.'
+        description: 'Only requests that ended this way: `ok`, `denied`, or `failed`. Values ignore case.'
         required: false
         schema:
           type: string
+          description: |-
+            How a request ended: answered, denied by authentication or authorization,
+            or failed for any other reason.
+          enum:
+          - ok
+          - denied
+          - failed
       - name: actor_name
         in: query
         description: Only requests made with the token or TSIG key of this name.
@@ -674,16 +685,62 @@ paths:
           type: string
       - name: operation
         in: query
-        description: A canonical operation name, such as `zone.create`.
+        description: A canonical operation name, such as `zone.create`. Values ignore case.
         required: false
         schema:
           type: string
+          description: A named management operation, independent of transport and result.
+          enum:
+          - zone.create
+          - zone.update
+          - zone.delete
+          - zone.import
+          - zone.notify
+          - zone.rollback
+          - record.create
+          - record.update
+          - record.delete
+          - record.bulk_create
+          - nsupdate.apply
+          - external_dns.apply
+          - role.create
+          - role.delete
+          - role_grant.create
+          - role_grant.delete
+          - token.create
+          - token.delete
+          - tsig_key.create
+          - tsig_key.delete
+          - secondary.create
+          - secondary.update
+          - secondary.delete
+          - secondary.check
+          - secondary.check_enabled
+          - dnssec.update
+          - dnssec.enable
+          - dnssec.disable
+          - dnssec.sign
+          - dnssec.check_ds
+          - dnssec.start_rollover
+          - dnssec.advance_rollover
+          - dnssec.withdraw
+          - dnssec.cancel_withdrawal
+          - dnssec.import_keys
+          - dnssec.maintain
+          - dnssec_policy.create
+          - dnssec_policy.update
+          - dnssec_policy.delete
       - name: result
         in: query
-        description: An activity result, such as `changed`.
+        description: An activity result, such as `changed`. Values ignore case.
         required: false
         schema:
           type: string
+          description: The result of the recorded operation.
+          enum:
+          - changed
+          - succeeded
+          - failed
       - name: name
         in: query
         description: The administrative target or zone name.
@@ -809,10 +866,17 @@ paths:
           type: string
       - name: result
         in: query
-        description: 'Only transfers that turned out this way: `ok`, `refused`, or `failed`.'
+        description: 'Only transfers that turned out this way: `ok`, `refused`, or `failed`. Values ignore case.'
         required: false
         schema:
           type: string
+          description: |-
+            How a transfer request turned out: answered, refused by the ACL or the
+            key's grant, or allowed and then broken off by a failure.
+          enum:
+          - ok
+          - refused
+          - failed
       - name: since
         in: query
         description: Only transfers recorded at or after this time (RFC 3339).

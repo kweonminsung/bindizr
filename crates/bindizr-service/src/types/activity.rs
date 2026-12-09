@@ -1,6 +1,6 @@
 //! Activity log filters and payloads.
 
-use bindizr_core::model::activity_log::{ActivityLog, ActivityOperation};
+use bindizr_core::model::activity_log::{ActivityLog, ActivityOperation, ActivityResult};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -14,9 +14,11 @@ use crate::types::PaginationResponse;
 pub struct ActivityLogFilter {
     /// The family of operations, such as `zone`, `record` or `secondary`.
     pub entity: Option<String>,
-    /// A canonical operation name, such as `zone.create`.
+    /// A canonical operation name, such as `zone.create`. Values ignore case.
+    #[param(value_type = Option<ActivityOperation>, inline)]
     pub operation: Option<String>,
-    /// An activity result, such as `changed`.
+    /// An activity result, such as `changed`. Values ignore case.
+    #[param(value_type = Option<ActivityResult>, inline)]
     pub result: Option<String>,
     /// The administrative target or zone name.
     pub name: Option<String>,

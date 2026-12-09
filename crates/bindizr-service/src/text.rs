@@ -14,14 +14,14 @@ pub(crate) fn trim_optional(value: Option<&str>) -> Option<&str> {
     value.map(str::trim).filter(|value| !value.is_empty())
 }
 
-/// Parse a trimmed optional value, treating empty input as absent and invalid input as a policy error.
-pub(crate) fn parse_optional<T>(value: Option<&str>) -> Result<Option<T>, ServiceError>
+/// Parse a case-insensitive filter choice, treating blank input as absent.
+pub(crate) fn parse_optional_filter<T>(value: Option<&str>) -> Result<Option<T>, ServiceError>
 where
     T: FromStr,
     T::Err: fmt::Display,
 {
     trim_optional(value)
-        .map(str::parse::<T>)
+        .map(|value| value.to_ascii_lowercase().parse::<T>())
         .transpose()
         .map_err(ServiceError::invalid_input)
 }

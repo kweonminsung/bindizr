@@ -729,7 +729,7 @@ async fn activity_log_lists_committed_operations_from_api_and_socket() {
         let (logs, total) = list_activity_logs(
             &app,
             &format!(
-                "result=changed&order=asc&offset={}&limit=1",
+                "result=ChAnGeD&order=asc&offset={}&limit=1",
                 offset + index as u64
             ),
         )

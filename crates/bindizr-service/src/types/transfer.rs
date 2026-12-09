@@ -18,7 +18,8 @@ pub struct TransferLogFilter {
     pub client_ip: Option<String>,
     /// Only the transfers of this zone.
     pub zone_name: Option<String>,
-    /// Only transfers that turned out this way: `ok`, `refused`, or `failed`.
+    /// Only transfers that turned out this way: `ok`, `refused`, or `failed`. Values ignore case.
+    #[param(value_type = Option<TransferResult>, inline)]
     pub result: Option<String>,
     /// Only transfers recorded at or after this time (RFC 3339).
     pub since: Option<DateTime<Utc>>,

@@ -174,7 +174,7 @@ fn normalize_filter(
             "unknown activity entity '{entity}'"
         )));
     }
-    let operation = text::parse_optional::<ActivityOperation>(filter.operation.as_deref())?;
+    let operation = text::parse_optional_filter::<ActivityOperation>(filter.operation.as_deref())?;
     let name = text::trim_optional(filter.name.as_deref())
         .map(|name| {
             match entity
@@ -215,7 +215,7 @@ fn normalize_filter(
     Ok(bindizr_db::activity_log::ActivityLogFilter {
         entity,
         operation,
-        result: text::parse_optional::<ActivityResult>(filter.result.as_deref())?,
+        result: text::parse_optional_filter::<ActivityResult>(filter.result.as_deref())?,
         name,
         zone_name: zone_name.map(|zone_name| zone_name.to_string()),
         record_name,

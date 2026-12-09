@@ -204,7 +204,8 @@ and [Signing zone transfers](advanced.md#signing-zone-transfers).
 
 Read each log with `bindizr log <subject>` or `GET /logs/<subject>`. These
 commands and the activity feed need `log:read`, which only a grant without
-`--zone` carries. The logs list rows newest first.
+`--zone` carries. The logs list rows newest first. Filter choices such as
+`result=failed` and `operation=zone.create` accept mixed case.
 
 | Log | What it holds | Kept |
 | --- | --- | --- |

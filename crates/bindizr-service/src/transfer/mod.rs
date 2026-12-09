@@ -236,7 +236,7 @@ fn normalize_filter(
         .as_deref()
         .map(zone::normalize_name)
         .transpose()?;
-    let result = text::parse_optional::<TransferResult>(filter.result.as_deref())?;
+    let result = text::parse_optional_filter::<TransferResult>(filter.result.as_deref())?;
     let client_ip = text::normalize_ip_address(filter.client_ip.as_deref())?;
 
     pagination::validate_time_window(filter.since, filter.until)?;
