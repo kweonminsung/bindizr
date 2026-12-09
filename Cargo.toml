@@ -53,7 +53,7 @@ moka = { version = "0.12.16", default-features = false, features = ["future"] }
 nix = { version = "0.32.0", default-features = false, features = ["net", "uio"] }
 openssl = "0.10.82"
 prometheus = { version = "0.14", default-features = false }
-rand = "0.10.4"
+rand = "0.10.5"
 rcgen = "0.14.12"
 # Hashing and HMAC; domain links it for TSIG in any case.
 ring = "0.17.14"
