@@ -25,9 +25,9 @@ pub struct CreateDnssecPolicyRequest {
     #[schema(example = "nsec3")]
     pub denial: Option<String>,
     /// One combined signing key (`csk`, the default) or separate KSK/ZSK keys (`split`).
-    #[serde(default)]
-    #[schema(example = "csk")]
-    pub key_layout: DnssecKeyLayout,
+    #[serde(default = "default_key_layout")]
+    #[schema(value_type = DnssecKeyLayout, default = "csk", example = "csk")]
+    pub key_layout: String,
     /// Days a new signature stays valid (default 14).
     #[schema(example = 14)]
     pub signature_validity_days: Option<u32>,
@@ -39,6 +39,11 @@ pub struct CreateDnssecPolicyRequest {
     /// default) disables scheduled rolls.
     #[schema(example = 90)]
     pub zsk_lifetime_days: Option<u32>,
+}
+
+/// Supply the wire default when a policy request omits its key layout.
+fn default_key_layout() -> String {
+    DnssecKeyLayout::default().as_str().to_string()
 }
 
 /// Request body for editing a DNSSEC policy's timing; an omitted field keeps

@@ -5090,6 +5090,7 @@ components:
         key_layout:
           $ref: '#/components/schemas/DnssecKeyLayout'
           description: One combined signing key (`csk`, the default) or separate KSK/ZSK keys (`split`).
+          default: csk
         name:
           type: string
           example: strict
