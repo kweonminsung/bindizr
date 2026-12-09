@@ -5,6 +5,9 @@
 /// database replaces with the id it assigns.
 macro_rules! id_newtype {
     ($(#[$doc:meta])* $name:ident) => {
+        id_newtype!($(#[$doc])* $name, i32);
+    };
+    ($(#[$doc:meta])* $name:ident, $inner:ty) => {
         $(#[$doc])*
         #[derive(
             Debug,
@@ -21,7 +24,7 @@ macro_rules! id_newtype {
         )]
         #[serde(transparent)]
         #[sqlx(transparent)]
-        pub struct $name(i32);
+        pub struct $name($inner);
 
         impl $name {
             /// The placeholder of a row not yet written; the database assigns
@@ -34,14 +37,14 @@ macro_rules! id_newtype {
             }
         }
 
-        impl From<i32> for $name {
+        impl From<$inner> for $name {
             /// Wrap a row id as the database numbered it.
-            fn from(value: i32) -> Self {
+            fn from(value: $inner) -> Self {
                 Self(value)
             }
         }
 
-        impl From<$name> for i32 {
+        impl From<$name> for $inner {
             /// Convert to the row form.
             fn from(id: $name) -> Self {
                 id.0
@@ -69,6 +72,7 @@ pub mod record;
 pub mod role;
 pub mod role_grant;
 pub mod secondary;
+pub mod sync;
 pub mod transfer;
 pub mod tsig_key;
 pub mod zone;

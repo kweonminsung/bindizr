@@ -316,6 +316,41 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
         r#"
         CREATE INDEX IF NOT EXISTS idx_dnssec_records_expires ON dnssec_records(expires_at, zone_id);
         "#,
+        r#"
+        CREATE TABLE IF NOT EXISTS sync_log (
+            id BIGSERIAL PRIMARY KEY,
+            zone_id INTEGER NOT NULL,
+            secondary_id INTEGER NOT NULL,
+            zone_name VARCHAR(1020) COLLATE "C" NOT NULL,
+            first_observed_at TIMESTAMPTZ NOT NULL,
+            opened_at TIMESTAMPTZ,
+            checked_at TIMESTAMPTZ NOT NULL,
+            first_abnormal_at TIMESTAMPTZ NOT NULL,
+            consecutive_failures BIGINT NOT NULL,
+            status VARCHAR(24) NOT NULL,
+            expected_serial BIGINT NOT NULL,
+            visible_serial BIGINT,
+            error TEXT,
+            notified_at TIMESTAMPTZ,
+            notify_result VARCHAR(24),
+            notify_error TEXT,
+            closed_at TIMESTAMPTZ,
+            close_reason VARCHAR(24),
+            recovered_serial BIGINT,
+            FOREIGN KEY (zone_id) REFERENCES zones(id) ON DELETE CASCADE,
+            FOREIGN KEY (secondary_id) REFERENCES secondaries(id) ON DELETE CASCADE
+        );
+        "#,
+        r#"
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_sync_log_active
+            ON sync_log(zone_id, secondary_id) WHERE closed_at IS NULL;
+        "#,
+        r#"
+        CREATE INDEX IF NOT EXISTS idx_sync_log_pair ON sync_log(zone_id, secondary_id, closed_at, id);
+        "#,
+        r#"
+        CREATE INDEX IF NOT EXISTS idx_sync_log_opened ON sync_log(opened_at, id);
+        "#,
     ]
 }
 

@@ -19,6 +19,7 @@ mod schema;
 pub mod secondary;
 mod sql;
 mod sqlite;
+pub mod sync_log;
 pub mod transfer_log;
 pub mod tsig_key;
 mod tx;

@@ -7337,7 +7337,7 @@ components:
           example: notify-key
     SecondaryStatus:
       type: string
-      description: How the serial a secondary serves compares with the one Bindizr serves.
+      description: How the secondary SOA serial compares with the primary serial.
       enum:
       - in_sync
       - lagging
