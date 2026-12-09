@@ -10,6 +10,6 @@ history.
   back. Version listings hide past serials containing only derived changes
   unless `--include-signer-only-versions` is passed to `zone version list`
   (`include_signer_only_versions=true` over HTTP). The current serial and
-  serials without journal entries remain visible;
+  serials without recorded changes remain visible;
   `record list --include-dnssec` (`GET /records?include_dnssec=true`) pages them after the
   user records.

@@ -25,12 +25,12 @@ fn record(record_id: i32, name: &str, value: &str) -> Record {
     }
 }
 
-/// Build a journal entry for a rewind test.
+/// Build a record change for a rewind test.
 fn change(
     serial: u32,
     operation: ChangeOperation,
     name: &str,
-    record_type: JournalRecordType,
+    record_type: ChangeRecordType,
     value: Option<&str>,
 ) -> ZoneChange {
     ZoneChange {
@@ -46,9 +46,9 @@ fn change(
     }
 }
 
-/// Wrap a user record type as a journal record type.
-fn user(record_type: RecordType) -> JournalRecordType {
-    JournalRecordType::User(record_type)
+/// Wrap a user record type as a change record type.
+fn user(record_type: RecordType) -> ChangeRecordType {
+    ChangeRecordType::User(record_type)
 }
 
 /// Collect rewound record values for comparison.
@@ -71,9 +71,9 @@ fn rewind_removes_added_record() {
     assert_eq!(values(&undo_changes(records, &changes)), ["192.0.2.1"]);
 }
 
-/// Verify that undoing a delete restores the row the journal kept.
+/// Verify that undoing a delete restores the record stored in the change.
 #[test]
-fn rewind_restores_deleted_record_from_journal() {
+fn rewind_restores_deleted_record_from_change() {
     let changes = [change(
         5,
         ChangeOperation::Delete,
@@ -108,7 +108,7 @@ fn rewind_removes_only_one_identical_record() {
 /// Verify that a value spelled differently still matches its row.
 #[test]
 fn rewind_matches_canonically_equivalent_values() {
-    // The key canonicalizes, so a value the journal spelled in another case
+    // The key canonicalizes, so a value stored with another case
     // still names its row.
     let mut live = record(1, "alias", "Target.Example.COM.");
     live.record_type = RecordType::Cname;
@@ -156,16 +156,10 @@ fn rewind_excludes_derived_and_soa_records() {
             5,
             ChangeOperation::Delete,
             "@",
-            JournalRecordType::Derived(DnssecRecordType::Rrsig),
+            ChangeRecordType::Derived(DnssecRecordType::Rrsig),
             Some("ignored"),
         ),
-        change(
-            5,
-            ChangeOperation::Delete,
-            "@",
-            JournalRecordType::Soa,
-            None,
-        ),
+        change(5, ChangeOperation::Delete, "@", ChangeRecordType::Soa, None),
     ];
 
     assert!(undo_changes(Vec::new(), &changes).is_empty());

@@ -1,8 +1,8 @@
-//! Record row mutations and their matching IXFR journal entries in the caller's transaction.
+//! Record row mutations and their matching IXFR change rows in the caller's transaction.
 
 use bindizr_core::dns::Serial;
 use bindizr_core::model::record::{Record, RecordId};
-use bindizr_core::model::zone_change::{ChangeOperation, JournalRecordType, ZoneChange};
+use bindizr_core::model::zone_change::{ChangeOperation, ChangeRecordType, ZoneChange};
 
 use crate::Transaction;
 use crate::error::ServiceError;
@@ -26,7 +26,7 @@ pub(crate) async fn create_with_changes_tx(
             serial: new_serial,
             operation: ChangeOperation::Add,
             record_name: record.name.clone(),
-            record_type: JournalRecordType::User(record.record_type),
+            record_type: ChangeRecordType::User(record.record_type),
             record_value: Some(record.value.clone()),
             record_rdata: None,
             record_ttl: record.ttl,
@@ -54,7 +54,7 @@ pub(crate) async fn update_with_changes_tx(
         serial: new_serial,
         operation,
         record_name: record.name.clone(),
-        record_type: JournalRecordType::User(record.record_type),
+        record_type: ChangeRecordType::User(record.record_type),
         record_value: Some(record.value.clone()),
         record_rdata: None,
         record_ttl: record.ttl,
@@ -91,7 +91,7 @@ pub(crate) async fn delete_with_changes_tx(
             serial: new_serial,
             operation: ChangeOperation::Delete,
             record_name: record.name.clone(),
-            record_type: JournalRecordType::User(record.record_type),
+            record_type: ChangeRecordType::User(record.record_type),
             record_value: Some(record.value.clone()),
             record_rdata: None,
             record_ttl: record.ttl,

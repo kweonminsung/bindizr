@@ -324,7 +324,7 @@ async fn update_locked(
             return Ok((candidate, zone.name, diff, actions));
         }
 
-        // Store the validated replacement, signatures, and journal under one serial.
+        // Store the validated replacement, signatures, and change rows under one serial.
         let zone_name = zone.name.clone();
 
         let updated_record =

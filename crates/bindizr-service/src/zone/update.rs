@@ -3,7 +3,7 @@ use bindizr_core::dns::name::{OwnerName, ZoneName};
 use bindizr_core::model::activity_log::ActivityOperation;
 use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::zone::Zone;
-use bindizr_core::model::zone_change::{ChangeOperation, JournalRecordType, ZoneChange};
+use bindizr_core::model::zone_change::{ChangeOperation, ChangeRecordType, ZoneChange};
 use bindizr_db::LockLevel;
 
 use crate::authorization::Caller;
@@ -33,7 +33,7 @@ pub(crate) fn soa_replacement_changes(
             serial: new_serial,
             operation,
             record_name: OwnerName::apex(),
-            record_type: JournalRecordType::Soa,
+            record_type: ChangeRecordType::Soa,
             // The rname was validated where it entered, so a failure is the row's.
             record_value: Some(zone.soa_presentation_rdata().map_err(|error| {
                 ServiceError::internal_with_source("failed to encode the SOA mailbox", error)
@@ -210,7 +210,7 @@ pub async fn update(
                 }
             })?;
 
-        // Journal the SOA and signature changes under the zone update's serial,
+        // Store the SOA and signature changes under the zone update's serial,
         // then save the version that future IXFR and rollback reads will use.
         let changes = soa_replacement_changes(&existing_zone, &updated_zone, new_serial)?;
 

@@ -36,7 +36,7 @@ agree within 5%.
 ![IXFR transfer size in a 100,000-record zone: Bindizr moves 736 B for 1 change up to 558 KB for 10,000 changes, while PowerDNS moves about 5.5 MB regardless of the change count](assets/benchmarks/b05_ixfr_size_light.svg#only-light)
 ![IXFR transfer size in a 100,000-record zone: Bindizr moves 736 B for 1 change up to 558 KB for 10,000 changes, while PowerDNS moves about 5.5 MB regardless of the change count](assets/benchmarks/b05_ixfr_size_dark.svg#only-dark)
 
-The IXFR journal lets a transfer carry only what changed: **736 B for a
+Bindizr uses stored record changes to send an IXFR delta: **736 B for a
 single change in a 100,000-record zone**, where the full zone is 5.5 MB. BIND,
 Knot DNS, and NSD secondaries re-serve that delta byte for byte in the tested
 configurations; PowerDNS answers the same request with the entire zone.

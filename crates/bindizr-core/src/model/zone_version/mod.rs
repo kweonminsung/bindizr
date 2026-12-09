@@ -6,12 +6,12 @@ use crate::dns::{Serial, SoaInterval, Ttl};
 use crate::model::change::{ChangeActor, ChangeActorColumns, ChangeSource};
 use crate::model::zone::ZoneId;
 
-/// Select stored versions by journal content, independently of who made the change.
+/// Select stored versions by their record changes, independently of who made them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VersionFilter {
-    /// Exclude past versions with nonempty journals containing only derived DNSSEC changes.
-    /// Keep the current version and versions without journal entries.
+    /// Exclude past versions whose record changes are all derived DNSSEC changes.
+    /// Keep the current version and versions without recorded changes.
     ExcludePastSignerOnly,
     /// Include every stored version, including past signer-only versions.
     All,

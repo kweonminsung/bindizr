@@ -52,7 +52,7 @@ pub(crate) async fn upsert_tx(
 }
 
 /// List the versions with serial in the closed interval `[from_serial,
-/// to_serial]`; an IXFR needs both endpoint SOAs, unlike the journal's
+/// to_serial]`; IXFR needs both endpoint SOAs. Record changes use the
 /// half-open range.
 pub(crate) async fn list_in_serial_range_tx(
     tx: &mut Transaction<'_, MySql>,

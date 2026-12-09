@@ -107,7 +107,7 @@ pub async fn create(
             return Ok((candidate, zone.name, diff, actions));
         }
 
-        // Persist the validated record and its signed view as one journaled serial.
+        // Persist the validated record, its signed view, and their changes under one serial.
         let created_record =
             record::create_with_changes_tx(&mut tx, new_serial, slice::from_ref(&candidate))
                 .await?

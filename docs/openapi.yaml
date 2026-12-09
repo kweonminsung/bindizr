@@ -4168,7 +4168,7 @@ paths:
           minimum: 0
       - name: include_signer_only_versions
         in: query
-        description: Include past serials with only derived DNSSEC changes. By default these are hidden; the current serial and serials without journal entries remain visible.
+        description: Include past serials with only derived DNSSEC changes. By default these are hidden; the current serial and serials without recorded changes remain visible.
         required: false
         schema:
           type: boolean
@@ -4287,7 +4287,7 @@ paths:
       tags:
       - Zone
       summary: Get the zone state captured at a version serial
-      description: Returns the version's SOA fields together with the zone's records at that serial, reconstructed from the journal.
+      description: Returns the version's SOA fields together with the zone's records at that serial, reconstructed from the record change history.
       operationId: get_zone_version
       parameters:
       - name: name
@@ -6610,8 +6610,8 @@ components:
               incremental:
                 type: boolean
                 description: |-
-                  Whether the answer was a delta; an IXFR the journal could not serve
-                  went out as the whole zone.
+                  Whether the answer was a delta. An IXFR request with insufficient
+                  change history receives the full zone.
                 example: true
               kind:
                 $ref: '#/components/schemas/TransferKind'
@@ -7438,8 +7438,8 @@ components:
         incremental:
           type: boolean
           description: |-
-            Whether the answer was a delta; an IXFR the journal could not serve
-            went out as the whole zone.
+            Whether the answer was a delta. An IXFR request with insufficient
+            change history receives the full zone.
           example: true
         kind:
           $ref: '#/components/schemas/TransferKind'
@@ -7748,7 +7748,7 @@ components:
     VersionRecordResponse:
       type: object
       description: |-
-        A record rewound from the zone's journal, named as the record
+        A record rewound from the zone's change history, named as the record
         listing names it; unlike stored records it has no database id.
       required:
       - name

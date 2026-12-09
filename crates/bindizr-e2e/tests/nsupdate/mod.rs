@@ -2865,7 +2865,7 @@ async fn soa_addition_ignores_ineffective_updates() {
     }
 }
 
-/// Verify that the last advancing SOA is kept and every record is journaled under that serial.
+/// Verify that the last advancing SOA is kept and its record changes share that serial.
 #[tokio::test]
 #[serial_test::serial(bindizr_e2e)]
 async fn soa_replacement_versions_the_whole_update_once() {
@@ -3154,7 +3154,7 @@ async fn soa_replacement_rejects_invalid_changes_atomically() {
     );
     assert_eq!(read_zone_metadata(&app, zone_name).await, before);
 
-    // A record conflict after an earlier write must roll back its journal too.
+    // A record conflict after an earlier write must roll back the earlier change rows too.
     let updates = [
         UpdateRecord::AddA {
             name: format!("written-first.{zone_name}."),
@@ -3299,7 +3299,7 @@ async fn ixfr_replays_soa_replacement() {
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
 
-    // Keep the journal smaller than the zone so the server selects IXFR.
+    // Keep the record changes smaller than the zone so the server selects IXFR.
     let padding: Vec<_> = (0..20)
         .map(|i| UpdateRecord::AddA {
             name: format!("padding{i}.{zone_name}."),

@@ -108,7 +108,7 @@ fn retention_cutoff(max_days: u32) -> Option<DateTime<Utc>> {
     Utc::now().checked_sub_signed(Duration::days(i64::from(max_days)))
 }
 
-/// Run one scheduler pass: journal retention, signature refresh, and rollover
+/// Run one scheduler pass: record change retention, signature refresh, and rollover
 /// advancement. Failures are logged, never fatal.
 async fn run_scheduler_pass(cx: &Arc<Context>) {
     let config = cx.config();
@@ -123,12 +123,12 @@ async fn run_scheduler_pass(cx: &Arc<Context>) {
     if let Some(cutoff) = retention_cutoff(config.history.max_days) {
         match bindizr_db::zone::list_all(cx.db()).await {
             Ok(zones) => {
-                let (mut journal_rows, mut version_rows) = (0u64, 0u64);
+                let (mut record_change_rows, mut version_rows) = (0u64, 0u64);
 
                 for zone in zones {
                     match history::prune_by_zone_id(cx, zone.id, cutoff).await {
                         Ok(pruned) => {
-                            journal_rows += pruned.journal_rows;
+                            record_change_rows += pruned.record_change_rows;
                             version_rows += pruned.version_rows;
                         }
                         Err(error) => {
@@ -141,10 +141,10 @@ async fn run_scheduler_pass(cx: &Arc<Context>) {
                     }
                 }
 
-                cx.metrics().track_pruned_rows(journal_rows, version_rows);
+                cx.metrics().track_pruned_rows(record_change_rows, version_rows);
 
-                if journal_rows > 0 || version_rows > 0 {
-                    log::info!("Pruned {journal_rows} journal and {version_rows} version rows");
+                if record_change_rows > 0 || version_rows > 0 {
+                    log::info!("Pruned {record_change_rows} record change rows and {version_rows} version rows");
                 }
             }
             Err(error) => {

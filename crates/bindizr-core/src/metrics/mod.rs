@@ -213,7 +213,7 @@ impl Metrics {
             Opts::new(
                 "bindizr_pruned_rows_total",
                 "Rows the retention pass deleted, by table; a rate of zero while zones keep \
-                 changing means the journal is growing without bound",
+                 changing means the record change history is growing without bound",
             ),
             &["table"],
         )
@@ -401,12 +401,11 @@ impl Metrics {
             .inc();
     }
 
-    /// Count pruned journal and version rows separately so differences expose gaps that break IXFR
-    /// history.
-    pub fn track_pruned_rows(&self, journal_rows: u64, version_rows: u64) {
+    /// Count pruned record change and version rows separately.
+    pub fn track_pruned_rows(&self, record_change_rows: u64, version_rows: u64) {
         self.pruned_rows_total
-            .with_label_values(&[PrunedTable::Journal.as_str()])
-            .inc_by(journal_rows);
+            .with_label_values(&[PrunedTable::RecordChange.as_str()])
+            .inc_by(record_change_rows);
         self.pruned_rows_total
             .with_label_values(&[PrunedTable::Version.as_str()])
             .inc_by(version_rows);

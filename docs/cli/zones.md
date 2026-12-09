@@ -202,8 +202,8 @@ Over HTTP the same is `POST /import`, with `from_server` and either
 ## Zone history
 
 Each serial has a saved version. Versions outside the unambiguous RFC 1982
-half-range behind the current serial are retired with their journal entries. Rollback restores its records and SOA fields
-while advancing the serial, so secondaries receive the change:
+half-range behind the current serial are retired with their record changes. Rollback restores the selected version's records
+and SOA fields while advancing the serial, so secondaries receive the change:
 
 ```bash
 bindizr zone version list example.com

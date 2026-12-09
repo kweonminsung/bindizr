@@ -1,4 +1,4 @@
-//! Manage DNSSEC keys and rollovers; sign and journal changes before each serial bump.
+//! Manage DNSSEC keys and rollovers. Store signature changes before each serial bump.
 //! Promotion waits for publication and SEP parent-DS confirmation; retirement waits for caches.
 //! A parent probe whose answer the flow acts on (disable, rollover advance, scheduled SEP
 //! promotion) holds the transaction's zone lock; the read-only `check_ds` probes
@@ -21,7 +21,7 @@ use bindizr_core::model::dnssec_policy::DnssecPolicy;
 use bindizr_core::model::dnssec_record::DnssecRecordId;
 use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::zone::{Zone, ZoneId};
-use bindizr_core::model::zone_change::{ChangeOperation, JournalRecordType, ZoneChange};
+use bindizr_core::model::zone_change::{ChangeOperation, ChangeRecordType, ZoneChange};
 use bindizr_db::LockLevel;
 use chrono::{Duration, Utc};
 pub use delegation::check_ds;
@@ -58,7 +58,7 @@ pub(crate) struct SignedZone {
     pub(crate) keys: Vec<DnssecKey>,
 }
 
-/// Sign and journal under `new_serial`; unsigned zones are unchanged.
+/// Sign and store changes under `new_serial`; unsigned zones are unchanged.
 /// Call with the zone locked, after record writes and before `advance_serial_tx`.
 pub(crate) async fn sign_zone_tx(
     tx: &mut Transaction<'_>,
@@ -194,7 +194,7 @@ async fn find_signed_zone_by_id_tx(
     Ok(Some(SignedZone { zone, policy, keys }))
 }
 
-/// Apply and journal the signed view under the zone lock, reporting whether it changed.
+/// Apply the signed view and store its changes under the zone lock.
 async fn apply_signed_view_tx(
     tx: &mut Transaction<'_>,
     zone: &Zone,
@@ -257,7 +257,7 @@ async fn apply_signed_view_tx(
         }
     }
 
-    // DELs before ADDs; derived rows journal their wire RDATA, not a value.
+    // DELs before ADDs; derived change rows carry wire RDATA.
     let mut changes = Vec::with_capacity(diff.removed.len() + diff.added.len());
 
     for record in &diff.removed {
@@ -266,7 +266,7 @@ async fn apply_signed_view_tx(
             serial: new_serial,
             operation: ChangeOperation::Delete,
             record_name: record.name.clone(),
-            record_type: JournalRecordType::Derived(record.record_type),
+            record_type: ChangeRecordType::Derived(record.record_type),
             record_value: None,
             record_rdata: Some(record.rdata.clone()),
             record_ttl: record.ttl,
@@ -280,7 +280,7 @@ async fn apply_signed_view_tx(
             serial: new_serial,
             operation: ChangeOperation::Add,
             record_name: record.name.clone(),
-            record_type: JournalRecordType::Derived(record.record_type),
+            record_type: ChangeRecordType::Derived(record.record_type),
             record_value: None,
             record_rdata: Some(record.rdata.clone()),
             record_ttl: record.ttl,
@@ -288,7 +288,7 @@ async fn apply_signed_view_tx(
         });
     }
 
-    // The derived rows and their IXFR journal commit in the caller's transaction.
+    // The derived rows and their IXFR changes commit in the caller's transaction.
     bindizr_db::zone_change::create_many_tx(tx, &changes).await?;
 
     let removed_record_ids: Vec<DnssecRecordId> =

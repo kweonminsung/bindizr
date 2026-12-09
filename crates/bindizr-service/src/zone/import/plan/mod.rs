@@ -89,7 +89,7 @@ impl<'a> ImportPlan<'a> {
 
             for existing_record in existing_by_key.get(key).into_iter().flatten() {
                 present = true;
-                // Journal the old and new TTL as DEL+ADD so IXFR can replay it.
+                // Store the old and new TTL as DEL+ADD so IXFR can replay it.
                 if reconcile_ttl && existing_record.ttl != desired_ttl {
                     ttl_deletes.push((*existing_record).clone());
                     stale = true;

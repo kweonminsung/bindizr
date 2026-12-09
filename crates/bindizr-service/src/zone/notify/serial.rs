@@ -27,7 +27,7 @@ pub(super) async fn bump_zone_serial(
 
         let new_serial = serial::generate_serial(Some(zone.serial));
 
-        // The bump's SOA pair is its only journal row, so IXFR can step across
+        // The bump stores the SOA pair as change rows so IXFR can step across
         // it rather than read a gap and answer AXFR.
         let bumped = Zone {
             serial: new_serial,

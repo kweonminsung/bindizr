@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 /// How long zone versions are kept, for diff and rollback, with the IXFR
-/// journal behind incremental updates to secondaries; a pruned serial falls
+/// record changes used for incremental updates to secondaries. A pruned serial falls
 /// back to AXFR. The scheduler pass prunes what is older.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

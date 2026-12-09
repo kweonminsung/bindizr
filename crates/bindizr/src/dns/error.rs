@@ -40,7 +40,7 @@ pub(crate) enum DnsError {
     /// A TCP frame shorter than its length prefix announced.
     #[error("DNS protocol error: incomplete DNS TCP message: expected {expected} bytes")]
     IncompleteMessage { expected: usize },
-    /// An IXFR whose version rows do not cover a serial the journal names.
+    /// An IXFR whose version rows do not cover a serial in the record changes.
     #[error("DNS protocol error: missing {which} SOA version for serial {serial}")]
     MissingVersion { which: &'static str, serial: Serial },
     #[error("failed to build NSUPDATE response: {0}")]

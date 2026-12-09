@@ -320,8 +320,8 @@ pub async fn rollback(
         // Restore metadata and records as a new version in this transaction.
         bindizr_db::zone::update_tx(&mut tx, restored_zone.clone()).await?;
 
-        // The SOA pair is journaled whatever else changed: a step with no
-        // journal row reads to IXFR as a gap, and every client across it would
+        // Store the SOA pair with the other changes so every serial has a step.
+        // Without a change row at that serial, IXFR treats it as a gap and must
         // fall back to AXFR.
         let changes = zone::soa_replacement_changes(&zone, &restored_zone, new_serial)?;
         bindizr_db::zone_change::create_many_tx(&mut tx, &changes).await?;
@@ -330,7 +330,7 @@ pub async fn rollback(
         record::create_with_changes_tx(&mut tx, new_serial, &to_insert).await?;
 
         // The restored user plane gets fresh signatures; old RRSIGs are
-        // never restored (derived journal rows are skipped on rewind).
+        // never restored (derived changes are skipped on rewind).
         dnssec::sign_zone_tx(&mut tx, &restored_zone, new_serial).await?;
         zone::save_version_tx(&mut tx, &restored_zone, new_serial, caller.change_origin()).await?;
 

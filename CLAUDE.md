@@ -126,7 +126,7 @@ when reusing a directory, including removing charts whose data is now absent.
 | `bindizr-e2e` | API/CLI/DNS end-to-end tests. Its binary targets let `env!("CARGO_BIN_EXE_…")` resolve inside the test package. |
 
 Within the service, `zone` owns single-zone and bulk imports, while `record`
-owns record validation and journaled row mutations. Common change provenance
+owns record validation, row mutations, and their recorded changes. Common change provenance
 lives in core's `model::change` and service's `change`, shared by callers,
 activity log rows, and zone versions. The service-root `scheduler` owns periodic work
 and its lifecycle; zone history owns retention transactions, and DNSSEC owns
@@ -452,7 +452,7 @@ The transfer log records configured results by `client_ip` and stored
 zone. Unknown zones, the synthesized catalog zone, and an IXFR answered
 with the current SOA alone leave no row. Count UDP refusals in metrics
 because their source addresses can be forged. IXFR, diff, and rollback
-read `zone_journal` and `zone_versions`.
+read `zone_record_changes` and `zone_versions`.
 
 The log service modules carry the subject (`activity`, `access`, `transfer`).
 The storage modules carry the table names (`activity_log`, `access_log`,
@@ -502,7 +502,7 @@ retains the latest row for each client address and zone.
 
 One locking model covers the service layer; keep new code on it:
 
-- A **zone-data mutation** (records, serial, journal rows, versions) is one transaction
+- A **zone-data mutation** (records, serial, record changes, versions) is one transaction
   that locks the zone row (`zone::lookup_by_name_tx` in the service,
   `bindizr_db::zone::get_by_name_tx` / `get_tx` beneath it, `FOR UPDATE`) **before** any
   record rows — that order is the deadlock rule. Authorization, validation, and conflict
@@ -601,7 +601,7 @@ Reads keep their own transaction contract.
   a rejected sequence rolls back in full.
 - A dry run performs the same input, authorization and state validation as apply,
   then returns before changing managed data or signing. It leaves entity rows,
-  serials, journal, versions, signing state and committed activity unchanged, with
+  serials, record changes, versions, signing state and committed activity unchanged, with
   no successful-write metrics or NOTIFY. Authentication may stamp credential use,
   and access logs and request/failure metrics may record that the request occurred.
   SQL constraints still backstop actual writes; a preview cannot promise that a
@@ -927,12 +927,12 @@ passes the existing zone-write policy and supplies the request's final serial
 and the version commit together at that serial. Serials span 0..=4294967295,
 are stored in signed 64-bit columns and advance modulo 2^32. History older
 than the unambiguous RFC 1982 half-range is retired in that transaction, so
-serial reuse cannot mix journal generations. The transfer cache keys snapshots
+serial reuse keeps only changes from its latest cycle. The transfer cache keys snapshots
 by their immutable version id, since a wire serial can repeat. Zone-policy failures are REFUSED,
 not malformed RDATA.
 
 An equal- or newer-serial IXFR receives only the current SOA from the
-authorized snapshot, independent of journal retention, including for catalogs
+authorized snapshot, independent of record change retention, including for catalogs
 (RFC 1995, Section 2). UDP IXFRs return the current SOA. RFC 1982 determines
 serial order; undefined comparisons and unavailable deltas use AXFR.
 
@@ -1322,10 +1322,10 @@ Fixed outcome enums use `*Result` for an attempt (`TransferResult`, `XfrResult`)
 
 Variants state the actual predicate/behavior, not an assumed actor (`UserChanges`),
 unspecified judgment (`Relevant`), or changeable default.
-`VersionFilter::ExcludePastSignerOnly` excludes past versions whose nonempty
-journal contains only derived DNSSEC changes; current versions and versions
-without journal entries remain. `All` includes every stored version. This filter
-is independent of `source` and `actor`.
+`VersionFilter::ExcludePastSignerOnly` excludes past versions whose recorded
+changes are all derived DNSSEC changes. It keeps the current version and
+versions without recorded changes. `All` includes every stored version.
+This filter is independent of `source` and `actor`.
 
 Use the same role in fields, parameters, SQL constants, and selectors:
 `filter: VersionFilter`, `list_by_filter`, `count_by_filter`.
@@ -1418,9 +1418,9 @@ probe vocabulary.
   (`record::get_with_zone`); never a filter or semi-join.
 - `_<predicate>` — a comparison or relation filter as `<subject>_<comparison>`
   (`signatures_covering_apex_soa`: the RRSIGs that cover the apex SOA). Serial
-  intervals keep their contracts in doc comments — the journal's
-  `between_serials` is the IXFR half-open `(from, to]`, the versions'
-  `in_serial_range` the closed `[from, to]`.
+  intervals keep their contracts in doc comments. The change rows use
+  `between_serials` for the IXFR half-open `(from, to]`. The versions use
+  `in_serial_range` for the closed `[from, to]`.
 - Projections — a function returning a column rather than entity rows
   names that column: singular for one value, plural for a collection
   (`record::list_names_tx`, `dnssec_record::list_zone_ids_expiring_within_refresh`). `count_<projection>`
@@ -1468,7 +1468,7 @@ equality selector the name must carry as `_by_state`.
   Their authorization follows [Front ends and service flows](#front-ends-and-service-flows) and their contract;
   an optional return does not imply authorization. A domain verb is preferred
   where it says more (`advance_catalog_serial`, `sign_zone_tx`).
-- A record mutation that also writes IXFR journal rows says so in the name:
+- A record mutation that also writes IXFR change rows says so in the name:
   `*_with_changes_tx`. Preconditions (e.g. "caller already validated the
   rows") belong in the doc comment, not the name.
 - A history row — kept so what happened can be read back later — is written

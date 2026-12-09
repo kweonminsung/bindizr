@@ -10,11 +10,11 @@ pub(crate) fn version_filter_sql(filter: VersionFilter) -> &'static str {
               AND (
                   v.serial = z.serial
                   OR EXISTS (
-                      SELECT 1 FROM zone_journal j
+                      SELECT 1 FROM zone_record_changes j
                       WHERE j.zone_id = v.zone_id AND j.serial = v.serial AND j.derived = FALSE
                   )
                   OR NOT EXISTS (
-                      SELECT 1 FROM zone_journal j
+                      SELECT 1 FROM zone_record_changes j
                       WHERE j.zone_id = v.zone_id AND j.serial = v.serial
                   )
               )"#

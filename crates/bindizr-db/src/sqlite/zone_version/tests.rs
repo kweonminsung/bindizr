@@ -141,7 +141,7 @@ async fn history_ranges_wrap_and_prune_to_the_unambiguous_half_range() {
         version.serial = Serial::from(serial);
         upsert_tx(&mut tx, version.clone()).await.unwrap();
         sqlx::query(
-            "INSERT INTO zone_journal (zone_id, serial, operation, record_name, record_type, record_value, record_rdata, record_ttl, record_priority, derived, created_at) VALUES (1, ?, 'ADD', 'www', 'A', '192.0.2.1', NULL, 300, NULL, FALSE, ?)",
+            "INSERT INTO zone_record_changes (zone_id, serial, operation, record_name, record_type, record_value, record_rdata, record_ttl, record_priority, derived, created_at) VALUES (1, ?, 'ADD', 'www', 'A', '192.0.2.1', NULL, 300, NULL, FALSE, ?)",
         )
         .bind(version.serial)
         .bind(Utc::now())
@@ -163,12 +163,12 @@ async fn history_ranges_wrap_and_prune_to_the_unambiguous_half_range() {
 
     assert_eq!(versions, [0, 1, u32::MAX]);
 
-    let journal = zone_change::list_between_serials_tx(&mut tx, version.zone_id, from, to)
+    let changes = zone_change::list_between_serials_tx(&mut tx, version.zone_id, from, to)
         .await
         .unwrap();
 
     assert_eq!(
-        journal
+        changes
             .iter()
             .map(|change| change.serial.as_u32())
             .collect::<Vec<_>>(),

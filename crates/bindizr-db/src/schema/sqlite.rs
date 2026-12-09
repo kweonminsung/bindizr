@@ -61,7 +61,7 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
         CREATE INDEX IF NOT EXISTS idx_records_zone_type ON records(zone_id, record_type);
         "#,
         r#"
-        CREATE TABLE IF NOT EXISTS zone_journal (
+        CREATE TABLE IF NOT EXISTS zone_record_changes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             zone_id INTEGER NOT NULL,
             serial INTEGER NOT NULL,
@@ -80,10 +80,10 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
         );
         "#,
         r#"
-        CREATE INDEX IF NOT EXISTS idx_zone_serial ON zone_journal(zone_id, serial);
+        CREATE INDEX IF NOT EXISTS idx_zone_record_changes_serial ON zone_record_changes(zone_id, serial);
         "#,
         r#"
-        CREATE INDEX IF NOT EXISTS idx_zone_journal_created ON zone_journal(created_at);
+        CREATE INDEX IF NOT EXISTS idx_zone_record_changes_created ON zone_record_changes(created_at);
         "#,
         r#"
         CREATE TABLE IF NOT EXISTS zone_versions (

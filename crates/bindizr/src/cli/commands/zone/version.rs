@@ -27,7 +27,7 @@ Examples:
   bindizr zone version list example.com --include-signer-only-versions
 
 By default, past serials with only derived DNSSEC changes are hidden.
-The current serial and serials without journal entries remain visible.
+The current serial and serials without recorded changes remain visible.
 Use --include-signer-only-versions to list every stored version."
     )]
     List {

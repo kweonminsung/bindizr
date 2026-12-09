@@ -12,13 +12,13 @@ pub(crate) async fn create_many_tx(
     tx: &mut Transaction<'_, Sqlite>,
     changes: &[ZoneChange],
 ) -> Result<(), DatabaseError> {
-    // One journal row per record, so size it like the record insert:
+    // One change row per record, so size it like the record insert:
     // 11 binds per row, leaving room under SQLite's 32766 bind-variable limit.
     const CHUNK: usize = 400;
     const ROW: &str = "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     for chunk in changes.chunks(CHUNK) {
-        let mut sql = "INSERT INTO zone_journal (zone_id, serial, operation, record_name, record_type, record_value, record_rdata, record_ttl, record_priority, derived, created_at) VALUES ".to_string();
+        let mut sql = "INSERT INTO zone_record_changes (zone_id, serial, operation, record_name, record_type, record_value, record_rdata, record_ttl, record_priority, derived, created_at) VALUES ".to_string();
 
         for i in 0..chunk.len() {
             if i > 0 {
@@ -62,7 +62,7 @@ pub(crate) async fn count_between_serials_tx(
     let count = sqlx::query_scalar::<_, i64>(
         r#"
         SELECT COUNT(*)
-        FROM zone_journal
+        FROM zone_record_changes
         WHERE zone_id = ? AND ((serial > ? AND serial <= ?) OR (? > ? AND (serial > ? OR serial <= ?)))
         "#,
     )
@@ -79,7 +79,7 @@ pub(crate) async fn count_between_serials_tx(
     Ok(count as u64)
 }
 
-/// List journal entries in `(from_serial, to_serial]` consistently with
+/// List record changes in `(from_serial, to_serial]` consistently with
 /// mutations in the current transaction.
 pub(crate) async fn list_between_serials_tx(
     tx: &mut Transaction<'_, Sqlite>,
@@ -90,7 +90,7 @@ pub(crate) async fn list_between_serials_tx(
     let changes = sqlx::query_as::<_, ZoneChange>(
         r#"
         SELECT zone_id, serial, operation, record_name, record_type, record_value, record_rdata, record_ttl, record_priority
-        FROM zone_journal
+        FROM zone_record_changes
         WHERE zone_id = ? AND ((serial > ? AND serial <= ?) OR (? > ? AND (serial > ? OR serial <= ?)))
         ORDER BY id
         "#,
@@ -119,10 +119,10 @@ pub(crate) async fn prune_by_zone_id_older_than_tx(
     // SQLite sorts sqlx's RFC 3339 timestamp text chronologically.
     let result = sqlx::query(
         r#"
-        DELETE FROM zone_journal
+        DELETE FROM zone_record_changes
         WHERE zone_id = ?
           AND serial IN (
-              SELECT serial FROM zone_journal WHERE zone_id = ?
+              SELECT serial FROM zone_record_changes WHERE zone_id = ?
               GROUP BY serial HAVING MAX(created_at) < ?
           )
         "#,
@@ -144,7 +144,7 @@ pub(crate) async fn prune_by_zone_id_outside_serial_window_tx(
 ) -> Result<u64, DatabaseError> {
     let predicate = sql::zone_history::outside_serial_window_sql("?");
     let result = sqlx::query(AssertSqlSafe(format!(
-        "DELETE FROM zone_journal WHERE zone_id = ? AND {predicate}"
+        "DELETE FROM zone_record_changes WHERE zone_id = ? AND {predicate}"
     )))
     .bind(zone_id)
     .bind(current)

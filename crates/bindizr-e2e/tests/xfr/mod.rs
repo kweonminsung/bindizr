@@ -885,7 +885,7 @@ async fn nsec3_zone_propagates_nsec3param_and_cds() {
 }
 
 /// Verify that an IXFR across a forced serial bump of an unsigned zone is answered
-/// as a delta: the bump journals its SOA pair, so the step is no gap.
+/// as a delta: the bump stores the SOA pair as a complete step.
 #[tokio::test]
 #[serial_test::serial(bindizr_e2e)]
 async fn ixfr_steps_across_a_forced_serial_bump() {
@@ -893,7 +893,7 @@ async fn ixfr_steps_across_a_forced_serial_bump() {
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
 
-    // Enough records that the bump's two journal rows are smaller than the zone
+    // Enough records that the bump's two change rows are smaller than the zone
     // (RFC 1995, Section 2 lets a larger delta go out as AXFR).
     for index in 0..4 {
         let (status, body) = app

@@ -41,7 +41,7 @@ pub async fn count_between_serials_tx(
     }
 }
 
-/// List journal entries in `(from_serial, to_serial]` consistently with
+/// List record changes in `(from_serial, to_serial]` consistently with
 /// mutations in the current transaction.
 pub async fn list_between_serials_tx(
     tx: &mut Transaction<'_>,

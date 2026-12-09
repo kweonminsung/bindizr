@@ -10,12 +10,12 @@ use crate::{Context, transaction};
 /// Rows one prune removed from a zone's history.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PruneSummary {
-    pub(crate) journal_rows: u64,
+    pub(crate) record_change_rows: u64,
     pub(crate) version_rows: u64,
 }
 
-/// Prune a zone's journal and versions before `cutoff` in one transaction under the zone lock.
-/// The zone lock preserves serial consistency; pruning both tables avoids IXFR gaps.
+/// Prune a zone's record changes and versions before `cutoff` under the zone lock.
+/// Delete record changes by whole serial and keep the current SOA version.
 pub(crate) async fn prune_by_zone_id(
     cx: &Context,
     zone_id: ZoneId,
@@ -29,12 +29,12 @@ pub(crate) async fn prune_by_zone_id(
             .is_none()
         {
             return Ok(PruneSummary {
-                journal_rows: 0,
+                record_change_rows: 0,
                 version_rows: 0,
             });
         }
 
-        let journal_rows =
+        let record_change_rows =
             bindizr_db::zone_change::prune_by_zone_id_older_than_tx(&mut tx, zone_id, cutoff)
                 .await?;
         let version_rows =
@@ -42,7 +42,7 @@ pub(crate) async fn prune_by_zone_id(
                 .await?;
 
         Ok(PruneSummary {
-            journal_rows,
+            record_change_rows,
             version_rows,
         })
     }

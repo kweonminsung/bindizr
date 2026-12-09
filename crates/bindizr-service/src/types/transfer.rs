@@ -48,8 +48,8 @@ pub struct TransferLogResponse {
     /// Plain TCP or TLS (XoT).
     #[schema(example = "tcp")]
     pub transport: DnsTransport,
-    /// Whether the answer was a delta; an IXFR the journal could not serve
-    /// went out as the whole zone.
+    /// Whether the answer was a delta. An IXFR request with insufficient
+    /// change history receives the full zone.
     #[schema(example = true)]
     pub incremental: bool,
     /// The serial the answer reached; absent when nothing was transferred.

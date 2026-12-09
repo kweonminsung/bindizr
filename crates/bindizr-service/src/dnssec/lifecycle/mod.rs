@@ -10,7 +10,7 @@ use bindizr_core::model::dnssec_policy::{
 };
 use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::zone::Zone;
-use bindizr_core::model::zone_change::{ChangeOperation, JournalRecordType, ZoneChange};
+use bindizr_core::model::zone_change::{ChangeOperation, ChangeRecordType, ZoneChange};
 use bindizr_db::LockLevel;
 use chrono::Utc;
 
@@ -358,7 +358,7 @@ pub async fn disable(
 
         let new_serial = serial::generate_serial(Some(signed.zone.serial));
 
-        // Journal a DEL for every derived row; they carry wire RDATA, not
+        // Write a DEL change for every derived row; these changes carry wire RDATA, not
         // a value.
         let changes: Vec<ZoneChange> = derived
             .iter()
@@ -367,7 +367,7 @@ pub async fn disable(
                 serial: new_serial,
                 operation: ChangeOperation::Delete,
                 record_name: record.name.clone(),
-                record_type: JournalRecordType::Derived(record.record_type),
+                record_type: ChangeRecordType::Derived(record.record_type),
                 record_value: None,
                 record_rdata: Some(record.rdata.clone()),
                 record_ttl: record.ttl,

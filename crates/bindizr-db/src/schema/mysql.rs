@@ -57,7 +57,7 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
         );
         "#,
         r#"
-        CREATE TABLE IF NOT EXISTS zone_journal (
+        CREATE TABLE IF NOT EXISTS zone_record_changes (
             id INT PRIMARY KEY AUTO_INCREMENT,
             zone_id INT NOT NULL,
             serial BIGINT NOT NULL,
@@ -73,8 +73,8 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
             CHECK ((derived = TRUE AND record_value IS NULL AND record_rdata IS NOT NULL)
                 OR (derived = FALSE AND record_value IS NOT NULL AND record_rdata IS NULL)),
             FOREIGN KEY (zone_id) REFERENCES zones(id) ON DELETE CASCADE,
-            INDEX idx_zone_serial (zone_id, serial),
-            INDEX idx_zone_journal_created (created_at)
+            INDEX idx_zone_record_changes_serial (zone_id, serial),
+            INDEX idx_zone_record_changes_created (created_at)
         );
         "#,
         r#"

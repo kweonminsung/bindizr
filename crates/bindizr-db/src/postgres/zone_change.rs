@@ -15,7 +15,7 @@ pub(crate) async fn create_many_tx(
     const CHUNK: usize = 500;
 
     for chunk in changes.chunks(CHUNK) {
-        let mut sql = "INSERT INTO zone_journal (zone_id, serial, operation, record_name, record_type, record_value, record_rdata, record_ttl, record_priority, derived, created_at) VALUES ".to_string();
+        let mut sql = "INSERT INTO zone_record_changes (zone_id, serial, operation, record_name, record_type, record_value, record_rdata, record_ttl, record_priority, derived, created_at) VALUES ".to_string();
         let mut bind_index = 1;
 
         for i in 0..chunk.len() {
@@ -73,7 +73,7 @@ pub(crate) async fn count_between_serials_tx(
     let count = sqlx::query_scalar::<_, i64>(
         r#"
         SELECT COUNT(*)
-        FROM zone_journal
+        FROM zone_record_changes
         WHERE zone_id = $1 AND ((serial > $2 AND serial <= $3) OR ($2 > $3 AND (serial > $2 OR serial <= $3)))
         "#,
     )
@@ -86,7 +86,7 @@ pub(crate) async fn count_between_serials_tx(
     Ok(count as u64)
 }
 
-/// List journal entries in `(from_serial, to_serial]` consistently with
+/// List record changes in `(from_serial, to_serial]` consistently with
 /// mutations in the current transaction.
 pub(crate) async fn list_between_serials_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -97,7 +97,7 @@ pub(crate) async fn list_between_serials_tx(
     let changes = sqlx::query_as::<_, ZoneChange>(
         r#"
         SELECT zone_id, serial, operation, record_name, record_type, record_value, record_rdata, record_ttl, record_priority
-        FROM zone_journal
+        FROM zone_record_changes
         WHERE zone_id = $1 AND ((serial > $2 AND serial <= $3) OR ($2 > $3 AND (serial > $2 OR serial <= $3)))
         ORDER BY id
         "#,
@@ -121,10 +121,10 @@ pub(crate) async fn prune_by_zone_id_older_than_tx(
     // Delete whole serials only, so the remaining IXFR steps stay complete.
     let result = sqlx::query(
         r#"
-        DELETE FROM zone_journal
+        DELETE FROM zone_record_changes
         WHERE zone_id = $1
           AND serial IN (
-              SELECT serial FROM zone_journal WHERE zone_id = $1
+              SELECT serial FROM zone_record_changes WHERE zone_id = $1
               GROUP BY serial HAVING MAX(created_at) < $2
           )
         "#,
@@ -145,7 +145,7 @@ pub(crate) async fn prune_by_zone_id_outside_serial_window_tx(
 ) -> Result<u64, DatabaseError> {
     let predicate = sql::zone_history::outside_serial_window_sql("$2");
     let result = sqlx::query(AssertSqlSafe(format!(
-        "DELETE FROM zone_journal WHERE zone_id = $1 AND {predicate}"
+        "DELETE FROM zone_record_changes WHERE zone_id = $1 AND {predicate}"
     )))
     .bind(zone_id)
     .bind(current)
