@@ -89,7 +89,18 @@ fn parse_config(toml: TestConfigToml) -> Result<Config, ConfigError> {
 #[test]
 fn from_toml_accepts_valid_config() {
     let parsed = parse_config(TestConfigToml {
-        dns_extra: "[dns.nsupdate]\ntsig_required = false\n\n[dns.notify]\nretries = 4\ntimeout_secs = 9",
+        dns_extra: r"[dns.nsupdate]
+tsig_required = false
+
+[dns.notify]
+retries = 4
+timeout_secs = 9
+
+[sync_log]
+interval_secs = 15
+lag_grace_secs = 45
+failure_threshold = 2
+max_days = 30",
         ..Default::default()
     })
     .unwrap();
@@ -101,6 +112,10 @@ fn from_toml_accepts_valid_config() {
     assert_eq!(parsed.dns.notify.retries, 4);
     assert_eq!(parsed.dns.notify.timeout_secs, 9);
     assert!(!parsed.dns.nsupdate.tsig_required);
+    assert_eq!(parsed.sync_log.interval_secs, 15);
+    assert_eq!(parsed.sync_log.lag_grace_secs, 45);
+    assert_eq!(parsed.sync_log.failure_threshold.get(), 2);
+    assert_eq!(parsed.sync_log.max_days, 30);
 }
 
 /// Verify that both front ends accept wildcard addresses as well as specific local addresses.
@@ -148,6 +163,10 @@ fn from_toml_defaults_missing_optional_fields() {
     assert_eq!(parsed.activity_log.max_days, 365);
     assert_eq!(parsed.access_log.save, SavedRequests::All);
     assert_eq!(parsed.access_log.max_days, 30);
+    assert_eq!(parsed.sync_log.interval_secs, 60);
+    assert_eq!(parsed.sync_log.lag_grace_secs, 300);
+    assert_eq!(parsed.sync_log.failure_threshold.get(), 3);
+    assert_eq!(parsed.sync_log.max_days, 90);
     assert_eq!(parsed.transfer_log.save, SavedTransfers::All);
     assert_eq!(parsed.transfer_log.max_days, 90);
     assert_eq!(parsed.logging.format, LogFormat::Text);
@@ -159,7 +178,7 @@ fn from_toml_defaults_listeners_backend_and_logging() {
     let minimal = "[database.sqlite]\nfile_path = \"file::memory:?cache=shared\"\n";
     let omitted = Config::from_toml(minimal, |_| Ok(None)).unwrap();
     let empty_sections = Config::from_toml(
-        &format!("[api]\n[database]\n[dns]\n[history]\n[activity_log]\n[access_log]\n[transfer_log]\n[logging]\n{minimal}"),
+        &format!("[api]\n[database]\n[dns]\n[history]\n[activity_log]\n[access_log]\n[sync_log]\n[transfer_log]\n[logging]\n{minimal}"),
         |_| Ok(None),
     )
     .unwrap();
@@ -379,6 +398,10 @@ fn apply_env_overrides_replaces_config_values_before_validation() {
                 "BINDIZR_ACTIVITY_LOG_MAX_DAYS" => Some("30".to_string()),
                 "BINDIZR_ACCESS_LOG_SAVE" => Some("denied".to_string()),
                 "BINDIZR_ACCESS_LOG_MAX_DAYS" => Some("3".to_string()),
+                "BINDIZR_SYNC_LOG_INTERVAL_SECS" => Some("0".to_string()),
+                "BINDIZR_SYNC_LOG_LAG_GRACE_SECS" => Some("0".to_string()),
+                "BINDIZR_SYNC_LOG_FAILURE_THRESHOLD" => Some("1".to_string()),
+                "BINDIZR_SYNC_LOG_MAX_DAYS" => Some("0".to_string()),
                 "BINDIZR_TRANSFER_LOG_SAVE" => Some("unserved".to_string()),
                 "BINDIZR_TRANSFER_LOG_MAX_DAYS" => Some("7".to_string()),
                 "BINDIZR_LOGGING_LEVEL" => Some("info".to_string()),
@@ -432,10 +455,54 @@ fn apply_env_overrides_replaces_config_values_before_validation() {
     assert_eq!(overridden.activity_log.max_days, 30);
     assert_eq!(overridden.access_log.save, SavedRequests::Denied);
     assert_eq!(overridden.access_log.max_days, 3);
+    assert_eq!(overridden.sync_log.interval_secs, 0);
+    assert_eq!(overridden.sync_log.lag_grace_secs, 0);
+    assert_eq!(overridden.sync_log.failure_threshold.get(), 1);
+    assert_eq!(overridden.sync_log.max_days, 0);
     assert_eq!(overridden.transfer_log.save, SavedTransfers::Unserved);
     assert_eq!(overridden.transfer_log.max_days, 7);
     assert_eq!(overridden.logging.level, LogLevel::Info);
     assert_eq!(overridden.logging.format, LogFormat::Json);
+}
+
+/// Reject a zero failure threshold from either configuration source.
+#[test]
+fn sync_log_rejects_zero_failure_threshold() {
+    let error = parse_config(TestConfigToml {
+        dns_extra: "[sync_log]\nfailure_threshold = 0",
+        ..Default::default()
+    })
+    .unwrap_err();
+    assert!(matches!(error, ConfigError::Parse { .. }), "{error}");
+
+    let env_key = "BINDIZR_SYNC_LOG_FAILURE_THRESHOLD";
+    let error = Config::from_toml(&TestConfigToml::default().render(), |name| {
+        Ok((name == env_key).then(|| "0".to_string()))
+    })
+    .unwrap_err();
+    assert!(
+        matches!(error, ConfigError::Env { name, .. } if name == env_key),
+        "{error}"
+    );
+}
+
+/// Reject unknown monitoring keys.
+#[test]
+fn sync_log_rejects_unknown_keys() {
+    for settings in [
+        "[sync_log]\nauto_notify = true",
+        "[sync_log.lag_grace_by_secondary]\nns2 = 60",
+    ] {
+        let error = parse_config(TestConfigToml {
+            dns_extra: settings,
+            ..Default::default()
+        })
+        .unwrap_err();
+        assert!(
+            matches!(error, ConfigError::Parse { .. }),
+            "{settings}: {error}"
+        );
+    }
 }
 
 /// Verify that `apply_env_overrides` rejects invalid values.
@@ -913,10 +980,14 @@ fn reload_applies_settings_read_per_use() {
 
     let mut next = current.clone();
     next.dns.notify.retries = 9;
+    next.sync_log.interval_secs = 15;
     next.logging.level = LogLevel::Warn;
 
     assert!(current.fixed_settings_changed(&next).is_empty());
-    assert_eq!(current.changed_settings(&next), ["dns", "logging"]);
+    assert_eq!(
+        current.changed_settings(&next),
+        ["dns", "sync_log", "logging"]
+    );
     assert!(current.changed_settings(&current).is_empty());
 }
 
