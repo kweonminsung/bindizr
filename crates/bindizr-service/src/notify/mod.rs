@@ -10,18 +10,11 @@ pub(crate) use send::{NotifyZoneError, send_notify_to_targets, send_zone_notify}
 use thiserror::Error;
 use tokio::task::JoinSet;
 
+use crate::Context;
 use crate::error::ServiceError;
-use crate::{Context, zone};
 
 /// Bound key/address preparation without occupying slots while waiting for ACKs.
 pub(crate) const CONCURRENT_PREPARATIONS: usize = 16;
-
-/// Which zones a NOTIFY round covers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NotifyTarget<'a> {
-    All,
-    Zone(&'a ZoneName),
-}
 
 /// Why a NOTIFY round did not reach every secondary.
 #[derive(Debug, Error)]
@@ -45,20 +38,6 @@ impl From<NotifyError> for ServiceError {
             NotifyError::Service(error) => error,
             other => Self::internal_with_source(other.to_string(), other),
         }
-    }
-}
-
-/// Notify one zone or all enabled zones and aggregate failures.
-pub(crate) async fn send_notify(
-    cx: &Arc<Context>,
-    target: NotifyTarget<'_>,
-) -> Result<(), NotifyError> {
-    match target {
-        NotifyTarget::All => {
-            let zones = zone::list_enabled(cx).await?;
-            send_zone_notifies(cx, zones.into_iter().map(|zone| zone.name)).await
-        }
-        NotifyTarget::Zone(zone_name) => Ok(send::send_zone_notify(cx, zone_name).await?),
     }
 }
 

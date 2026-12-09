@@ -67,6 +67,15 @@ pub(crate) async fn send_zone_notify(
     log::info!("Sending NOTIFY for zone: {zone_name}");
 
     let secondaries = secondary::list_enabled(cx).await?;
+    send_to_secondaries(cx, zone_name, secondaries).await
+}
+
+/// Notify selected secondaries and retain any transport failure as a typed cause.
+async fn send_to_secondaries(
+    cx: &Context,
+    zone_name: &ZoneName,
+    secondaries: Vec<Secondary>,
+) -> Result<(), NotifyZoneError> {
     let results = send_notify(cx, zone_name, secondaries).await?;
 
     if results.is_empty() {
