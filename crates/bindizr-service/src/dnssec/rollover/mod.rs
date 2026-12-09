@@ -127,7 +127,7 @@ pub async fn start_rollover(
 
     // Announce the pre-published key after the signed view commits.
     if changed {
-        notify::notify_after_update(cx, zone_name).await;
+        notify::send_after_commit(cx, zone_name).await;
     }
 
     Ok(response)
@@ -273,7 +273,7 @@ pub async fn advance_rollover(
     log::info!("event=dnssec_rollover_advanced zone={}", response.zone_name);
 
     if changed {
-        notify::notify_after_update(cx, zone_name).await;
+        notify::send_after_commit(cx, zone_name).await;
     }
 
     Ok(response)

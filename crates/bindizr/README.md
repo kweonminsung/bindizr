@@ -146,7 +146,7 @@ bindizr token create ci --role ci
 bindizr zone status example.com
 bindizr record list example.com
 bindizr record bulk-create example.com records.json
-bindizr zone notify example.com
+bindizr notify --zone example.com
 ```
 
 ## Packages

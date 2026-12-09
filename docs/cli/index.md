@@ -19,8 +19,9 @@ no remote mode; use the [HTTP API](../http-api/index.md) for remote access.
 |---|---|---|
 | `start`, `stop`, `restart`, `status`, `doctor`, `config` | The daemon and its configuration | this page |
 | `completion`, `man` | The shell completion scripts and the man page | this page |
-| `zone`, `record` | Zone data: CRUD, import/export, versions, NOTIFY, secondary status | [Zones and Records](zones.md) |
+| `zone`, `record` | Zone data: CRUD, import/export, versions, secondary status | [Zones and Records](zones.md) |
 | `secondary` | The secondary servers: who receives NOTIFY and may pull zones | [Secondaries](secondaries.md) |
+| `notify` | Send NOTIFY for selected zones and secondaries | [Zones and Records](zones.md#export-notify-and-secondary-status) |
 | `role` | Roles and the grants that decide what their tokens and keys may do | [Access Control](access-control.md) |
 | `token` | API tokens, each authenticating into one role | [Access Control](access-control.md#api-tokens) |
 | `tsig-key` | TSIG keys, each authenticating into one role, for nsupdate and transfers | [Access Control](access-control.md#tsig-keys), [nsupdate](nsupdate.md) |

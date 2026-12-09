@@ -215,7 +215,7 @@ pub async fn import_keys(
 
     // Announce the imported keys only after their signed records are committed.
     if changed {
-        notify::notify_after_update(cx, zone_name).await;
+        notify::send_after_commit(cx, zone_name).await;
     }
 
     Ok(response)

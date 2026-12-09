@@ -39,7 +39,7 @@ give it only where you would give `admin`.
 | `zone import --from-catalog` | The mode's record actions in a grant without `--zone`, since a catalog names every zone its server provisions |
 | Renaming a zone | `zone:update`, and `zone:create` in all zones |
 | Rollback | `zone:update`, plus `record:read`, `record:create` and `record:delete` with no narrowing |
-| `zone notify` | `zone:update`; for the catalog zone or all zones, `zone:update` in all zones |
+| `notify` | `zone:update`; for the catalog zone or all zones, `zone:update` in all zones |
 | DNSSEC policies | `dnssec:read` to list or show, `dnssec:manage` to change, both in all zones |
 | Reading the activity, access, or transfer log or the operation catalog | `log:read` in all zones |
 | Reading the sync log | `log:read` in all zones, with `zone:read` on each zone whose incidents are returned |

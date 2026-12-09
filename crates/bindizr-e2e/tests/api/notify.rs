@@ -147,7 +147,11 @@ async fn notify_supports_one_or_all_zones_with_optional_serial_bump() {
     let zone_name = zone["name"].as_str().unwrap();
 
     let (status, body) = app
-        .send_request(Method::POST, &format!("/zones/{zone_name}/notify"), None)
+        .send_request(
+            Method::POST,
+            &format!("/notify?zone_name={}%2E", zone_name.to_ascii_uppercase()),
+            None,
+        )
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -170,7 +174,7 @@ async fn notify_supports_one_or_all_zones_with_optional_serial_bump() {
     let (status, body) = app
         .send_request(
             Method::POST,
-            &format!("/zones/{zone_name}/notify?bump_serial=true"),
+            &format!("/notify?zone_name={zone_name}&bump_serial=true"),
             None,
         )
         .await;
@@ -190,7 +194,7 @@ async fn notify_supports_one_or_all_zones_with_optional_serial_bump() {
     let (status, body) = app
         .send_request(
             Method::POST,
-            &format!("/zones/{missing_zone_name}/notify"),
+            &format!("/notify?zone_name={missing_zone_name}"),
             None,
         )
         .await;
@@ -202,6 +206,37 @@ async fn notify_supports_one_or_all_zones_with_optional_serial_bump() {
             .unwrap()
             .contains(&format!("zone with name '{missing_zone_name}' not found"))
     );
+}
+
+/// Require a named zone and an open lagging incident for a targeted NOTIFY.
+#[tokio::test]
+#[serial_test::serial(bindizr_e2e)]
+async fn notify_validates_the_secondary_scope() {
+    let app = TestApp::start_local().await;
+    let zone = app.create_test_zone().await;
+    let zone_name = zone["name"].as_str().unwrap();
+    app.create_secondary("ns2", "192.0.2.11").await;
+
+    let selected = format!("/notify?zone_name={zone_name}&secondary_name=ns2");
+    for (path, expected) in [
+        (
+            "/notify?secondary_name=ns2".to_string(),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            format!("{selected}&bump_serial=true"),
+            StatusCode::BAD_REQUEST,
+        ),
+        (format!("{selected}&incident_id=1"), StatusCode::BAD_REQUEST),
+        (selected, StatusCode::BAD_REQUEST),
+        (
+            format!("/notify?zone_name={zone_name}&secondary_name=missing"),
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        let (status, body) = app.send_request(Method::POST, &path, None).await;
+        assert_eq!(status, expected, "{path}: {body}");
+    }
 }
 
 /// Verify that a scoped token cannot notify the virtual catalog zone, which has no database row
@@ -221,7 +256,7 @@ async fn scoped_token_rejects_catalog_zone_notify() {
     app.set_auth_token(scoped_token);
 
     let (status, _) = app
-        .send_request(Method::POST, "/zones/catalog.bindizr/notify", None)
+        .send_request(Method::POST, "/notify?zone_name=catalog.bindizr", None)
         .await;
 
     assert_eq!(status, StatusCode::FORBIDDEN);
@@ -231,7 +266,7 @@ async fn scoped_token_rejects_catalog_zone_notify() {
     let (status, body) = app
         .send_request(
             Method::POST,
-            "/zones/catalog.bindizr/notify?bump_serial=true",
+            "/notify?zone_name=catalog.bindizr&bump_serial=true",
             None,
         )
         .await;
@@ -354,7 +389,11 @@ async fn notify_reports_completion_when_secondary_does_not_implement_notify() {
         socket.send_to(&response, peer).await.unwrap();
     });
     let (status, body) = app
-        .send_request(Method::POST, &format!("/zones/{zone_name}/notify"), None)
+        .send_request(
+            Method::POST,
+            &format!("/notify?zone_name={zone_name}"),
+            None,
+        )
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -420,7 +459,7 @@ async fn notify_skips_disabled_zones() {
     let (status, body) = app
         .send_request(
             Method::POST,
-            &format!("/zones/{zone_name}/notify?bump_serial=true"),
+            &format!("/notify?zone_name={zone_name}&bump_serial=true"),
             None,
         )
         .await;

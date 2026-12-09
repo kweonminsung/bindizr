@@ -105,7 +105,7 @@ pub async fn create(
     if !request.dry_run {
         cx.metrics().track_serial_bumps(1);
         if created_zone.enabled {
-            notify::notify_after_update(cx, &config.dns.catalog_zone_name).await;
+            notify::send_after_commit(cx, &config.dns.catalog_zone_name).await;
         }
     }
 

@@ -1068,7 +1068,7 @@ async fn scoped_token_sees_and_writes_only_granted_zones() {
     let (status, _) = app
         .send_request(
             Method::POST,
-            &format!("/zones/{granted_zone_name}/notify?bump_serial=true"),
+            &format!("/notify?zone_name={granted_zone_name}&bump_serial=true"),
             None,
         )
         .await;

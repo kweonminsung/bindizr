@@ -56,8 +56,7 @@ pub async fn check(
     let secondary_response = secondary::lookup_response(cx, &target.secondary).await?;
 
     // Last, once every read has succeeded: a failed report must not follow a NOTIFY it hides.
-    let notifies =
-        notify::send_notify_to_targets(cx, &catalog_zone_name, iter::once(&target)).await?;
+    let notifies = notify::send_for_check(cx, &catalog_zone_name, iter::once(&target)).await?;
 
     let response = CheckSecondaryResponse {
         secondary: secondary_response,
@@ -113,7 +112,7 @@ pub async fn check_enabled(
         });
     }
     // Last, once every read has succeeded: a failed report must not follow a NOTIFY it hides.
-    let notifies = notify::send_notify_to_targets(cx, catalog_zone_name, &targets).await?;
+    let notifies = notify::send_for_check(cx, catalog_zone_name, &targets).await?;
 
     let result = if secondaries.iter().all(SecondaryStatusResponse::is_in_sync)
         && notifies.iter().all(|notify| notify.error.is_none())

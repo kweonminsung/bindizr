@@ -915,7 +915,7 @@ async fn ixfr_steps_across_a_forced_serial_bump() {
     let (status, body) = app
         .send_request(
             Method::POST,
-            &format!("/zones/{zone_name}/notify?bump_serial=true"),
+            &format!("/notify?zone_name={zone_name}&bump_serial=true"),
             None,
         )
         .await;

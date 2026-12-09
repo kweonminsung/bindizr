@@ -1048,12 +1048,24 @@ paths:
     post:
       tags:
       - Notify
-      summary: Send DNS NOTIFY messages for all enabled zones
-      operationId: notify_all_zones
+      summary: Send DNS NOTIFY messages
+      operationId: send_notify
       parameters:
+      - name: zone_name
+        in: query
+        description: Zone to announce. Omit to select all enabled zones.
+        required: false
+        schema:
+          type: string
+      - name: secondary_name
+        in: query
+        description: Secondary to notify. Omit to select all enabled secondaries. With a name, supply a zone with a current lagging incident for that secondary.
+        required: false
+        schema:
+          type: string
       - name: bump_serial
         in: query
-        description: Bump the SOA serial before sending NOTIFY.
+        description: Bump the selected zones' SOA serials before sending to all enabled secondaries. Defaults to false.
         required: false
         schema:
           type: boolean
@@ -1077,7 +1089,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: The caller's role does not permit this
+          description: The caller's role does not permit 'zone:update' there; notifying the catalog zone or every enabled zone needs it in all zones
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Zone or secondary not found
           content:
             application/json:
               schema:
@@ -4174,62 +4192,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ImportZoneResponse'
-        '500':
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-  /zones/{name}/notify:
-    post:
-      tags:
-      - Notify
-      summary: Send DNS NOTIFY messages for a zone
-      operationId: notify_zone
-      parameters:
-      - name: name
-        in: path
-        description: The name of the DNS zone to notify secondaries about.
-        required: true
-        schema:
-          type: string
-      - name: bump_serial
-        in: query
-        description: Bump the SOA serial before sending NOTIFY.
-        required: false
-        schema:
-          type: boolean
-      responses:
-        '200':
-          description: DNS NOTIFY sent successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MessageResponse'
-        '400':
-          description: Bad request, invalid input
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: The caller's role does not permit 'zone:update' there; notifying the catalog zone or every enabled zone needs it in all zones
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Zone not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '500':
           description: Internal server error
           content:

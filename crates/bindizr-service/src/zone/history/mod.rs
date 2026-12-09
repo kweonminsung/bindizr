@@ -370,7 +370,7 @@ pub async fn rollback(
             response.summary.deleted
         );
 
-        notify::notify_after_update(cx, &zone_name).await;
+        notify::send_after_commit(cx, &zone_name).await;
     }
 
     Ok(response)

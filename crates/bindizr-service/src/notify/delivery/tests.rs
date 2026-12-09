@@ -96,8 +96,10 @@ async fn zone_notify_preserves_failure_causes_and_completes_other_requests() {
 
     let zone_name = ZoneName::parse("example.com").unwrap();
 
-    let error = send_zone_notify(&cx, &zone_name).await.unwrap_err();
-    let NotifyZoneError::TargetsFailed { failures } = &error else {
+    let error = send_to(&cx, &zone_name, NotifyScope::All)
+        .await
+        .unwrap_err();
+    let SendZoneError::TargetsFailed { failures } = &error else {
         panic!("unexpected NOTIFY failure: {error}");
     };
 
@@ -105,7 +107,7 @@ async fn zone_notify_preserves_failure_causes_and_completes_other_requests() {
     assert_eq!(failures[0].0, failed_address);
     assert!(matches!(
         &failures[0].1,
-        NotifyTargetError::Send(dns_client::notify::SendNotifyError::Response(
+        SendTargetError::Send(dns_client::notify::SendNotifyError::Response(
             ParseResponseError::Rcode {
                 rcode: OptRcode::SERVFAIL
             }
@@ -131,9 +133,7 @@ async fn zone_notify_preserves_failure_causes_and_completes_other_requests() {
     );
 
     let targets = secondary::resolve_enabled(&cx).await.unwrap();
-    let reports = send_notify_to_targets(&cx, &zone_name, &targets)
-        .await
-        .unwrap();
+    let reports = send_for_check(&cx, &zone_name, &targets).await.unwrap();
 
     assert_eq!(reports.len(), 2);
     assert_eq!(
@@ -162,7 +162,7 @@ async fn zone_notify_preserves_failure_causes_and_completes_other_requests() {
 #[test]
 fn notify_resolution_error_exposes_original_cause() {
     let error =
-        NotifyTargetError::Resolve(Arc::new(dns_client::ResolveAddressError::NoAddresses).into());
+        SendTargetError::Resolve(Arc::new(dns_client::ResolveAddressError::NoAddresses).into());
     assert!(
         error
             .source()

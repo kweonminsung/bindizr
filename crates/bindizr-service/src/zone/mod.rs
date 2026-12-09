@@ -8,7 +8,7 @@ mod export;
 mod get;
 pub(crate) mod history;
 mod import;
-mod notify;
+mod notify_serial;
 mod status;
 mod transfer;
 mod update;
@@ -29,7 +29,7 @@ pub(crate) use get::{
 };
 pub use history::{diff_versions, get_version, list_versions, rollback};
 pub use import::{import, import_many};
-pub use notify::{NotifyTarget, notify};
+pub(crate) use notify_serial::bump_serial_for_notify;
 pub use status::get_status;
 pub use transfer::{
     IxfrPlan, TransferAccess, TransferContent, authorize_ixfr_plan_by_name,

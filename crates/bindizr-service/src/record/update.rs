@@ -372,7 +372,7 @@ async fn update_locked(
     // Request secondary transfers only after the replacement is committed.
     if !request.dry_run {
         cx.metrics().track_serial_bumps(1);
-        notify::notify_after_update(cx, &zone_name).await;
+        notify::send_after_commit(cx, &zone_name).await;
     }
 
     Ok(WriteRecordResponse {

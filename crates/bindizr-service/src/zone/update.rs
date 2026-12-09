@@ -260,14 +260,14 @@ pub async fn update(
     // Announce the zone's new serial after its data and version have committed.
     if !request.dry_run {
         cx.metrics().track_serial_bumps(1);
-        notify::notify_after_update(cx, &updated_zone.name).await;
+        notify::send_after_commit(cx, &updated_zone.name).await;
     }
 
     // Renaming or toggling a zone also changes the catalog seen by secondaries.
     let config = cx.config();
 
     if !request.dry_run && catalog_changed {
-        notify::notify_after_update(cx, &config.dns.catalog_zone_name).await;
+        notify::send_after_commit(cx, &config.dns.catalog_zone_name).await;
     }
 
     Ok(WriteZoneResponse {

@@ -213,7 +213,7 @@ async fn run_scheduler_pass(cx: &Arc<Context>) {
                         log::info!("Re-signed zone {zone_name} ahead of signature expiry");
                         let cx = Arc::clone(cx);
                         notifies.spawn(async move {
-                            notify::notify_after_update(&cx, &zone_name).await;
+                            notify::send_after_commit(&cx, &zone_name).await;
                         });
                     }
                     Ok(None) => {}
@@ -247,7 +247,7 @@ async fn run_scheduler_pass(cx: &Arc<Context>) {
                         log::info!("Started scheduled ZSK rollover for zone {zone_name}");
                         let cx = Arc::clone(cx);
                         notifies.spawn(async move {
-                            notify::notify_after_update(&cx, &zone_name).await;
+                            notify::send_after_commit(&cx, &zone_name).await;
                         });
                     }
                     Ok(None) => {}
@@ -289,7 +289,7 @@ async fn run_scheduler_pass(cx: &Arc<Context>) {
                         log::info!("Promoted pre-published ZSK for zone {zone_name}");
                         let cx = Arc::clone(cx);
                         notifies.spawn(async move {
-                            notify::notify_after_update(&cx, &zone_name).await;
+                            notify::send_after_commit(&cx, &zone_name).await;
                         });
                     }
                     Ok(None) => {}
@@ -317,7 +317,7 @@ async fn run_scheduler_pass(cx: &Arc<Context>) {
                         );
                         let cx = Arc::clone(cx);
                         notifies.spawn(async move {
-                            notify::notify_after_update(&cx, &zone_name).await;
+                            notify::send_after_commit(&cx, &zone_name).await;
                         });
                     }
                     Ok(None) => {}
@@ -353,7 +353,7 @@ async fn run_scheduler_pass(cx: &Arc<Context>) {
                         log::info!("Removed retired DNSSEC key(s) for zone {zone_name}");
                         let cx = Arc::clone(cx);
                         notifies.spawn(async move {
-                            notify::notify_after_update(&cx, &zone_name).await;
+                            notify::send_after_commit(&cx, &zone_name).await;
                         });
                     }
                     Ok(None) => {}

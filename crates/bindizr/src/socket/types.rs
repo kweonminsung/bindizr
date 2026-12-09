@@ -116,11 +116,9 @@ pub(crate) enum DaemonCommand {
     GetZoneStatus {
         name: String,
     },
-    NotifyZone {
-        zone_name: String,
-        serial: NotifySerial,
-    },
-    NotifyAllZones {
+    SendNotify {
+        zone_name: Option<String>,
+        secondary_name: Option<String>,
         serial: NotifySerial,
     },
     ListZoneVersions {
@@ -352,6 +350,14 @@ mod tests {
                     holddown: Holddown::Wait,
                 },
                 "advance_dnssec_rollover",
+            ),
+            (
+                DaemonCommand::SendNotify {
+                    zone_name: Some("example.com".to_string()),
+                    secondary_name: Some("ns2".to_string()),
+                    serial: NotifySerial::Keep,
+                },
+                "send_notify",
             ),
         ] {
             let value = serde_json::to_value(&command).unwrap();

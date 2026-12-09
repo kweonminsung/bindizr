@@ -269,7 +269,7 @@ pub async fn apply(
 
         // Queue through the service like every other mutation path, so
         // `dns.notify.batch_ms` governs RFC 2136 writes too.
-        notify::notify_after_update(cx, &zone.name).await;
+        notify::send_after_commit(cx, &zone.name).await;
     }
 
     Ok(changed)

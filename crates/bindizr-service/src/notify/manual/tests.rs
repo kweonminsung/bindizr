@@ -1,17 +1,22 @@
+use std::io::ErrorKind;
 use std::time::Duration;
 
 use bindizr_core::config::Config;
-use bindizr_core::dns::CatalogZone;
 use bindizr_core::dns::message::{Keepalive, Opcode, OptRcode, ParsedQuery};
+use bindizr_core::dns::{CatalogZone, Serial};
 use bindizr_core::metrics::Metrics;
-use bindizr_db::Db;
+use bindizr_core::model::sync::{SecondaryStatus, SyncNotifyResult, SyncObservation};
+use bindizr_db::{Db, sync_log};
+use chrono::Utc;
 use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, watch};
 use tokio::time;
 
 use super::*;
 use crate::error::ErrorCode;
-use crate::types::{CreateSecondaryRequest, CreateZoneRequest, Run, UpdateZoneRequest};
+use crate::types::{
+    CreateSecondaryRequest, CreateZoneRequest, Run, SyncLogFilter, UpdateZoneRequest,
+};
 use crate::{secondary, transaction, zone};
 
 /// Set up an isolated database and a short timeout for loopback NOTIFY tests.
@@ -66,6 +71,121 @@ async fn refresh_catalog(cx: &Context) -> CatalogZone {
         .0
 }
 
+/// A secondary filter requires a zone for the incident used by manual retries.
+#[tokio::test]
+async fn secondary_filter_requires_a_zone() {
+    let cx = context().await;
+    let error = send(
+        &cx,
+        &Caller::socket(),
+        NotifyTarget {
+            zones: NotifyScope::All,
+            secondaries: NotifyScope::One("ns2"),
+        },
+        NotifySerial::Keep,
+    )
+    .await
+    .unwrap_err();
+
+    assert_eq!(error.code(), ErrorCode::InvalidInput);
+}
+
+/// Record the selected secondary's reply and preserve the zone's serial.
+#[tokio::test]
+async fn targeted_notify_records_the_selected_secondary_reply() {
+    let cx = context().await;
+    let caller = Caller::socket();
+    let zone_name = create_zone(&cx, &caller, "targeted.example.test").await;
+    let zone = zone::lookup_by_name(&cx, &zone_name).await.unwrap();
+    let selected = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let other = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    for (name, socket) in [("selected", &selected), ("other", &other)] {
+        secondary::create(
+            &cx,
+            &caller,
+            &CreateSecondaryRequest {
+                name: name.to_string(),
+                address: socket.local_addr().unwrap().to_string(),
+                notify_tsig_key_name: None,
+            },
+        )
+        .await
+        .unwrap();
+    }
+    let target = NotifyTarget {
+        zones: NotifyScope::One(&zone_name),
+        secondaries: NotifyScope::One("selected"),
+    };
+    let error = send(&cx, &caller, target, NotifySerial::Keep)
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::InvalidInput);
+
+    let secondary = secondary::lookup_by_name(&cx, "selected").await.unwrap();
+    let at = Utc::now();
+    let observation = SyncObservation {
+        checked_at: at,
+        status: SecondaryStatus::Lagging,
+        expected_serial: zone.serial,
+        visible_serial: Some(Serial::from(u32::from(zone.serial).wrapping_sub(1))),
+        error: None,
+        first_abnormal_at: Some(at),
+        consecutive_failures: 0,
+    };
+    let mut tx = cx.db().begin().await.unwrap();
+    sync_log::create_tx(
+        &mut tx,
+        zone.id,
+        secondary.id,
+        &zone.name,
+        at,
+        &observation,
+        Some(at),
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    for (rcode, outcome) in [
+        (OptRcode::NOERROR, SyncNotifyResult::Accepted),
+        (OptRcode::NOTIMP, SyncNotifyResult::Failed),
+    ] {
+        let receive = async {
+            let mut data = [0; 4096];
+            let (len, peer) = selected.recv_from(&mut data).await.unwrap();
+            let query = ParsedQuery::parse(&data[..len], Keepalive::None).unwrap();
+            assert_eq!(query.opcode, Opcode::NOTIFY);
+            assert_eq!(query.zone_name, zone_name.as_str());
+            let reply = query
+                .build_signed_error_response(rcode, None, None)
+                .unwrap();
+            selected.send_to(&reply, peer).await.unwrap();
+        };
+        let (_, sent) = time::timeout(Duration::from_secs(4), async {
+            tokio::join!(receive, send(&cx, &caller, target, NotifySerial::Keep))
+        })
+        .await
+        .unwrap();
+        let accepted = outcome == SyncNotifyResult::Accepted;
+        assert_eq!(sent.is_ok(), accepted, "{rcode}: {sent:?}");
+        let logs = crate::sync::list(&cx, &caller, &SyncLogFilter::default())
+            .await
+            .unwrap();
+        let log = &logs.items[0];
+        assert_eq!(log.secondary_name, "selected");
+        assert_eq!(log.notify_result, Some(outcome), "{rcode}: {log:?}");
+        assert_eq!(log.notify_error.is_none(), accepted, "{rcode}: {log:?}");
+    }
+    assert_eq!(
+        other.try_recv_from(&mut [0; 4096]).unwrap_err().kind(),
+        ErrorKind::WouldBlock
+    );
+    assert_eq!(
+        zone::lookup_by_name(&cx, &zone_name).await.unwrap().serial,
+        zone.serial
+    );
+}
+
 /// Verify that messages describe completed increments, including requests whose target has
 /// none.
 #[tokio::test]
@@ -73,7 +193,7 @@ async fn notify_reports_only_serials_it_advanced() {
     let cx = context().await;
     let caller = Caller::socket();
 
-    let empty = notify(&cx, &caller, NotifyTarget::All, NotifySerial::Bump)
+    let empty = send(&cx, &caller, NotifyTarget::ALL, NotifySerial::Bump)
         .await
         .unwrap();
     assert_eq!(
@@ -83,10 +203,13 @@ async fn notify_reports_only_serials_it_advanced() {
 
     let catalog_zone = refresh_catalog(&cx).await;
     assert_eq!(u32::from(catalog_zone.serial), 1);
-    let response = notify(
+    let response = send(
         &cx,
         &caller,
-        NotifyTarget::Zone(&catalog_zone.name),
+        NotifyTarget {
+            zones: NotifyScope::One(&catalog_zone.name),
+            secondaries: NotifyScope::All,
+        },
         NotifySerial::Bump,
     )
     .await
@@ -100,14 +223,13 @@ async fn notify_reports_only_serials_it_advanced() {
     let zone_name = create_zone(&cx, &caller, "example.test").await;
     let original = zone::get_by_name(&cx, &caller, &zone_name).await.unwrap();
 
-    let kept = notify(
-        &cx,
-        &caller,
-        NotifyTarget::Zone(&zone_name),
-        NotifySerial::Keep,
-    )
-    .await
-    .unwrap();
+    let target = NotifyTarget {
+        zones: NotifyScope::One(&zone_name),
+        secondaries: NotifyScope::All,
+    };
+    let kept = send(&cx, &caller, target, NotifySerial::Keep)
+        .await
+        .unwrap();
     assert!(!kept.message.contains("serial bumped"));
     assert_eq!(
         zone::get_by_name(&cx, &caller, &zone_name)
@@ -117,12 +239,12 @@ async fn notify_reports_only_serials_it_advanced() {
         original.serial
     );
 
-    for target in [NotifyTarget::Zone(&zone_name), NotifyTarget::All] {
+    for target in [target, NotifyTarget::ALL] {
         let before = zone::get_by_name(&cx, &caller, &zone_name)
             .await
             .unwrap()
             .serial;
-        let response = notify(&cx, &caller, target, NotifySerial::Bump)
+        let response = send(&cx, &caller, target, NotifySerial::Bump)
             .await
             .unwrap();
         assert!(response.message.ends_with(" (serial bumped)"));
@@ -153,7 +275,7 @@ async fn notify_reports_only_serials_it_advanced() {
         .await
         .unwrap();
     assert!(
-        !serial::bump_zone_serial(&cx, &caller, &selected.name)
+        !zone::bump_serial_for_notify(&cx, &caller, &selected.name)
             .await
             .unwrap()
     );
@@ -161,17 +283,20 @@ async fn notify_reports_only_serials_it_advanced() {
         .await
         .unwrap();
     assert_eq!(after.serial, disabled.serial);
-    let all = notify(&cx, &caller, NotifyTarget::All, NotifySerial::Bump)
+    let all = send(&cx, &caller, NotifyTarget::ALL, NotifySerial::Bump)
         .await
         .unwrap();
     assert_eq!(
         all.message,
         "NOTIFY sent successfully for all enabled zones"
     );
-    let error = notify(
+    let error = send(
         &cx,
         &caller,
-        NotifyTarget::Zone(&selected.name),
+        NotifyTarget {
+            zones: NotifyScope::One(&selected.name),
+            secondaries: NotifyScope::All,
+        },
         NotifySerial::Bump,
     )
     .await

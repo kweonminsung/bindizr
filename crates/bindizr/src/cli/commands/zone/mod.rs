@@ -8,12 +8,12 @@ use bindizr_core::{errln, out, outln};
 use bindizr_service::types;
 use bindizr_service::types::{
     CreateZoneRequest, DeleteZoneResponse, ExportZoneFileResponse, ImportZoneRequest,
-    ImportZoneResponse, ImportZonesRequest, ImportZonesResponse, MessageResponse, NotifySerial,
-    PaginatedResponse, Run, SingleZoneResponse, UpdateZoneRequest, WriteZoneResponse, ZoneFilter,
-    ZoneResponse, ZoneStatusResponse, ZoneView,
+    ImportZoneResponse, ImportZonesRequest, ImportZonesResponse, PaginatedResponse, Run,
+    SingleZoneResponse, UpdateZoneRequest, WriteZoneResponse, ZoneFilter, ZoneResponse,
+    ZoneStatusResponse, ZoneView,
 };
 use chrono::{DateTime, Utc};
-use clap::{Args, Subcommand, ValueEnum};
+use clap::{Subcommand, ValueEnum};
 pub(crate) use version::ZoneVersionCommand;
 
 use crate::cli::error::CliError;
@@ -300,13 +300,6 @@ bindizr generates rather than stores as editable records.")]
         #[arg(short, long, value_enum, default_value_t = OutputFormat::Table)]
         output: OutputFormat,
     },
-    /// Send NOTIFY messages to secondary servers for a zone, or for all enabled zones
-    #[command(after_help = "\
-Examples:
-  bindizr zone notify example.com
-  bindizr zone notify                 # all enabled zones
-  bindizr zone notify --bump-serial   # bump the SOA serial before sending NOTIFY")]
-    Notify(NotifyArgs),
     /// Inspect or roll back a zone's versions (serial history)
     Version {
         #[command(subcommand)]
@@ -336,20 +329,6 @@ impl From<ImportMode> for types::ImportMode {
             ImportMode::Replace => Self::Replace,
         }
     }
-}
-
-/// Arguments for the `zone notify` subcommand.
-#[derive(Debug, Clone, PartialEq, Eq, Args)]
-pub(crate) struct NotifyArgs {
-    /// The name of the zone; omit it to notify all enabled zones
-    #[arg(value_name = "ZONE_NAME")]
-    name: Option<String>,
-    /// Bump the SOA serial before sending NOTIFY
-    #[arg(long)]
-    bump_serial: bool,
-    /// Output format
-    #[arg(short, long, value_enum, default_value_t = OutputFormat::Table)]
-    output: OutputFormat,
 }
 
 /// Handle the `zone` subcommand by dispatching to the daemon over the socket.
@@ -644,22 +623,6 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
                 output::print_table(SecondaryStatusRow::rows_from_status(status));
             } else {
                 output::print_payload(status, output)?;
-            }
-        }
-        ZoneCommand::Notify(args) => {
-            // The daemon has a command for each.
-            let serial = NotifySerial::from_bump_serial(args.bump_serial);
-            let command = match args.name {
-                Some(zone_name) => DaemonCommand::NotifyZone { zone_name, serial },
-                None => DaemonCommand::NotifyAllZones { serial },
-            };
-
-            let response = client::send_command::<MessageResponse>(command).await?;
-
-            if args.output == OutputFormat::Table {
-                outln!("{}", response.message);
-            } else {
-                output::print_payload(&response.data, args.output)?;
             }
         }
         ZoneCommand::Version { subcommand } => version::handle_command(subcommand).await?,

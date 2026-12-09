@@ -73,7 +73,7 @@ pub async fn delete(
     let config = cx.config();
 
     if response.applied {
-        notify::notify_after_update(cx, &config.dns.catalog_zone_name).await;
+        notify::send_after_commit(cx, &config.dns.catalog_zone_name).await;
     }
 
     Ok(response)

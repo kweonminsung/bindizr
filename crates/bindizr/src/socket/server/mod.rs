@@ -315,12 +315,13 @@ async fn handle_command(socket_cx: &SocketContext, command: DaemonCommand) -> St
         DaemonCommand::GetZoneStatus { name: zone_name } => {
             encode_response(zone::get_zone_status(cx, &zone_name).await)
         }
-        DaemonCommand::NotifyZone { zone_name, serial } => {
-            encode_response(notify::notify_zone(cx, &zone_name, serial).await)
-        }
-        DaemonCommand::NotifyAllZones { serial } => {
-            encode_response(notify::notify_all_zones(cx, serial).await)
-        }
+        DaemonCommand::SendNotify {
+            zone_name,
+            secondary_name,
+            serial,
+        } => encode_response(
+            notify::send_notify(cx, zone_name.as_deref(), secondary_name.as_deref(), serial).await,
+        ),
         DaemonCommand::ListZoneVersions {
             name: zone_name,
             limit,

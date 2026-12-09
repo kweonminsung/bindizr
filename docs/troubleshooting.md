@@ -24,7 +24,7 @@ On a package install, run these commands with `sudo`.
 
 | Symptom | Where | Fix |
 | --- | --- | --- |
-| A secondary never picks up a new zone | `zone status`, secondary logs | Run `bindizr secondary list` and `bindizr secondary check <name>`. Confirm registration and the catalog configuration in [Secondary Servers](secondaries/index.md), then retry with `bindizr zone notify`. |
+| A secondary never picks up a new zone | `zone status`, secondary logs | Run `bindizr secondary list` and `bindizr secondary check <name>`. Confirm registration and the catalog configuration in [Secondary Servers](secondaries/index.md), then retry with `bindizr notify`. |
 | Catalog is in sync, but a zone returns `SERVFAIL` | `zone status`, secondary logs | Check `bindizr log transfer --secondary <name> --zone <zone>`. A member transfer or zone load can fail independently of the catalog. Confirm the zone has apex NS records; BIND logs `has no NS records` when they are missing. |
 | `Secondary unreachable` | doctor, `zone status` | The address it was registered with is wrong, or a firewall sits between Bindizr and the secondary; `bindizr secondary check <name>` shows what the address resolves to and what the server answered. |
 | `Secondary lagging` or `Secondary ahead` (doctor), `lagging` or `ahead` (`zone status`) | doctor, `zone status` | The secondary does not serve the current serial: the catalog zone's for `doctor`, a member zone's for `zone status`, so the two can disagree for the moment a transfer takes. Persisting, BIND's log names the reason it refused or deferred the transfer. |

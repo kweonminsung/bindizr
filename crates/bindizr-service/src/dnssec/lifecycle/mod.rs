@@ -169,7 +169,7 @@ pub async fn enable(
 
     // Secondaries can fetch the signed view only after the transaction commits.
     if changed {
-        notify::notify_after_update(cx, zone_name).await;
+        notify::send_after_commit(cx, zone_name).await;
     }
 
     Ok(response)
@@ -317,7 +317,7 @@ pub async fn update_settings(
 
     // Only a policy move changes zone data; parent nameservers are not served.
     if changed {
-        notify::notify_after_update(cx, zone_name).await;
+        notify::send_after_commit(cx, zone_name).await;
     }
 
     Ok(response)
@@ -404,7 +404,7 @@ pub async fn disable(
 
     log::info!("event=dnssec_disable zone={zone_name}");
 
-    notify::notify_after_update(cx, zone_name).await;
+    notify::send_after_commit(cx, zone_name).await;
 
     Ok(MessageResponse {
         message: format!("DNSSEC disabled for zone '{zone_name}'"),
@@ -457,7 +457,7 @@ pub async fn sign(
     log::info!("event=dnssec_sign zone={zone_name}");
 
     if changed {
-        notify::notify_after_update(cx, zone_name).await;
+        notify::send_after_commit(cx, zone_name).await;
     }
 
     Ok(MessageResponse {

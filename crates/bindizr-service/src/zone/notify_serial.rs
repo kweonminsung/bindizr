@@ -10,7 +10,7 @@ use crate::{Context, activity, dnssec, serial, transaction, zone};
 
 /// Advance a named zone's serial for a manual NOTIFY and save its signed version atomically.
 /// Report whether the locked zone was still enabled and could be bumped.
-pub(super) async fn bump_zone_serial(
+pub(crate) async fn bump_serial_for_notify(
     cx: &Context,
     caller: &Caller,
     zone_name: &ZoneName,

@@ -82,7 +82,7 @@ pub async fn withdraw(
     log::info!("event=dnssec_withdraw zone={}", response.zone_name);
 
     if changed {
-        notify::notify_after_update(cx, zone_name).await;
+        notify::send_after_commit(cx, zone_name).await;
     }
 
     Ok(response)
@@ -156,7 +156,7 @@ pub async fn cancel_withdrawal(
     log::info!("event=dnssec_withdraw_cancel zone={}", response.zone_name);
 
     if changed {
-        notify::notify_after_update(cx, zone_name).await;
+        notify::send_after_commit(cx, zone_name).await;
     }
 
     Ok(response)

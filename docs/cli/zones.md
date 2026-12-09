@@ -106,7 +106,7 @@ bindizr zone update example.com --refresh 300 --retry 60
 
 Updates change only the fields you pass. A disabled zone keeps its editable
 records but leaves the catalog, stops serving transfers and sends no NOTIFY
-(`zone notify` refuses it), so secondaries remove it:
+(`notify --zone` refuses it), so secondaries remove it:
 
 ```bash
 bindizr zone update example.com --enabled false --description "paused for migration"
@@ -121,12 +121,24 @@ bindizr zone update example.com --enabled true
 bindizr zone export example.com > db.example.com
 
 # Send NOTIFY for one zone, or for all enabled zones
-bindizr zone notify example.com
-bindizr zone notify
+bindizr notify --zone example.com
+bindizr notify
+
+# Advance the SOA serial before sending to the zone's enabled secondaries
+bindizr notify --zone example.com --bump-serial
+
+# Re-notify a single secondary with an open lagging incident
+bindizr notify --zone example.com --secondary ns2
 
 # Compare each secondary's serial with Bindizr's
 bindizr zone status example.com
 ```
+
+Use `POST /notify` to send NOTIFY over HTTP. `zone_name` selects one zone and
+`secondary_name` narrows delivery to a secondary with a current lagging
+incident for that zone. With both parameters omitted, Bindizr notifies all
+enabled secondaries about all enabled zones. Use `bump_serial=true` to advance
+the SOA serial before sending to all enabled secondaries.
 
 ## Import and bulk changes
 

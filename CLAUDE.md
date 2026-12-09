@@ -246,8 +246,9 @@ code, including core and db, propagates errors to its caller.
   always requires the CLI's own uid or root. Socket directories must be owned
   by the daemon user or root and writable by their owner alone. Ownership,
   mode, and symlink checks protect the path separately from peer authentication.
-  NOTIFY takes no caller. A transfer or an nsupdate authenticates its TSIG
-  key into a `Caller` (`Caller::authenticate_tsig_key`), or takes
+  `notify::send` authorizes management requests before handing the
+  selected zones and secondaries to DNS delivery. A transfer or an nsupdate
+  authenticates its TSIG key into a `Caller` (`Caller::authenticate_tsig_key`), or takes
   `Caller::unsigned_dns()` where the address ACL or
   `dns.nsupdate.tsig_required = false` admits an unsigned request, so the
   DNS plane passes the gates the API's writes do (`zone:transfer` through
@@ -1785,7 +1786,7 @@ Architectural boundaries take precedence over symmetry: `Context::db`, service
 `*_tx` operations, authorization-internal lookups, third-party representation
 helpers, and test helpers retain their explicitly limited scope. A DTO's
 service-only row assembly or encoding helper is not part of its wire contract.
-`notify::send_notify` is internal orchestration beneath caller-checked entry
+`notify::dispatch` is internal orchestration beneath caller-checked entry
 points; public DNS diagnostic operations are a separate group.
 
 Review visibility by naming the group and checking its boundary. Do not narrow

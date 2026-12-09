@@ -121,7 +121,7 @@ pub async fn delete(
     // Announce only a committed deletion, never a preview.
     if response.applied {
         cx.metrics().track_serial_bumps(1);
-        notify::notify_after_update(cx, &zone_name).await;
+        notify::send_after_commit(cx, &zone_name).await;
     }
 
     Ok(response)
@@ -236,7 +236,7 @@ pub async fn delete_matching(
     // match — which applies, but writes nothing and leaves the serial.
     if response.applied && response.deleted > 0 {
         cx.metrics().track_serial_bumps(1);
-        notify::notify_after_update(cx, &zone_name).await;
+        notify::send_after_commit(cx, &zone_name).await;
     }
 
     Ok(response)
