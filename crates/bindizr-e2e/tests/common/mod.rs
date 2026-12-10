@@ -52,6 +52,8 @@ pub(crate) struct TestApp {
 /// Config knobs for a locally spawned bindizr; `start()` uses the defaults.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TestAppOptions {
+    pub(crate) sync_interval_secs: u32,
+    pub(crate) sync_lag_grace_secs: u32,
     pub(crate) notify_batch_ms: u64,
     pub(crate) notify_timeout_secs: u64,
     pub(crate) authentication_required: bool,
@@ -73,6 +75,8 @@ impl Default for TestAppOptions {
     /// and the daemon's own answer for everything else.
     fn default() -> Self {
         Self {
+            sync_interval_secs: 60,
+            sync_lag_grace_secs: 300,
             notify_batch_ms: 0,
             notify_timeout_secs: 1,
             authentication_required: false,

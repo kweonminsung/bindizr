@@ -324,6 +324,7 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
         "#,
         r#"
         INSERT INTO system (name, value) VALUES
+            ('sync', '{"serial":0,"expires_at":0,"last_completed_at":0}'),
             ('dnssec', '{"serial":0,"expires_at":0,"last_completed_at":0}'),
             ('zone_history', '{"serial":0,"expires_at":0,"last_completed_at":0}'),
             ('log', '{"serial":0,"expires_at":0,"last_completed_at":0}') ON CONFLICT (name) DO NOTHING;

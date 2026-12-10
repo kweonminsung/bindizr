@@ -106,3 +106,14 @@ groups:
         annotations:
           summary: "A secondary has a persistent synchronization incident"
           description: "Inspect the open rows with bindizr log sync --state open."
+
+      - alert: BindizrSecondaryMonitorStalled
+        expr: |
+          (time() - bindizr_sync_last_completed_seconds > 3 * bindizr_sync_interval_seconds)
+            and (bindizr_sync_interval_seconds > 0)
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Secondary monitoring has stopped completing rounds"
+          description: "Check database connectivity and the daemon logs for failed secondary monitoring rounds."

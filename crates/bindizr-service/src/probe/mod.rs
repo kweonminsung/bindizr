@@ -16,7 +16,7 @@ use crate::types::{SecondaryStatus, SecondaryStatusResponse, TransferLogResponse
 use crate::{Context, dns_client, secondary, transfer};
 
 /// Classify SOA results; failed probes are unreachable, incomparable serials reachable.
-fn build_secondary_status(
+pub(crate) fn build_secondary_status(
     address: String,
     expected_serial: Option<Serial>,
     result: Result<Serial, ProbeSoaError>,
@@ -138,7 +138,7 @@ pub(crate) async fn probe_target(
 }
 
 /// Probe the request's addresses or report its original resolution failure.
-async fn probe_resolved(
+pub(crate) async fn probe_resolved(
     zone_name: &ZoneName,
     target: &SecondaryTarget,
     timeout: Duration,

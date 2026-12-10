@@ -154,3 +154,43 @@ Secondaries are also manageable over the HTTP API (`/secondaries`, with
 `POST /secondaries/{name}/check` for the check; the transfer log is
 `GET /logs/transfer?secondary_name={name}`) — see the
 [API Reference](https://kweonminsung.github.io/bindizr/api/).
+
+## Monitoring synchronization
+
+Bindizr periodically queries the authoritative SOA of every enabled user zone on each
+enabled secondary. A hostname represents one registered target. The first address
+returning a valid authoritative SOA supplies its observation.
+
+```bash
+bindizr log sync
+bindizr log sync --state open
+bindizr log sync --state closed --secondary ns2 --since 7d
+bindizr zone status example.com
+bindizr notify --zone example.com --secondary ns2
+```
+
+A serial mismatch opens one incident after the configured grace period. A persistent
+SOA lookup failure opens one after the configured number of consecutive failures.
+Only an authoritative match closes it as recovered. Disabling a target, renaming
+its zone, or changing its configured secondary address closes the incident as withdrawn.
+Deleting the zone or secondary removes its monitoring data. An observation gap
+interrupts a pending failure count. Open incidents survive restarts.
+
+The log records the first abnormal observation, confirmation time, latest reason,
+the most recent targeted NOTIFY attempt, and closure with the recovered serial.
+The NOTIFY outcome is `pending`, `accepted`, or `failed`. A failed attempt includes a
+diagnostic in `notify_error`.
+
+**Logs → Sync Log** lists all incidents by default. Filter by **Open** to see ongoing
+incidents or **Closed** to see recovered and withdrawn incidents.
+`GET /logs/sync` accepts `state=open|closed`, `zone_name`, `secondary_name`, `since`,
+`until`, `limit`, and `offset`. State values ignore case. Times filter on the opening time. Reading the log needs
+global `log:read` and returns incidents for zones the caller can read.
+
+For a live check of one zone, use `GET /zones/{name}/status`. To re-notify one
+secondary, send `POST /notify?zone_name=example.com&secondary_name=ns2` with the
+`zone:update` permission. The current incident must have a fresh lagging
+observation. This operation preserves the SOA serial. A request without
+`secondary_name` sends NOTIFY to the zone's enabled secondaries.
+
+See [Configuration](../configuration.md#secondary-sync-monitoring) for the thresholds.

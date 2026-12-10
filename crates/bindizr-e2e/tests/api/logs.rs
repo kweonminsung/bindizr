@@ -1,8 +1,12 @@
 //! The logs over HTTP: what a management change leaves in the activity log, what
 //! a request leaves in the access log, whom each names, and who may read them.
 
+use std::time::Duration;
+
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
+use tokio::net::UdpSocket;
+use tokio::time;
 
 use crate::common::{TestApp, TestAppOptions};
 
@@ -809,4 +813,133 @@ async fn sync_log_validates_query_and_requires_log_read() {
     let cli: Value = serde_json::from_str(&output).unwrap();
     assert_eq!(cli["items"], json!([]));
     assert_eq!(cli["pagination"]["total"], 0);
+}
+
+/// Verify that lifecycle filters and zone grants apply to the rows and pagination total.
+#[tokio::test]
+#[serial_test::serial(bindizr_e2e)]
+async fn sync_log_filters_rows_and_totals_before_paging() {
+    let mut app = TestApp::start_with_options(TestAppOptions {
+        authentication_required: true,
+        sync_interval_secs: 1,
+        ..Default::default()
+    })
+    .await;
+    let (_, admin) = app.create_api_token().await;
+    app.set_auth_token(admin);
+    let zone = app.create_test_zone().await;
+    let zone_name = zone["name"].as_str().unwrap();
+    let hidden_zone_name = app.zone_name("hidden.example");
+    let (status, body) = app
+        .send_request(
+            Method::POST,
+            "/zones",
+            Some(json!({
+                "name": hidden_zone_name,
+                "mname": "ns.hidden.example",
+                "rname": "ops@hidden.example",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    // Hold the UDP port without answering, so the monitor receives no valid SOA.
+    let silent = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let (status, body) = app
+        .send_request(
+            Method::POST,
+            "/secondaries",
+            Some(json!({ "name": "silent", "address": silent.local_addr().unwrap().to_string() })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (role, token) = app.create_scoped_api_token().await;
+    for grant in [
+        json!({ "zone_name": zone_name, "actions": ["zone:read"] }),
+        json!({ "actions": ["log:read"] }),
+    ] {
+        let (status, body) = app
+            .send_request(Method::POST, &format!("/roles/{role}/grants"), Some(grant))
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+    time::timeout(Duration::from_secs(25), async {
+        loop {
+            let (status, body) = app
+                .send_request(Method::GET, "/logs/sync?state=open", None)
+                .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            if body["pagination"]["total"] == 2 {
+                break;
+            }
+            time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("both silent zones should open incidents");
+    let (status, body) = app
+        .send_request(
+            Method::PUT,
+            &format!("/zones/{hidden_zone_name}"),
+            Some(json!({"enabled": false})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    for (query, total, expected_zone) in [
+        ("limit=1", 2, None),
+        ("limit=1&state=open", 1, Some(zone_name)),
+        ("limit=1&state=closed", 1, Some(hidden_zone_name.as_str())),
+    ] {
+        let (status, body) = app
+            .send_request(Method::GET, &format!("/logs/sync?{query}"), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["pagination"]["total"], total, "{query}: {body}");
+        assert_eq!(body["items"].as_array().unwrap().len(), 1);
+        if let Some(expected_zone_name) = expected_zone {
+            assert_eq!(body["items"][0]["zone_name"], expected_zone_name);
+            assert_eq!(
+                body["items"][0]["closed_at"].is_null(),
+                expected_zone_name == zone_name
+            );
+        }
+    }
+    for query in ["state=unknown", "problems=true"] {
+        let (status, _) = app
+            .send_request(Method::GET, &format!("/logs/sync?{query}"), None)
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+    }
+    for query in [
+        "secondary_name=silent&incident_id=1",
+        "secondary_name=silent&bump_serial=true",
+    ] {
+        let (status, _) = app
+            .send_request(
+                Method::POST,
+                &format!("/notify?zone_name={zone_name}&{query}"),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+    }
+    app.set_auth_token(token);
+    for (query, total) in [("", 1), ("state=OPEN", 1), ("state=Closed", 0)] {
+        let (status, body) = app
+            .send_request(Method::GET, &format!("/logs/sync?{query}"), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["pagination"]["total"], total, "{query}: {body}");
+        if total > 0 {
+            assert_eq!(body["items"][0]["zone_name"], zone_name);
+        }
+    }
+    let (status, body) = app
+        .send_request(
+            Method::POST,
+            &format!("/notify?zone_name={zone_name}&secondary_name=silent"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }

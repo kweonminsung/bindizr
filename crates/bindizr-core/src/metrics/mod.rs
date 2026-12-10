@@ -37,6 +37,8 @@ pub struct Metrics {
     db_connections: IntGaugeVec,
     db_connections_max: IntGauge,
     pub sync_open_incidents: IntGauge,
+    pub sync_last_completed_seconds: IntGauge,
+    pub sync_interval_seconds: IntGauge,
     pub zones_total: IntGauge,
     pub records_total: IntGauge,
     pub http_requests_total: IntCounterVec,
@@ -154,6 +156,18 @@ impl Metrics {
         )
         .map_err(RegisterMetricsError)?;
         register(&registry, &sync_open_incidents)?;
+        let sync_last_completed_seconds = IntGauge::new(
+            "bindizr_sync_last_completed_seconds",
+            "Unix time the last secondary monitoring round completed.",
+        )
+        .map_err(RegisterMetricsError)?;
+        register(&registry, &sync_last_completed_seconds)?;
+        let sync_interval_seconds = IntGauge::new(
+            "bindizr_sync_interval_seconds",
+            "Configured seconds between monitoring rounds, zero when paused.",
+        )
+        .map_err(RegisterMetricsError)?;
+        register(&registry, &sync_interval_seconds)?;
         let zones_total = IntGauge::new(
             "bindizr_zones_total",
             "Number of zones, refreshed at scrape time.",
@@ -366,6 +380,8 @@ impl Metrics {
             db_connections,
             db_connections_max,
             sync_open_incidents,
+            sync_last_completed_seconds,
+            sync_interval_seconds,
             zones_total,
             records_total,
             http_requests_total,

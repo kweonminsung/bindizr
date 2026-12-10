@@ -131,9 +131,9 @@ lives in core's `model::change` and service's `change`, shared by callers,
 activity log rows, and zone versions. The service-root `scheduler` owns the
 periodic jobs, their lifecycle, and their commit-time ownership check. The
 database's `system` module stores the shared state for named runs. Zone history
-owns the pruning steps, and DNSSEC owns the signing and key changes. Keep the
-existing scheduler settings and metrics names independent of these internal
-module paths.
+owns the pruning steps, DNSSEC owns the signing and key changes, and `sync`
+owns saved observations and incidents. Keep the existing scheduler settings and
+metrics names independent of these internal module paths.
 
 ### Modules and backend dispatch
 

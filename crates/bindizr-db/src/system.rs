@@ -159,12 +159,12 @@ mod tests {
         let first = Db::connect(config).await.unwrap();
         let second = Db::connect(config).await.unwrap();
 
-        let dnssec = claim(&first, "dnssec", 1).await.unwrap().unwrap();
+        let sync = claim(&first, "sync", 1).await.unwrap().unwrap();
         let log = claim(&second, "log", 1).await.unwrap().unwrap();
-        dnssec.finish(&first, false).await.unwrap();
+        sync.finish(&first, false).await.unwrap();
         log.finish(&second, false).await.unwrap();
 
-        for job in ["dnssec", "zone_history", "log"] {
+        for job in ["sync", "dnssec", "zone_history", "log"] {
             assert!(claim(&first, job, 0).await.unwrap().is_none());
             let (left, right) =
                 tokio::join!(claim(&first, job, u64::MAX), claim(&second, job, u64::MAX));
@@ -173,7 +173,7 @@ mod tests {
             assert_ne!(left.is_some(), right.is_some());
             let old = left.or(right).unwrap();
             let other_job = if job == "log" {
-                "dnssec"
+                "sync"
             } else {
                 "log"
             };

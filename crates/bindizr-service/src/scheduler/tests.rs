@@ -123,6 +123,7 @@ async fn context(period: u64) -> (Arc<Context>, Receiver<u64>) {
     let mut config: Config = serde_json::from_str("{}").unwrap();
     config.database.sqlite.file_path = "sqlite::memory:".to_string();
     config.dns.scheduler_interval_secs = period;
+    config.sync_log.interval_secs = 0;
 
     let db = Db::connect(&config.database).await.unwrap();
 
