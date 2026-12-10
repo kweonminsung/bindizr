@@ -8,7 +8,7 @@ pub(crate) async fn get_tx(
     tx: &mut Transaction<'_, MySql>,
     name: &str,
     lock: LockLevel,
-) -> Result<String, DatabaseError> {
+) -> Result<Option<String>, DatabaseError> {
     let query = match lock {
         LockLevel::Exclusive => "SELECT value FROM `system` WHERE name = ? FOR UPDATE",
         LockLevel::Shared => "SELECT value FROM `system` WHERE name = ? FOR SHARE",
@@ -16,8 +16,24 @@ pub(crate) async fn get_tx(
     };
     Ok(sqlx::query_scalar(query)
         .bind(name)
-        .fetch_one(&mut **tx)
+        .fetch_optional(&mut **tx)
         .await?)
+}
+
+/// Insert the initial state when the name is new.
+pub(crate) async fn create_tx(
+    tx: &mut Transaction<'_, MySql>,
+    name: &str,
+    value: &str,
+) -> Result<(), DatabaseError> {
+    sqlx::query(
+        "INSERT INTO `system` (name, value) VALUES (?, ?) ON DUPLICATE KEY UPDATE name = name",
+    )
+    .bind(name)
+    .bind(value)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
 }
 
 /// Read the database clock after taking the state lock.
@@ -42,11 +58,11 @@ pub(crate) async fn update_tx(
 }
 
 /// Read a committed system value for observability.
-pub(crate) async fn get(pool: &Pool<MySql>, name: &str) -> Result<String, DatabaseError> {
+pub(crate) async fn get(pool: &Pool<MySql>, name: &str) -> Result<Option<String>, DatabaseError> {
     Ok(
         sqlx::query_scalar("SELECT value FROM `system` WHERE name = ?")
             .bind(name)
-            .fetch_one(pool)
+            .fetch_optional(pool)
             .await?,
     )
 }

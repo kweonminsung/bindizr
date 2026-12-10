@@ -19,12 +19,12 @@ use crate::zone;
 #[tokio::test]
 async fn lease_loss_drains_committed_work() {
     let (cx, _) = context(0).await;
-    let lease = bindizr_db::system::claim(cx.db(), Job::Dnssec.as_str(), 1)
+    let lease = bindizr_db::system::claim(cx.db(), Job::Dnssec.as_str(), 1, LEASE_DURATION)
         .await
         .unwrap()
         .unwrap();
     lease.finish(cx.db(), false).await.unwrap();
-    let successor = bindizr_db::system::claim(cx.db(), Job::Dnssec.as_str(), 1)
+    let successor = bindizr_db::system::claim(cx.db(), Job::Dnssec.as_str(), 1, LEASE_DURATION)
         .await
         .unwrap()
         .unwrap();
@@ -84,12 +84,12 @@ async fn stale_run_rolls_back_zone_history_prune() {
     .unwrap();
 
     let job = Job::ZoneHistory.as_str();
-    let previous = bindizr_db::system::claim(cx.db(), job, 1)
+    let previous = bindizr_db::system::claim(cx.db(), job, 1, LEASE_DURATION)
         .await
         .unwrap()
         .unwrap();
     previous.finish(cx.db(), false).await.unwrap();
-    let successor = bindizr_db::system::claim(cx.db(), job, 1)
+    let successor = bindizr_db::system::claim(cx.db(), job, 1, LEASE_DURATION)
         .await
         .unwrap()
         .unwrap();
@@ -172,11 +172,12 @@ async fn pruning_jobs_finish_with_unrepresentable_cutoffs() {
     config.sync_log.max_days = u32::MAX;
     cx.set_config(config);
 
-    let history_lease = bindizr_db::system::claim(cx.db(), Job::ZoneHistory.as_str(), 1)
-        .await
-        .unwrap()
-        .unwrap();
-    let log_lease = bindizr_db::system::claim(cx.db(), Job::Log.as_str(), 1)
+    let history_lease =
+        bindizr_db::system::claim(cx.db(), Job::ZoneHistory.as_str(), 1, LEASE_DURATION)
+            .await
+            .unwrap()
+            .unwrap();
+    let log_lease = bindizr_db::system::claim(cx.db(), Job::Log.as_str(), 1, LEASE_DURATION)
         .await
         .unwrap()
         .unwrap();

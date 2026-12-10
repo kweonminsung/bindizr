@@ -20,6 +20,8 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use crate::error::ServiceError;
 use crate::{Context, Transaction, transaction};
 
+const LEASE_DURATION: time::Duration = time::Duration::from_secs(45);
+
 /// Independently scheduled work and its stable key in the system table.
 #[derive(Debug, Clone, Copy)]
 enum Job {
@@ -120,7 +122,8 @@ async fn run_periodic(
             };
             let result = tokio::spawn(async move {
                 let Some(lease) =
-                    bindizr_db::system::claim(pass_cx.db(), job.as_str(), period).await?
+                    bindizr_db::system::claim(pass_cx.db(), job.as_str(), period, LEASE_DURATION)
+                        .await?
                 else {
                     return Ok(None);
                 };
@@ -241,7 +244,7 @@ async fn run_leased<T>(
     work: impl Future<Output = Result<Option<T>, ServiceError>>,
 ) -> Result<Option<T>, ServiceError> {
     let renew = async {
-        let heartbeat = time::Duration::from_secs(15);
+        let heartbeat = LEASE_DURATION / 3;
         let mut ticks = time::interval_at(time::Instant::now() + heartbeat, heartbeat);
         loop {
             ticks.tick().await;

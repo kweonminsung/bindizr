@@ -1,14 +1,14 @@
 //! Persist named state for operations coordinated across daemon replicas.
 
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 
 use crate::error::DatabaseError;
 use crate::tx::TransactionKind;
 use crate::{Backend, Db, LockLevel, Transaction, mysql, postgres, sqlite};
 
-const LEASE_SECS: i64 = 45;
-
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Default, Serialize, Deserialize)]
 struct JobState {
     serial: i64,
     expires_at: i64,
@@ -20,6 +20,7 @@ struct JobState {
 pub struct Lease {
     name: &'static str,
     serial: i64,
+    duration_secs: i64,
 }
 
 impl Lease {
@@ -29,14 +30,17 @@ impl Lease {
 
     /// Keep the run current until the caller commits its domain change.
     pub async fn check_tx(self, tx: &mut Transaction<'_>) -> Result<bool, DatabaseError> {
-        let (state, now) = get_tx(tx, self.name, LockLevel::Shared).await?;
-        Ok(self.is_active(&state, now))
+        Ok(get_tx(tx, self.name, LockLevel::Shared)
+            .await?
+            .is_some_and(|(state, now)| self.is_active(&state, now)))
     }
 
     /// Extend a lease that still belongs to this run.
     pub async fn renew(self, db: &Db) -> Result<bool, DatabaseError> {
-        self.update(db, |state, now| state.expires_at = now + LEASE_SECS)
-            .await
+        self.update(db, |state, now| {
+            state.expires_at = now.saturating_add(self.duration_secs);
+        })
+        .await
     }
 
     /// Release the lease and record the completion time for a finished run.
@@ -57,29 +61,41 @@ impl Lease {
         apply: impl FnOnce(&mut JobState, i64),
     ) -> Result<bool, DatabaseError> {
         let mut tx = db.begin().await?;
-        let (mut state, now) = get_tx(&mut tx, self.name, LockLevel::Exclusive).await?;
-        let active = self.is_active(&state, now);
-        if active {
-            apply(&mut state, now);
-            update_tx(&mut tx, self.name, &state).await?;
-        }
+        let active = match get_tx(&mut tx, self.name, LockLevel::Exclusive).await? {
+            Some((mut state, now)) if self.is_active(&state, now) => {
+                apply(&mut state, now);
+                update_tx(&mut tx, self.name, &state).await?;
+                true
+            }
+            _ => false,
+        };
         tx.commit().await?;
         Ok(active)
     }
 }
 
-/// Claim a due run under an exclusive lock on its named state row.
+/// Claim a due run under an exclusive lock, creating its state on the first claim.
 pub async fn claim(
     db: &Db,
     name: &'static str,
     interval_secs: u64,
+    lease_duration: Duration,
 ) -> Result<Option<Lease>, DatabaseError> {
     if interval_secs == 0 {
         return Ok(None);
     }
     let mut tx = db.begin().await?;
-    let (mut state, now) = get_tx(&mut tx, name, LockLevel::Exclusive).await?;
+    let (mut state, now) = match get_tx(&mut tx, name, LockLevel::Exclusive).await? {
+        Some(current) => current,
+        None => {
+            create_tx(&mut tx, name).await?;
+            get_tx(&mut tx, name, LockLevel::Exclusive)
+                .await?
+                .ok_or(sqlx::Error::RowNotFound)?
+        }
+    };
     let interval = i64::try_from(interval_secs).unwrap_or(i64::MAX);
+    let duration_secs = i64::try_from(lease_duration.as_secs()).unwrap_or(i64::MAX);
     let lease = if state.expires_at <= now
         && (state.last_completed_at == 0 || state.last_completed_at.saturating_add(interval) <= now)
     {
@@ -87,11 +103,12 @@ pub async fn claim(
             .serial
             .checked_add(1)
             .ok_or(DatabaseError::SystemSerialExhausted)?;
-        state.expires_at = now + LEASE_SECS;
+        state.expires_at = now.saturating_add(duration_secs);
         update_tx(&mut tx, name, &state).await?;
         Some(Lease {
             name,
             serial: state.serial,
+            duration_secs,
         })
     } else {
         None
@@ -100,12 +117,15 @@ pub async fn claim(
     Ok(lease)
 }
 
-/// Read the last completed timestamp of a named run shared by replicas.
+/// Read the last completed timestamp of a named run, or zero before its first completion.
 pub async fn find_last_completed(db: &Db, name: &str) -> Result<i64, DatabaseError> {
     let value = match &db.0 {
         Backend::MySql(pool) => mysql::system::get(pool, name).await?,
         Backend::Postgres(pool) => postgres::system::get(pool, name).await?,
         Backend::Sqlite(pool) => sqlite::system::get(pool, name).await?,
+    };
+    let Some(value) = value else {
+        return Ok(0);
     };
     let state: JobState = serde_json::from_str(&value).map_err(DatabaseError::SystemValue)?;
     Ok(state.last_completed_at)
@@ -115,25 +135,34 @@ async fn get_tx(
     tx: &mut Transaction<'_>,
     name: &str,
     lock: LockLevel,
-) -> Result<(JobState, i64), DatabaseError> {
-    let (value, now) = match &mut tx.0 {
-        TransactionKind::MySql(tx) => (
-            mysql::system::get_tx(tx, name, lock).await?,
-            mysql::system::now_tx(tx).await?,
-        ),
-        TransactionKind::Postgres(tx) => (
-            postgres::system::get_tx(tx, name, lock).await?,
-            postgres::system::now_tx(tx).await?,
-        ),
-        TransactionKind::Sqlite(tx) => (
-            sqlite::system::get_tx(tx, name, lock).await?,
-            sqlite::system::now_tx(tx).await?,
-        ),
+) -> Result<Option<(JobState, i64)>, DatabaseError> {
+    let value = match &mut tx.0 {
+        TransactionKind::MySql(tx) => mysql::system::get_tx(tx, name, lock).await?,
+        TransactionKind::Postgres(tx) => postgres::system::get_tx(tx, name, lock).await?,
+        TransactionKind::Sqlite(tx) => sqlite::system::get_tx(tx, name, lock).await?,
     };
-    Ok((
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let now = match &mut tx.0 {
+        TransactionKind::MySql(tx) => mysql::system::now_tx(tx).await?,
+        TransactionKind::Postgres(tx) => postgres::system::now_tx(tx).await?,
+        TransactionKind::Sqlite(tx) => sqlite::system::now_tx(tx).await?,
+    };
+    Ok(Some((
         serde_json::from_str(&value).map_err(DatabaseError::SystemValue)?,
         now,
-    ))
+    )))
+}
+
+/// Initialize a named run without touching an existing lease or completion timestamp.
+async fn create_tx(tx: &mut Transaction<'_>, name: &str) -> Result<(), DatabaseError> {
+    let value = serde_json::to_string(&JobState::default()).map_err(DatabaseError::SystemValue)?;
+    match &mut tx.0 {
+        TransactionKind::MySql(tx) => mysql::system::create_tx(tx, name, &value).await,
+        TransactionKind::Postgres(tx) => postgres::system::create_tx(tx, name, &value).await,
+        TransactionKind::Sqlite(tx) => sqlite::system::create_tx(tx, name, &value).await,
+    }
 }
 
 async fn update_tx(
@@ -155,39 +184,54 @@ mod tests {
 
     use super::*;
 
+    const LEASE_DURATION: Duration = Duration::from_secs(30);
+
     async fn assert_handoff(config: &DatabaseConfig) {
         let first = Db::connect(config).await.unwrap();
         let second = Db::connect(config).await.unwrap();
 
-        let sync = claim(&first, "sync", 1).await.unwrap().unwrap();
-        let log = claim(&second, "log", 1).await.unwrap().unwrap();
-        sync.finish(&first, false).await.unwrap();
-        log.finish(&second, false).await.unwrap();
+        let unrelated = claim(&first, "unrelated", 1, LEASE_DURATION)
+            .await
+            .unwrap()
+            .unwrap();
+        unrelated.finish(&first, false).await.unwrap();
 
-        for job in ["sync", "dnssec", "zone_history", "log"] {
-            assert!(claim(&first, job, 0).await.unwrap().is_none());
-            let (left, right) =
-                tokio::join!(claim(&first, job, u64::MAX), claim(&second, job, u64::MAX));
+        for job in ["scan", "cleanup"] {
+            assert_eq!(find_last_completed(&second, job).await.unwrap(), 0);
+            assert!(
+                claim(&first, job, 0, LEASE_DURATION)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+            let (left, right) = tokio::join!(
+                claim(&first, job, u64::MAX, LEASE_DURATION),
+                claim(&second, job, u64::MAX, LEASE_DURATION)
+            );
             let left = left.unwrap();
             let right = right.unwrap();
             assert_ne!(left.is_some(), right.is_some());
             let old = left.or(right).unwrap();
-            let other_job = if job == "log" {
-                "sync"
-            } else {
-                "log"
-            };
             // Observe independent state without changing the other job's schedule.
             let mut tx = first.begin().await.unwrap();
             assert!(old.check_tx(&mut tx).await.unwrap());
-            let (mut state, _) = get_tx(&mut tx, job, LockLevel::Exclusive).await.unwrap();
-            let (other, _) = get_tx(&mut tx, other_job, LockLevel::Shared).await.unwrap();
+            let (mut state, _) = get_tx(&mut tx, job, LockLevel::Exclusive)
+                .await
+                .unwrap()
+                .unwrap();
+            let (other, _) = get_tx(&mut tx, "unrelated", LockLevel::Shared)
+                .await
+                .unwrap()
+                .unwrap();
             assert_eq!(other.expires_at, 0);
             state.expires_at = 0;
             update_tx(&mut tx, job, &state).await.unwrap();
             tx.commit().await.unwrap();
 
-            let new = claim(&second, job, u64::MAX).await.unwrap().unwrap();
+            let new = claim(&second, job, u64::MAX, LEASE_DURATION)
+                .await
+                .unwrap()
+                .unwrap();
             assert!(new.serial > old.serial);
             let mut tx = first.begin().await.unwrap();
             assert!(!old.check_tx(&mut tx).await.unwrap());
@@ -199,7 +243,12 @@ mod tests {
             assert!(new.renew(&second).await.unwrap());
             new.finish(&second, true).await.unwrap();
             assert!(find_last_completed(&first, job).await.unwrap() > 0);
-            assert!(claim(&first, job, u64::MAX).await.unwrap().is_none());
+            assert!(
+                claim(&first, job, u64::MAX, LEASE_DURATION)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
         }
     }
 
