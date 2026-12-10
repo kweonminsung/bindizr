@@ -123,6 +123,30 @@ pub(crate) async fn reserve_notify_attempt_tx(
     })
 }
 
+/// Withdraw incidents and clear pending observations when a zone changes identity or stops serving.
+pub(crate) async fn withdraw_on_zone_update_tx(
+    tx: &mut Transaction<'_>,
+    current: &Zone,
+    candidate: &Zone,
+) -> Result<(), ServiceError> {
+    if !candidate.enabled || candidate.name != current.name {
+        bindizr_db::sync_log::update_closure_by_zone_id_tx(tx, current.id, Utc::now()).await?;
+    }
+    Ok(())
+}
+
+/// Withdraw incidents and clear pending observations when a secondary moves or is disabled.
+pub(crate) async fn withdraw_on_secondary_update_tx(
+    tx: &mut Transaction<'_>,
+    current: &Secondary,
+    candidate: &Secondary,
+) -> Result<(), ServiceError> {
+    if !candidate.enabled || candidate.address != current.address {
+        bindizr_db::sync_log::update_closure_by_secondary_id_tx(tx, current.id, Utc::now()).await?;
+    }
+    Ok(())
+}
+
 /// Save a probe while the zone serial and registered target still match its inputs.
 pub(crate) async fn save_observation_tx(
     tx: &mut Transaction<'_>,

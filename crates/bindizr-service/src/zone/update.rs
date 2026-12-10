@@ -5,12 +5,13 @@ use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::zone::Zone;
 use bindizr_core::model::zone_change::{ChangeOperation, ChangeRecordType, ZoneChange};
 use bindizr_db::LockLevel;
-use chrono::Utc;
 
 use crate::authorization::Caller;
 use crate::error::ServiceError;
 use crate::types::{UpdateZoneRequest, WriteZoneResponse, ZoneResponse};
-use crate::{Context, activity, dnssec, notify, record, serial, text, transaction, ttl, zone};
+use crate::{
+    Context, activity, dnssec, notify, record, serial, sync, text, transaction, ttl, zone,
+};
 
 /// Outcome of the transactional part of a zone update.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,10 +198,7 @@ pub async fn update(
 
         let new_zone_name = candidate.name.clone();
 
-        if !candidate.enabled || candidate.name != existing_zone.name {
-            bindizr_db::sync_log::update_closure_by_zone_id_tx(&mut tx, zone_id, Utc::now())
-                .await?;
-        }
+        sync::withdraw_on_zone_update_tx(&mut tx, &existing_zone, &candidate).await?;
         let updated_zone = bindizr_db::zone::update_tx(&mut tx, candidate)
             .await
             .map_err(|error| {
