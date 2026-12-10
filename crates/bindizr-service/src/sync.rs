@@ -12,9 +12,10 @@ use bindizr_db::LockLevel;
 use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::authorization::Caller;
+use crate::dns_client::soa::ProbeSoaError;
 use crate::error::ServiceError;
-use crate::types::{PaginatedResponse, SecondaryStatusResponse, SyncLogFilter};
-use crate::{Context, Transaction, pagination, secondary, text, zone};
+use crate::types::{PaginatedResponse, SyncLogFilter};
+use crate::{Context, Transaction, pagination, probe, secondary, text, zone};
 
 /// List incident history within the caller's readable zones.
 pub async fn list(
@@ -127,7 +128,7 @@ pub(crate) async fn save_observation_tx(
     tx: &mut Transaction<'_>,
     zone: &Zone,
     secondary: &Secondary,
-    answer: SecondaryStatusResponse,
+    answer: Result<Serial, ProbeSoaError>,
     now: DateTime<Utc>,
     config: &SyncLogConfig,
 ) -> Result<(), ServiceError> {
@@ -180,7 +181,7 @@ pub(crate) async fn save_observation_tx(
 
 /// Carry forward only consecutive samples, tracking the start of the current discrepancy.
 fn observation(
-    answer: SecondaryStatusResponse,
+    answer: Result<Serial, ProbeSoaError>,
     serial: Serial,
     previous: Option<&SyncObservation>,
     now: DateTime<Utc>,
@@ -190,15 +191,16 @@ fn observation(
         now >= previous.checked_at
             && now - previous.checked_at <= TimeDelta::seconds(3 * i64::from(config.interval_secs))
     });
-    let matched = answer.status == SecondaryStatus::InSync;
-    let failed = answer.visible_serial.is_none();
-    let status = answer.status;
+    let visible_serial = answer.as_ref().ok().copied();
+    let status = probe::classify_soa(Some(serial), visible_serial);
+    let matched = status == SecondaryStatus::InSync;
+    let failed = visible_serial.is_none();
     let same = recent.filter(|previous| previous.status == status);
     SyncObservation {
         checked_at: now,
         expected_serial: serial,
-        visible_serial: answer.visible_serial,
-        error: answer.error,
+        visible_serial,
+        error: answer.err().map(|error| error.to_string()),
         status,
         first_abnormal_at: if matched {
             None
@@ -229,17 +231,16 @@ fn is_persistent(observed: &SyncObservation, first: DateTime<Utc>, config: &Sync
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
+    use crate::dns_client::ResolveAddressError;
 
     /// Construct a probe at a specific serial without opening a network socket.
-    fn answer(status: SecondaryStatus, visible: Option<u32>) -> SecondaryStatusResponse {
-        SecondaryStatusResponse {
-            address: "127.0.0.1".into(),
-            status,
-            visible_serial: visible.map(Serial::from),
-            error: None,
-            last_transfer: None,
-        }
+    fn answer(visible: Option<u32>) -> Result<Serial, ProbeSoaError> {
+        visible.map(Serial::from).ok_or_else(|| {
+            ProbeSoaError::Resolve(Arc::new(ResolveAddressError::NoAddresses).into())
+        })
     }
 
     /// Verify that missing sampling time cannot confirm a continuous outage.
@@ -248,22 +249,16 @@ mod tests {
         let config = SyncLogConfig::default();
         let now = Utc::now();
         let serial = Serial::from(42);
-        let ok = observation(
-            answer(SecondaryStatus::InSync, Some(42)),
-            serial,
-            None,
-            now,
-            &config,
-        );
+        let ok = observation(answer(Some(42)), serial, None, now, &config);
         let failed = observation(
-            answer(SecondaryStatus::Unreachable, None),
+            answer(None),
             serial,
             Some(&ok),
             now + TimeDelta::minutes(1),
             &config,
         );
         let again = observation(
-            answer(SecondaryStatus::Unreachable, None),
+            answer(None),
             serial,
             Some(&failed),
             now + TimeDelta::minutes(2),
@@ -271,13 +266,7 @@ mod tests {
         );
         assert_eq!(again.consecutive_failures, 2);
         let later = now + TimeDelta::hours(1);
-        let gap = observation(
-            answer(SecondaryStatus::Unreachable, None),
-            serial,
-            Some(&again),
-            later,
-            &config,
-        );
+        let gap = observation(answer(None), serial, Some(&again), later, &config);
         assert_eq!(gap.consecutive_failures, 1);
         assert_eq!(gap.first_abnormal_at, Some(later));
     }
@@ -290,16 +279,10 @@ mod tests {
             ..SyncLogConfig::default()
         };
         let now = Utc::now();
-        let mut state = observation(
-            answer(SecondaryStatus::Lagging, Some(41)),
-            Serial::from(42),
-            None,
-            now,
-            &config,
-        );
+        let mut state = observation(answer(Some(41)), Serial::from(42), None, now, &config);
         for i in 1..=2 {
             state = observation(
-                answer(SecondaryStatus::Lagging, Some(41)),
+                answer(Some(41)),
                 Serial::from(43),
                 Some(&state),
                 now + TimeDelta::minutes(i),
@@ -309,7 +292,7 @@ mod tests {
             assert_eq!(is_persistent(&state, now, &config), i == 2);
         }
         let matched = observation(
-            answer(SecondaryStatus::InSync, Some(43)),
+            answer(Some(43)),
             Serial::from(43),
             Some(&state),
             now + TimeDelta::minutes(3),

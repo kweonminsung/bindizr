@@ -69,11 +69,11 @@ async fn sample(
         return Ok(());
     }
     let now = Utc::now();
-    let answer = probe::build_secondary_status(probe.address, Some(zone.serial), probe.serial);
     let message = "failed to save SOA observation";
     let mut tx = transaction::begin_tx(cx, message).await?;
     let result =
-        sync::save_observation_tx(&mut tx, zone, &target.secondary, answer, now, config).await;
+        sync::save_observation_tx(&mut tx, zone, &target.secondary, probe.serial, now, config)
+            .await;
     run.finish_tx(tx, result, message).await?;
     Ok(())
 }
