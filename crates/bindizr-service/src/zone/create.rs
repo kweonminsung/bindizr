@@ -1,6 +1,5 @@
-use bindizr_core::dns::name::OwnerName;
 use bindizr_core::model::activity_log::ActivityOperation;
-use bindizr_core::model::record::{Record, RecordId, RecordType};
+use bindizr_core::model::record::RecordType;
 use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::zone::{Zone, ZoneId};
 use chrono::Utc;
@@ -8,7 +7,7 @@ use chrono::Utc;
 use crate::authorization::Caller;
 use crate::error::ServiceError;
 use crate::types::{CreateZoneRequest, WriteZoneResponse, ZoneResponse};
-use crate::{Context, Transaction, activity, notify, serial, text, transaction, ttl, zone};
+use crate::{Context, Transaction, activity, notify, record, serial, text, transaction, ttl, zone};
 
 /// Create a zone and NOTIFY the catalog; add an ordinary apex NS naming MNAME
 /// unless opted out. Additional NS records are caller-managed.
@@ -54,18 +53,7 @@ pub async fn create(
         let created_zone = create_tx(&mut tx, candidate).await?;
 
         if let Some(apex_ns_value) = apex_ns_value {
-            let apex_ns = Record {
-                id: RecordId::UNWRITTEN,
-                name: OwnerName::apex(),
-                record_type: RecordType::Ns,
-                value: apex_ns_value,
-                ttl: created_zone.default_ttl,
-                priority: None,
-                zone_id: created_zone.id,
-                created_at: Utc::now(),
-            };
-
-            bindizr_db::record::create_many_tx(&mut tx, &[apex_ns]).await?;
+            record::seed_apex_ns_tx(&mut tx, &created_zone, apex_ns_value).await?;
         }
 
         zone::save_version_tx(

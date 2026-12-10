@@ -24,7 +24,7 @@ use thiserror::Error;
 
 use crate::authorization::{Caller, RecordAccess};
 use crate::error::ServiceError;
-use crate::{Context, activity, dnssec, notify, record, transaction, zone};
+use crate::{Context, activity, notify, record, transaction, zone};
 
 /// An UPDATE failure and its RFC 2136 response classification.
 #[derive(Debug, Error)]
@@ -231,14 +231,11 @@ pub async fn apply(
             zone::validate_record_changes_tx(&mut tx, &plan.zone, &[], &[]).await?;
 
             if soa_changed {
-                let changes = zone::soa_replacement_changes(&zone, &plan.zone, new_serial)?;
-                bindizr_db::zone_change::create_many_tx(&mut tx, &changes).await?;
+                zone::record_soa_replacement_tx(&mut tx, &zone, &plan.zone).await?;
             }
 
-            let updated_zone = bindizr_db::zone::update_tx(&mut tx, plan.zone).await?;
-            dnssec::sign_zone_tx(&mut tx, &updated_zone, new_serial).await?;
-            zone::save_version_tx(&mut tx, &updated_zone, new_serial, caller.change_origin())
-                .await?;
+            let updated_zone = zone::update_tx(&mut tx, plan.zone).await?;
+            zone::sign_and_save_version_tx(&mut tx, &updated_zone, caller.change_origin()).await?;
 
             if soa_changed {
                 activities.push((

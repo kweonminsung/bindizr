@@ -1,11 +1,57 @@
 use bindizr_core::dns::Serial;
+use bindizr_core::dns::name::OwnerName;
 use bindizr_core::model::zone::Zone;
+use bindizr_core::model::zone_change::{ChangeOperation, ChangeRecordType, ZoneChange};
 use bindizr_core::model::zone_version::{ZoneVersion, ZoneVersionId};
 use chrono::Utc;
 
-use crate::Transaction;
 use crate::change::ChangeOrigin;
 use crate::error::ServiceError;
+use crate::{Transaction, dnssec};
+
+/// Store the previous and replacement apex SOAs as an IXFR step.
+pub(crate) async fn record_soa_replacement_tx(
+    tx: &mut Transaction<'_>,
+    old_zone: &Zone,
+    new_zone: &Zone,
+) -> Result<(), ServiceError> {
+    let change = |operation: ChangeOperation, zone: &Zone| -> Result<ZoneChange, ServiceError> {
+        Ok(ZoneChange {
+            zone_id: old_zone.id,
+            serial: new_zone.serial,
+            operation,
+            record_name: OwnerName::apex(),
+            record_type: ChangeRecordType::Soa,
+            // The rname was validated where it entered, so a failure is the row's.
+            record_value: Some(zone.soa_presentation_rdata().map_err(|error| {
+                ServiceError::internal_with_source("failed to encode the SOA mailbox", error)
+            })?),
+            record_rdata: None,
+            record_ttl: zone.default_ttl,
+            record_priority: None,
+        })
+    };
+    let changes = [
+        change(ChangeOperation::Delete, old_zone)?,
+        change(ChangeOperation::Add, new_zone)?,
+    ];
+    bindizr_db::zone_change::create_many_tx(tx, &changes)
+        .await
+        .map_err(|error| {
+            ServiceError::internal_with_source("failed to create zone change", error)
+        })?;
+    Ok(())
+}
+
+/// Sign the current records and save the version for the serial already written by the caller.
+pub(crate) async fn sign_and_save_version_tx(
+    tx: &mut Transaction<'_>,
+    zone: &Zone,
+    origin: &ChangeOrigin,
+) -> Result<(), ServiceError> {
+    dnssec::sign_zone_tx(tx, zone, zone.serial).await?;
+    save_version_tx(tx, zone, zone.serial, origin).await
+}
 
 /// Advance the zone serial so IXFR consumers detect the change, and
 /// version it in the same transaction.

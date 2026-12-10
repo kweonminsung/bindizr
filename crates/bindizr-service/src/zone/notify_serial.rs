@@ -33,8 +33,7 @@ pub(crate) async fn bump_serial_for_notify(
             serial: new_serial,
             ..zone.clone()
         };
-        let changes = zone::soa_replacement_changes(&zone, &bumped, new_serial)?;
-        bindizr_db::zone_change::create_many_tx(&mut tx, &changes).await?;
+        zone::record_soa_replacement_tx(&mut tx, &zone, &bumped).await?;
 
         // The SOA rdata carries the serial, so its signature must follow
         // every bump — forced ones included.

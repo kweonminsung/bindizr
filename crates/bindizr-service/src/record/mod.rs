@@ -14,7 +14,9 @@ use bindizr_core::model::dnssec_record::DnssecRecordWithZone;
 use bindizr_core::model::record::{Record, RecordType, RecordWithZone};
 use bindizr_core::model::zone::ZoneId;
 pub use bulk::create_bulk;
-pub(crate) use changes::{create_with_changes_tx, delete_with_changes_tx, update_with_changes_tx};
+pub(crate) use changes::{
+    create_with_changes_tx, delete_with_changes_tx, seed_apex_ns_tx, update_with_changes_tx,
+};
 pub use create::create;
 pub use delete::{delete, delete_matching};
 pub use get::{count_all, get, list_by_filter_with_zone};

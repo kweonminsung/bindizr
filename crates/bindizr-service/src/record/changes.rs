@@ -1,11 +1,34 @@
-//! Record row mutations and their matching IXFR change rows in the caller's transaction.
+//! Record row mutations in the caller's transaction, with IXFR changes for existing zones.
 
 use bindizr_core::dns::Serial;
-use bindizr_core::model::record::{Record, RecordId};
+use bindizr_core::dns::name::OwnerName;
+use bindizr_core::model::record::{Record, RecordId, RecordType};
+use bindizr_core::model::zone::Zone;
 use bindizr_core::model::zone_change::{ChangeOperation, ChangeRecordType, ZoneChange};
+use chrono::Utc;
 
 use crate::Transaction;
 use crate::error::ServiceError;
+
+/// Insert the apex NS into a newly created zone's initial snapshot.
+pub(crate) async fn seed_apex_ns_tx(
+    tx: &mut Transaction<'_>,
+    zone: &Zone,
+    value: String,
+) -> Result<(), ServiceError> {
+    let record = Record {
+        id: RecordId::UNWRITTEN,
+        name: OwnerName::apex(),
+        record_type: RecordType::Ns,
+        value,
+        ttl: zone.default_ttl,
+        priority: None,
+        zone_id: zone.id,
+        created_at: Utc::now(),
+    };
+    bindizr_db::record::create_many_tx(tx, &[record]).await?;
+    Ok(())
+}
 
 /// Insert records with their ADD zone changes for IXFR. The caller has
 /// already validated the rows.
