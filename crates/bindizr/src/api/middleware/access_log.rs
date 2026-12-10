@@ -18,10 +18,6 @@ use chrono::Utc;
 /// unauthenticated client chooses it.
 const MAX_TARGET_LEN: usize = 1024;
 
-/// The longest method kept, the width of the MySQL and PostgreSQL column: an
-/// extension method may be any length, and a longer one would fail the insert.
-const MAX_METHOD_LEN: usize = 16;
-
 /// Answer the request, then queue its row: the method and path, the peer, the
 /// credential the auth layer verified, and its fixed error code.
 /// Query, body, and client diagnostics stay out, since they may carry secrets.
@@ -32,10 +28,8 @@ pub(crate) async fn save_access_log(
     next: Next,
 ) -> Response {
     let requested_at = Utc::now();
-    // A method token and a URI path are ASCII, so any byte offset is a
-    // character boundary.
-    let method = request.method().as_str();
-    let method = method[..method.len().min(MAX_METHOD_LEN)].to_string();
+    let method = request.method().as_str().to_string();
+    // URI paths are ASCII, so any byte offset is a character boundary.
     let path = request.uri().path();
     let target = path[..path.len().min(MAX_TARGET_LEN)].to_string();
 
