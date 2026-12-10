@@ -1,16 +1,16 @@
 use bindizr_core::dns::Serial;
 use bindizr_core::model::zone::ZoneId;
-use bindizr_core::model::zone_change::ZoneChange;
+use bindizr_core::model::zone_record_change::ZoneRecordChange;
 use chrono::{DateTime, Utc};
 use sqlx::{AssertSqlSafe, Sqlite, Transaction};
 
 use crate::error::DatabaseError;
 use crate::sql;
 
-/// Insert many zone changes in one statement (chunked). Ids are not returned.
+/// Insert record changes in batches without returning their IDs.
 pub(crate) async fn create_many_tx(
     tx: &mut Transaction<'_, Sqlite>,
-    changes: &[ZoneChange],
+    changes: &[ZoneRecordChange],
 ) -> Result<(), DatabaseError> {
     // One change row per record, so size it like the record insert:
     // 11 binds per row, leaving room under SQLite's 32766 bind-variable limit.
@@ -86,8 +86,8 @@ pub(crate) async fn list_between_serials_tx(
     zone_id: ZoneId,
     from_serial: Serial,
     to_serial: Serial,
-) -> Result<Vec<ZoneChange>, DatabaseError> {
-    let changes = sqlx::query_as::<_, ZoneChange>(
+) -> Result<Vec<ZoneRecordChange>, DatabaseError> {
+    let changes = sqlx::query_as::<_, ZoneRecordChange>(
         r#"
         SELECT zone_id, serial, operation, record_name, record_type, record_value, record_rdata, record_ttl, record_priority
         FROM zone_record_changes

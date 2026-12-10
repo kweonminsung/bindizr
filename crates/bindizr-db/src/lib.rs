@@ -25,7 +25,7 @@ pub mod transfer_log;
 pub mod tsig_key;
 mod tx;
 pub mod zone;
-pub mod zone_change;
+pub mod zone_record_change;
 pub mod zone_version;
 
 use std::num::NonZero;

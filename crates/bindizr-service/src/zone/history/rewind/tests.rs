@@ -32,8 +32,8 @@ fn change(
     name: &str,
     record_type: ChangeRecordType,
     value: Option<&str>,
-) -> ZoneChange {
-    ZoneChange {
+) -> ZoneRecordChange {
+    ZoneRecordChange {
         zone_id: ZoneId::from(1),
         serial: Serial::from(serial),
         operation,

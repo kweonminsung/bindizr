@@ -175,7 +175,7 @@ impl TransferCache {
         let mut entries = self.locked();
         let evicted = entries.reconcile_budget(cache_budget(cx));
         cx.metrics()
-            .track_zone_cache_store(entries.records, evicted);
+            .track_transfer_cache_store(entries.records, evicted);
     }
 
     /// Lock the cache, recovering a poisoned lock because panics cannot leave
@@ -198,7 +198,7 @@ impl TransferCache {
 
         if evicted > 0 {
             cx.metrics()
-                .track_zone_cache_store(entries.records, evicted);
+                .track_transfer_cache_store(entries.records, evicted);
         }
 
         if max_records == 0 {
@@ -207,7 +207,7 @@ impl TransferCache {
 
         let content = entries.find(zone_id, version_id);
         drop(entries);
-        cx.metrics().track_zone_cache_lookup(content.is_some());
+        cx.metrics().track_transfer_cache_lookup(content.is_some());
 
         content
     }
@@ -218,7 +218,7 @@ impl TransferCache {
         // An in-flight load must observe the budget at publication.
         let evicted = entries.store(zone_id, content, cache_budget(cx));
         cx.metrics()
-            .track_zone_cache_store(entries.records, evicted);
+            .track_transfer_cache_store(entries.records, evicted);
     }
 }
 

@@ -6,7 +6,7 @@ use bindizr_core::dns::Serial;
 use bindizr_core::dns::message::{DnsMessageBuilder, ParsedQuery};
 use bindizr_core::dns::tsig::TransferSigner;
 use bindizr_core::model::zone::Zone;
-use bindizr_core::model::zone_change::{ChangeOperation, ZoneChange};
+use bindizr_core::model::zone_record_change::{ChangeOperation, ZoneRecordChange};
 use bindizr_core::model::zone_version::ZoneVersion;
 use thiserror::Error;
 
@@ -63,7 +63,7 @@ pub(crate) async fn send_ixfr_response(
     query: &ParsedQuery,
     zone: &Zone,
     client_serial: Serial,
-    changes: &[ZoneChange],
+    changes: &[ZoneRecordChange],
     versions_by_serial: &HashMap<Serial, ZoneVersion>,
     signer: Option<TransferSigner>,
 ) -> Result<(), SendIxfrError> {
@@ -91,7 +91,7 @@ pub(crate) async fn send_ixfr_response(
             })
             .await?;
 
-        let mut changes_by_serial: HashMap<Serial, Vec<&ZoneChange>> = HashMap::new();
+        let mut changes_by_serial: HashMap<Serial, Vec<&ZoneRecordChange>> = HashMap::new();
 
         for change in changes {
             let serial = change.serial;

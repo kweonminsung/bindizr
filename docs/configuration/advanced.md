@@ -51,6 +51,6 @@ costs depend on the record contents:
 
 The default of 500,000 records is about 64 MiB of plain address records, more
 where large `TXT` values or a signed zone's derived records dominate. Watch
-`bindizr_zone_cache_records` against the limit and
-`bindizr_zone_cache_evictions_total`: evictions rising beside a low hit ratio in
-`bindizr_zone_cache_lookups_total` mean the working set does not fit.
+`bindizr_transfer_cache_records` against the limit and
+`bindizr_transfer_cache_evictions_total`: evictions rising beside a low hit ratio in
+`bindizr_transfer_cache_lookups_total` mean the working set does not fit.

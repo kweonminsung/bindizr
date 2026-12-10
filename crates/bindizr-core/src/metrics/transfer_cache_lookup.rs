@@ -1,11 +1,11 @@
-/// Whether a zone-cache lookup found its entry, as the lookup counter labels it.
+/// Whether a transfer cache lookup found its entry, as the lookup counter labels it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ZoneCacheLookup {
+pub(crate) enum TransferCacheLookup {
     Hit,
     Miss,
 }
 
-impl ZoneCacheLookup {
+impl TransferCacheLookup {
     pub(crate) const ALL: [Self; 2] = [Self::Hit, Self::Miss];
 
     /// Return the canonical text representation.
@@ -24,14 +24,14 @@ mod tests {
 
     /// Verify that canonical spellings remain stable in the Prometheus exposition.
     #[test]
-    fn zone_cache_lookup_spells_itself_once() {
-        let spellings = ZoneCacheLookup::ALL.map(ZoneCacheLookup::as_str);
+    fn transfer_cache_lookup_spells_itself_once() {
+        let spellings = TransferCacheLookup::ALL.map(TransferCacheLookup::as_str);
         assert_eq!(spellings, ["hit", "miss"]);
 
         let mut expected = spellings.map(str::to_string).to_vec();
         expected.sort();
         assert_eq!(
-            metrics::tests::metric_labels("bindizr_zone_cache_lookups_total", "result"),
+            metrics::tests::metric_labels("bindizr_transfer_cache_lookups_total", "result"),
             expected
         );
     }

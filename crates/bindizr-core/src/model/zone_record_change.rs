@@ -16,7 +16,7 @@ use crate::model::zone::ZoneId;
 /// One IXFR record change; a CHECK constraint requires exactly one of
 /// `record_value` or `record_rdata`, according to `derived`.
 #[derive(Debug, Clone, PartialEq, Eq, FromRow)]
-pub struct ZoneChange {
+pub struct ZoneRecordChange {
     pub zone_id: ZoneId,
     pub serial: Serial,
     #[sqlx(try_from = "String")]

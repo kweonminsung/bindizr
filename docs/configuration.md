@@ -111,8 +111,8 @@ file_path = "/var/lib/bindizr/bindizr.db"
 # expire = 3600000              # SOA expire
 # minimum_ttl = 86400           # SOA minimum (negative-caching TTL)
 
-[history]                     # Zone versions: diff and rollback, and incremental updates to secondaries
-# max_days = 365              # Days kept; older versions are pruned by the scheduler pass (0 = forever)
+[history]                     # Zone versions and record changes for diff, rollback, and IXFR
+# max_days = 365              # Days kept (0 = forever)
 
 # The logs read with `bindizr log <subject>` and GET /logs/<subject>; [logging] below is Bindizr's own output
 [activity_log]                   # Committed DNS and management operations and their recorded results
@@ -205,7 +205,7 @@ A variable is `BINDIZR_` plus the key's path in upper case with `_` for `.`:
 | `BINDIZR_DNS_ZONE_DEFAULTS_RETRY` | `dns.zone_defaults.retry` | |
 | `BINDIZR_DNS_ZONE_DEFAULTS_EXPIRE` | `dns.zone_defaults.expire` | |
 | `BINDIZR_DNS_ZONE_DEFAULTS_MINIMUM_TTL` | `dns.zone_defaults.minimum_ttl` | |
-| `BINDIZR_HISTORY_MAX_DAYS` | `history.max_days` | `0` keeps zone versions forever |
+| `BINDIZR_HISTORY_MAX_DAYS` | `history.max_days` | `0` keeps zone versions and record changes forever |
 | `BINDIZR_ACTIVITY_LOG_MAX_DAYS` | `activity_log.max_days` | `0` keeps the activity log forever |
 | `BINDIZR_ACCESS_LOG_SAVE` | `access_log.save` | `all`, `denied`, or `none` |
 | `BINDIZR_ACCESS_LOG_MAX_DAYS` | `access_log.max_days` | `0` keeps the access log forever |

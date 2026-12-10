@@ -32,7 +32,7 @@ pub(crate) async fn prune_by_zone_id_tx(
     }
 
     let record_change_rows =
-        bindizr_db::zone_change::prune_by_zone_id_older_than_tx(tx, zone_id, cutoff).await?;
+        bindizr_db::zone_record_change::prune_by_zone_id_older_than_tx(tx, zone_id, cutoff).await?;
     let version_rows =
         bindizr_db::zone_version::prune_by_zone_id_older_than_tx(tx, zone_id, cutoff).await?;
 

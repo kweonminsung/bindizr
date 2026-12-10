@@ -76,5 +76,5 @@ pub mod sync;
 pub mod transfer;
 pub mod tsig_key;
 pub mod zone;
-pub mod zone_change;
+pub mod zone_record_change;
 pub mod zone_version;

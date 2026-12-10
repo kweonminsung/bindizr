@@ -36,9 +36,9 @@ curl http://localhost:3000/metrics
 | `bindizr_dnssec_scheduler_runs_total{result}` | counter | DNSSEC scheduler passes by outcome; interval set by `dns.scheduler_interval_secs` |
 | `bindizr_zone_history_scheduler_runs_total{result}` | counter | Zone history pruning passes by outcome |
 | `bindizr_log_scheduler_runs_total{result}` | counter | Log pruning passes by outcome |
-| `bindizr_zone_cache_lookups_total{result}` | counter | Transfer-cache reads by outcome; a low hit ratio means transfers reach the database anyway |
-| `bindizr_zone_cache_evictions_total` | counter | Zones dropped to make room; rising beside a low hit ratio means `dns.transfer.cache_max_records` is too small |
-| `bindizr_zone_cache_records` | gauge | Records the transfer cache holds, against `dns.transfer.cache_max_records` |
+| `bindizr_transfer_cache_lookups_total{result}` | counter | Transfer-cache reads by outcome; a low hit ratio means transfers reach the database anyway |
+| `bindizr_transfer_cache_evictions_total` | counter | Zones dropped to make room; rising beside a low hit ratio means `dns.transfer.cache_max_records` is too small |
+| `bindizr_transfer_cache_records` | gauge | Records the transfer cache holds, against `dns.transfer.cache_max_records` |
 
 Example Prometheus scrape configuration:
 

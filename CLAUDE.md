@@ -1276,8 +1276,8 @@ Inspect fields, variants, and call sites. A precise noun (`Run`, `DsCheck`,
 | HTTP query extraction | `<Subject>Query` or the operation-specific form above | Front-end extraction, not a shared payload role. |
 | Grouped operation inputs | `*Params`, `*Options` | Use only where a more specific responsibility does not name the group. |
 
-Use a base-form verb followed by the complete subject and suffix: `CreateApiTokenResponse`,
-not `CreatedTokenResponse`; `WriteZoneResponse`, not `ZoneWriteResponse`.
+Use a base-form verb followed by the complete subject and suffix, as in
+`CreateApiTokenResponse` and `WriteZoneResponse`.
 Request/response pairs share their stem (`CreateBulkRecordsRequest` /
 `CreateBulkRecordsResponse`). Protocol qualifiers are part of the subject
 (`AdjustExternalDnsRecordsRequest`). The same order applies to query types

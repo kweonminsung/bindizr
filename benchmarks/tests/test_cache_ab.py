@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ab.zone_cache_ab import create_transfer_key
+from ab.transfer_cache_ab import create_transfer_key
 
 
 class CacheAbTests(IsolatedAsyncioTestCase):

@@ -114,7 +114,7 @@ deny rules. How grants combine, and what each operation needs, is in
 A response carries only records the role can read. A write preview includes
 the readable records it changes and the readable ones beside them. The regular
 record endpoints and their preview results list the token's per-record
-`actions`. Zone version snapshots and ExternalDNS use their own record shapes.
+`actions`. Version details and ExternalDNS return records without `actions`.
 A grant that writes without reading still learns what its write runs into
 — that a record exists, the TTL its name and type share, how many a delete
 matches — but never a value, and a change made by record id never names

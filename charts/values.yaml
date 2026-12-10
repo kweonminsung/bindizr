@@ -85,8 +85,8 @@ bindizr:
     service:
       port: 53
 
-  # Days of zone versions kept, for diff, rollback, and incremental updates
-  # to secondaries; older versions are pruned by the scheduler pass (0 = forever).
+  # Days to keep zone versions and record changes for diff, rollback, and IXFR.
+  # Use 0 to keep them indefinitely.
   history:
     maxDays: 365
   # The logs read with `bindizr log <subject>` and GET /logs/<subject>, each

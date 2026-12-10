@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use bindizr_core::dns::Serial;
 use bindizr_core::model::record::{Record, RecordData, RecordKey};
 use bindizr_core::model::zone::ZoneId;
-use bindizr_core::model::zone_change::{ChangeOperation, ChangeRecordType, ZoneChange};
+use bindizr_core::model::zone_record_change::{
+    ChangeOperation, ChangeRecordType, ZoneRecordChange,
+};
 use bindizr_db::LockLevel;
 
 use crate::Transaction;
@@ -20,7 +22,7 @@ pub(crate) async fn rewind_records_to_serial_tx(
     current_serial: Serial,
 ) -> Result<Vec<RecordData>, ServiceError> {
     let records = bindizr_db::record::list_tx(tx, zone_id, LockLevel::Unlocked).await?;
-    let changes = bindizr_db::zone_change::list_between_serials_tx(
+    let changes = bindizr_db::zone_record_change::list_between_serials_tx(
         tx,
         zone_id,
         target_serial,
@@ -33,7 +35,7 @@ pub(crate) async fn rewind_records_to_serial_tx(
 
 /// Undo stored record changes over the current records, newest first.
 /// Log and skip unexplained changes so inconsistent history cannot block rollback.
-fn undo_changes(records: Vec<Record>, changes: &[ZoneChange]) -> Vec<RecordData> {
+fn undo_changes(records: Vec<Record>, changes: &[ZoneRecordChange]) -> Vec<RecordData> {
     let mut state: HashMap<RecordKey, Vec<RecordData>> = HashMap::new();
 
     for record in records {

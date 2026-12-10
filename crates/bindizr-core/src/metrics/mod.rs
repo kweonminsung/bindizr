@@ -6,8 +6,8 @@ mod nsupdate_result;
 mod pruned_table;
 mod scheduler_result;
 mod soa_result;
+mod transfer_cache_lookup;
 mod xfr_result;
-mod zone_cache_lookup;
 
 pub use notify_result::NotifyResult;
 pub use nsupdate_result::NsupdateResult;
@@ -23,7 +23,7 @@ pub use xfr_result::XfrResult;
 
 use crate::dns::DnsTransport;
 use crate::metrics::pruned_table::PrunedTable;
-use crate::metrics::zone_cache_lookup::ZoneCacheLookup;
+use crate::metrics::transfer_cache_lookup::TransferCacheLookup;
 use crate::model::transfer::TransferKind;
 
 /// Content type of the Prometheus text exposition format.
@@ -57,9 +57,9 @@ pub struct Metrics {
     dnssec_scheduler_runs_total: IntCounterVec,
     zone_history_scheduler_runs_total: IntCounterVec,
     log_scheduler_runs_total: IntCounterVec,
-    zone_cache_lookups_total: IntCounterVec,
-    zone_cache_evictions_total: IntCounter,
-    zone_cache_records: IntGauge,
+    transfer_cache_lookups_total: IntCounterVec,
+    transfer_cache_evictions_total: IntCounter,
+    transfer_cache_records: IntGauge,
     /// Set by the daemon once every front end serves.
     pub started_at_seconds: Gauge,
 }
@@ -314,31 +314,31 @@ impl Metrics {
             "Log pruning passes, by outcome.",
         )?;
 
-        let zone_cache_lookups_total = IntCounterVec::new(
+        let transfer_cache_lookups_total = IntCounterVec::new(
             Opts::new(
-                "bindizr_zone_cache_lookups_total",
-                "Zone-cache reads by outcome; a low hit ratio means transfers \
+                "bindizr_transfer_cache_lookups_total",
+                "Transfer cache reads by outcome; a low hit ratio means transfers \
                  are reaching the database anyway.",
             ),
             &["result"],
         )
         .map_err(RegisterMetricsError)?;
-        register(&registry, &zone_cache_lookups_total)?;
+        register(&registry, &transfer_cache_lookups_total)?;
 
-        let zone_cache_evictions_total = IntCounter::new(
-            "bindizr_zone_cache_evictions_total",
+        let transfer_cache_evictions_total = IntCounter::new(
+            "bindizr_transfer_cache_evictions_total",
             "Zones dropped to make room; a rising count beside a low hit ratio \
              means dns.transfer.cache_max_records is too small for the working set.",
         )
         .map_err(RegisterMetricsError)?;
-        register(&registry, &zone_cache_evictions_total)?;
+        register(&registry, &transfer_cache_evictions_total)?;
 
-        let zone_cache_records = IntGauge::new(
-            "bindizr_zone_cache_records",
-            "Records the zone cache holds, against dns.transfer.cache_max_records.",
+        let transfer_cache_records = IntGauge::new(
+            "bindizr_transfer_cache_records",
+            "Records the transfer cache holds, against dns.transfer.cache_max_records.",
         )
         .map_err(RegisterMetricsError)?;
-        register(&registry, &zone_cache_records)?;
+        register(&registry, &transfer_cache_records)?;
 
         // Initialize every known label set so zero counters appear in metrics
         // instead of reading as missing data until the first event.
@@ -370,8 +370,8 @@ impl Metrics {
             pruned_rows_total.with_label_values(&[table.as_str()]);
         }
 
-        for result in ZoneCacheLookup::ALL {
-            zone_cache_lookups_total.with_label_values(&[result.as_str()]);
+        for result in TransferCacheLookup::ALL {
+            transfer_cache_lookups_total.with_label_values(&[result.as_str()]);
         }
 
         Ok(Self {
@@ -400,9 +400,9 @@ impl Metrics {
             dnssec_scheduler_runs_total,
             zone_history_scheduler_runs_total,
             log_scheduler_runs_total,
-            zone_cache_lookups_total,
-            zone_cache_evictions_total,
-            zone_cache_records,
+            transfer_cache_lookups_total,
+            transfer_cache_evictions_total,
+            transfer_cache_records,
             started_at_seconds,
         })
     }
@@ -525,22 +525,22 @@ impl Metrics {
         self.db_connections_max.set(i64::from(max));
     }
 
-    /// Count a zone-cache hit or miss.
-    pub fn track_zone_cache_lookup(&self, hit: bool) {
-        self.zone_cache_lookups_total
+    /// Count a transfer cache hit or miss.
+    pub fn track_transfer_cache_lookup(&self, hit: bool) {
+        self.transfer_cache_lookups_total
             .with_label_values(&[if hit {
-                ZoneCacheLookup::Hit
+                TransferCacheLookup::Hit
             } else {
-                ZoneCacheLookup::Miss
+                TransferCacheLookup::Miss
             }
             .as_str()])
             .inc();
     }
 
     /// Count what the cache dropped to fit after a store, and set what it now holds.
-    pub fn track_zone_cache_store(&self, records: usize, evicted: usize) {
-        self.zone_cache_records.set(records as i64);
-        self.zone_cache_evictions_total.inc_by(evicted as u64);
+    pub fn track_transfer_cache_store(&self, records: usize, evicted: usize) {
+        self.transfer_cache_records.set(records as i64);
+        self.transfer_cache_evictions_total.inc_by(evicted as u64);
     }
 }
 

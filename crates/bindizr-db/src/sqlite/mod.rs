@@ -18,7 +18,7 @@ pub(crate) mod system;
 pub(crate) mod transfer_log;
 pub(crate) mod tsig_key;
 pub(crate) mod zone;
-pub(crate) mod zone_change;
+pub(crate) mod zone_record_change;
 pub(crate) mod zone_version;
 
 use sqlx::error;

@@ -3,7 +3,7 @@
 use bindizr_core::dns::Serial;
 use bindizr_core::dns::name::ZoneName;
 use bindizr_core::model::zone::Zone;
-use bindizr_core::model::zone_change::ZoneChange;
+use bindizr_core::model::zone_record_change::ZoneRecordChange;
 use bindizr_core::model::zone_version::ZoneVersion;
 use thiserror::Error;
 
@@ -20,7 +20,7 @@ pub enum IxfrPlan {
     SoaOnly,
     /// Complete change steps and their bounding SOA versions.
     Changes {
-        changes: Vec<ZoneChange>,
+        changes: Vec<ZoneRecordChange>,
         versions: Vec<ZoneVersion>,
     },
     /// Nothing incremental, or a delta with a gap: a full transfer answers.
@@ -54,7 +54,7 @@ pub async fn authorize_ixfr_plan_by_name(
         } else {
             // RFC 1995, Section 2 permits a full transfer when IXFR is no
             // smaller; rows are counted before any history is loaded.
-            let change_count = bindizr_db::zone_change::count_between_serials_tx(
+            let change_count = bindizr_db::zone_record_change::count_between_serials_tx(
                 &mut tx,
                 zone.id,
                 client_serial,
@@ -67,7 +67,7 @@ pub async fn authorize_ixfr_plan_by_name(
             if change_count >= record_count {
                 IxfrPlan::Full
             } else {
-                let changes = bindizr_db::zone_change::list_between_serials_tx(
+                let changes = bindizr_db::zone_record_change::list_between_serials_tx(
                     &mut tx,
                     zone.id,
                     client_serial,

@@ -6,7 +6,7 @@ use sqlx::sqlite::SqlitePoolOptions;
 
 use super::*;
 use crate::schema::sqlite;
-use crate::sqlite::{catalog_zone, zone_change};
+use crate::sqlite::{catalog_zone, zone_record_change};
 
 /// Build the real SQLite schema with a parent zone and an unwritten version.
 async fn fixture() -> (Pool<Sqlite>, ZoneVersion) {
@@ -163,7 +163,7 @@ async fn history_ranges_wrap_and_prune_to_the_unambiguous_half_range() {
 
     assert_eq!(versions, [0, 1, u32::MAX]);
 
-    let changes = zone_change::list_between_serials_tx(&mut tx, version.zone_id, from, to)
+    let changes = zone_record_change::list_between_serials_tx(&mut tx, version.zone_id, from, to)
         .await
         .unwrap();
 
@@ -181,7 +181,7 @@ async fn history_ranges_wrap_and_prune_to_the_unambiguous_half_range() {
         1
     );
     assert_eq!(
-        zone_change::prune_by_zone_id_outside_serial_window_tx(&mut tx, version.zone_id, to)
+        zone_record_change::prune_by_zone_id_outside_serial_window_tx(&mut tx, version.zone_id, to)
             .await
             .unwrap(),
         1

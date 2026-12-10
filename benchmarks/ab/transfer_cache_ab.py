@@ -73,7 +73,7 @@ async def run_variant(transfer_cache: bool) -> dict:
     label = "on" if transfer_cache else "off"
     project = docker.project_name("zc")
     adapter = registry.build_adapter("bindizr", {"resources": {"sample_interval_secs": 1}}, project,
-                             notify_after_update=False, transfer_cache=transfer_cache)
+                             register_secondary=False, transfer_cache=transfer_cache)
 
     try:
         print(f"[transfer_cache={label}] setup...", flush=True)
@@ -120,7 +120,7 @@ async def run_variant(transfer_cache: bool) -> dict:
 
 
 async def main() -> None:
-    """Compare the transfer workload with the zone cache enabled and disabled."""
+    """Compare the transfer workload with the transfer cache enabled and disabled."""
     results = [await run_variant(False), await run_variant(True)]
 
     off, on = results

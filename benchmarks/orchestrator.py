@@ -37,18 +37,17 @@ RUNNERS = {
 }
 
 
-# Management-plane benchmarks isolate raw write throughput, so Bindizr runs them
-# with notify_after_update=false; propagation is measured separately in B3/B4/B5.
-# b07_database forces NOTIFY off in its own adapters, so it is not listed here.
-NOTIFY_OFF_BENCHMARKS = {"b01_crud_tps", "b02_bulk_import"}
+# B01 and B02 isolate write throughput by omitting secondary registration.
+# B07 configures its own adapters.
+WRITE_THROUGHPUT_BENCHMARKS = {"b01_crud_tps", "b02_bulk_import"}
 
 
-def is_bindizr_notify_enabled(bench: str) -> bool:
-    """Return whether this workload needs bindizr to send NOTIFY."""
-    override = os.environ.get("BENCH_BINDIZR_NOTIFY")
+def should_register_bindizr_secondary(bench: str) -> bool:
+    """Return whether this workload registers the Bindizr secondary."""
+    override = os.environ.get("BENCH_BINDIZR_REGISTER_SECONDARY")
     if override is not None:
         return override.lower() == "true"
-    return bench not in NOTIFY_OFF_BENCHMARKS
+    return bench not in WRITE_THROUGHPUT_BENCHMARKS
 
 
 async def run_one(bench: str, system: str, config: dict) -> list[dict]:
@@ -66,7 +65,7 @@ async def run_one(bench: str, system: str, config: dict) -> list[dict]:
         if bench != "b07_database":
             kwargs = {}
             if registry.is_bindizr(system):
-                kwargs["notify_after_update"] = is_bindizr_notify_enabled(bench)
+                kwargs["register_secondary"] = should_register_bindizr_secondary(bench)
             adapter = registry.build_adapter(system, config, context["project"], **kwargs)
             print("  setup...", flush=True)
             await adapter.setup()

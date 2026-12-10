@@ -10,7 +10,9 @@ use bindizr_core::model::dnssec_policy::{
 };
 use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::zone::Zone;
-use bindizr_core::model::zone_change::{ChangeOperation, ChangeRecordType, ZoneChange};
+use bindizr_core::model::zone_record_change::{
+    ChangeOperation, ChangeRecordType, ZoneRecordChange,
+};
 use bindizr_db::LockLevel;
 use chrono::Utc;
 
@@ -360,9 +362,9 @@ pub async fn disable(
 
         // Write a DEL change for every derived row; these changes carry wire RDATA, not
         // a value.
-        let changes: Vec<ZoneChange> = derived
+        let changes: Vec<ZoneRecordChange> = derived
             .iter()
-            .map(|record| ZoneChange {
+            .map(|record| ZoneRecordChange {
                 zone_id: signed.zone.id,
                 serial: new_serial,
                 operation: ChangeOperation::Delete,
@@ -375,7 +377,7 @@ pub async fn disable(
             })
             .collect();
 
-        bindizr_db::zone_change::create_many_tx(&mut tx, &changes).await?;
+        bindizr_db::zone_record_change::create_many_tx(&mut tx, &changes).await?;
         bindizr_db::dnssec_record::delete_by_zone_id_tx(&mut tx, signed.zone.id).await?;
         bindizr_db::dnssec_key::delete_by_zone_id_tx(&mut tx, signed.zone.id).await?;
         bindizr_db::dnssec_withdrawal::delete_tx(&mut tx, signed.zone.id).await?;

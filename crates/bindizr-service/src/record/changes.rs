@@ -4,7 +4,9 @@ use bindizr_core::dns::Serial;
 use bindizr_core::dns::name::OwnerName;
 use bindizr_core::model::record::{Record, RecordId, RecordType};
 use bindizr_core::model::zone::Zone;
-use bindizr_core::model::zone_change::{ChangeOperation, ChangeRecordType, ZoneChange};
+use bindizr_core::model::zone_record_change::{
+    ChangeOperation, ChangeRecordType, ZoneRecordChange,
+};
 use chrono::Utc;
 
 use crate::Transaction;
@@ -30,7 +32,7 @@ pub(crate) async fn seed_apex_ns_tx(
     Ok(())
 }
 
-/// Insert records with their ADD zone changes for IXFR. The caller has
+/// Insert records with their ADD changes for IXFR. The caller has
 /// already validated the rows.
 pub(crate) async fn create_with_changes_tx(
     tx: &mut Transaction<'_>,
@@ -42,9 +44,9 @@ pub(crate) async fn create_with_changes_tx(
     }
 
     let created_records = bindizr_db::record::create_many_tx(tx, records).await?;
-    let changes: Vec<ZoneChange> = created_records
+    let changes: Vec<ZoneRecordChange> = created_records
         .iter()
-        .map(|record| ZoneChange {
+        .map(|record| ZoneRecordChange {
             zone_id: record.zone_id,
             serial: new_serial,
             operation: ChangeOperation::Add,
@@ -57,12 +59,12 @@ pub(crate) async fn create_with_changes_tx(
         })
         .collect();
 
-    bindizr_db::zone_change::create_many_tx(tx, &changes).await?;
+    bindizr_db::zone_record_change::create_many_tx(tx, &changes).await?;
 
     Ok(created_records)
 }
 
-/// Update one record with its DEL(old)+ADD(new) zone changes for IXFR. The
+/// Update one record with its DEL(old)+ADD(new) changes for IXFR. The
 /// caller has already validated the row.
 pub(crate) async fn update_with_changes_tx(
     tx: &mut Transaction<'_>,
@@ -72,7 +74,7 @@ pub(crate) async fn update_with_changes_tx(
 ) -> Result<Record, ServiceError> {
     let updated_record = bindizr_db::record::update_tx(tx, updated_record).await?;
 
-    let change = |operation, record: &Record| ZoneChange {
+    let change = |operation, record: &Record| ZoneRecordChange {
         zone_id: record.zone_id,
         serial: new_serial,
         operation,
@@ -88,12 +90,12 @@ pub(crate) async fn update_with_changes_tx(
         change(ChangeOperation::Add, &updated_record),
     ];
 
-    bindizr_db::zone_change::create_many_tx(tx, &changes).await?;
+    bindizr_db::zone_record_change::create_many_tx(tx, &changes).await?;
 
     Ok(updated_record)
 }
 
-/// Delete records with their DEL zone changes for IXFR.
+/// Delete records with their DEL changes for IXFR.
 pub(crate) async fn delete_with_changes_tx(
     tx: &mut Transaction<'_>,
     new_serial: Serial,
@@ -107,9 +109,9 @@ pub(crate) async fn delete_with_changes_tx(
 
     bindizr_db::record::delete_many_tx(tx, &record_ids).await?;
 
-    let changes: Vec<ZoneChange> = records
+    let changes: Vec<ZoneRecordChange> = records
         .iter()
-        .map(|record| ZoneChange {
+        .map(|record| ZoneRecordChange {
             zone_id: record.zone_id,
             serial: new_serial,
             operation: ChangeOperation::Delete,
@@ -122,7 +124,7 @@ pub(crate) async fn delete_with_changes_tx(
         })
         .collect();
 
-    bindizr_db::zone_change::create_many_tx(tx, &changes).await?;
+    bindizr_db::zone_record_change::create_many_tx(tx, &changes).await?;
 
     Ok(())
 }

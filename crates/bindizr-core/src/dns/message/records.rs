@@ -10,14 +10,14 @@ use crate::dns::{CatalogZone, Serial, Ttl};
 use crate::model::dnssec_record::DnssecRecord;
 use crate::model::record::{Record, RecordType};
 use crate::model::zone::Zone;
-use crate::model::zone_change::{ChangeRecordType, ZoneChange};
+use crate::model::zone_record_change::{ChangeRecordType, ZoneRecordChange};
 use crate::model::zone_version::ZoneVersion;
 
 impl DnsMessageBuilder {
     /// Append one record change to a DNS transfer message.
     pub fn add_change(
         &mut self,
-        change: &ZoneChange,
+        change: &ZoneRecordChange,
         zone_name: &ZoneName,
     ) -> Result<(), EncodeMessageError> {
         match &change.record_type {

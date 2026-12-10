@@ -21,7 +21,9 @@ use bindizr_core::model::dnssec_policy::DnssecPolicy;
 use bindizr_core::model::dnssec_record::DnssecRecordId;
 use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::zone::{Zone, ZoneId};
-use bindizr_core::model::zone_change::{ChangeOperation, ChangeRecordType, ZoneChange};
+use bindizr_core::model::zone_record_change::{
+    ChangeOperation, ChangeRecordType, ZoneRecordChange,
+};
 use bindizr_db::LockLevel;
 use chrono::{Duration, Utc};
 pub use delegation::check_ds;
@@ -261,7 +263,7 @@ async fn apply_signed_view_tx(
     let mut changes = Vec::with_capacity(diff.removed.len() + diff.added.len());
 
     for record in &diff.removed {
-        changes.push(ZoneChange {
+        changes.push(ZoneRecordChange {
             zone_id: zone.id,
             serial: new_serial,
             operation: ChangeOperation::Delete,
@@ -275,7 +277,7 @@ async fn apply_signed_view_tx(
     }
 
     for record in &diff.added {
-        changes.push(ZoneChange {
+        changes.push(ZoneRecordChange {
             zone_id: zone.id,
             serial: new_serial,
             operation: ChangeOperation::Add,
@@ -289,7 +291,7 @@ async fn apply_signed_view_tx(
     }
 
     // The derived rows and their IXFR changes commit in the caller's transaction.
-    bindizr_db::zone_change::create_many_tx(tx, &changes).await?;
+    bindizr_db::zone_record_change::create_many_tx(tx, &changes).await?;
 
     let removed_record_ids: Vec<DnssecRecordId> =
         diff.removed.iter().map(|record| record.id).collect();

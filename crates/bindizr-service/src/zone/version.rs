@@ -1,7 +1,9 @@
 use bindizr_core::dns::Serial;
 use bindizr_core::dns::name::OwnerName;
 use bindizr_core::model::zone::Zone;
-use bindizr_core::model::zone_change::{ChangeOperation, ChangeRecordType, ZoneChange};
+use bindizr_core::model::zone_record_change::{
+    ChangeOperation, ChangeRecordType, ZoneRecordChange,
+};
 use bindizr_core::model::zone_version::{ZoneVersion, ZoneVersionId};
 use chrono::Utc;
 
@@ -15,30 +17,31 @@ pub(crate) async fn record_soa_replacement_tx(
     old_zone: &Zone,
     new_zone: &Zone,
 ) -> Result<(), ServiceError> {
-    let change = |operation: ChangeOperation, zone: &Zone| -> Result<ZoneChange, ServiceError> {
-        Ok(ZoneChange {
-            zone_id: old_zone.id,
-            serial: new_zone.serial,
-            operation,
-            record_name: OwnerName::apex(),
-            record_type: ChangeRecordType::Soa,
-            // The rname was validated where it entered, so a failure is the row's.
-            record_value: Some(zone.soa_presentation_rdata().map_err(|error| {
-                ServiceError::internal_with_source("failed to encode the SOA mailbox", error)
-            })?),
-            record_rdata: None,
-            record_ttl: zone.default_ttl,
-            record_priority: None,
-        })
-    };
+    let change =
+        |operation: ChangeOperation, zone: &Zone| -> Result<ZoneRecordChange, ServiceError> {
+            Ok(ZoneRecordChange {
+                zone_id: old_zone.id,
+                serial: new_zone.serial,
+                operation,
+                record_name: OwnerName::apex(),
+                record_type: ChangeRecordType::Soa,
+                // The rname was validated where it entered, so a failure is the row's.
+                record_value: Some(zone.soa_presentation_rdata().map_err(|error| {
+                    ServiceError::internal_with_source("failed to encode the SOA mailbox", error)
+                })?),
+                record_rdata: None,
+                record_ttl: zone.default_ttl,
+                record_priority: None,
+            })
+        };
     let changes = [
         change(ChangeOperation::Delete, old_zone)?,
         change(ChangeOperation::Add, new_zone)?,
     ];
-    bindizr_db::zone_change::create_many_tx(tx, &changes)
+    bindizr_db::zone_record_change::create_many_tx(tx, &changes)
         .await
         .map_err(|error| {
-            ServiceError::internal_with_source("failed to create zone change", error)
+            ServiceError::internal_with_source("failed to record the SOA replacement", error)
         })?;
     Ok(())
 }
@@ -78,7 +81,8 @@ pub(crate) async fn save_version_tx(
     origin: &ChangeOrigin,
 ) -> Result<(), ServiceError> {
     // Retire ambiguous history before serial values can be reused after wrapping.
-    bindizr_db::zone_change::prune_by_zone_id_outside_serial_window_tx(tx, zone.id, serial).await?;
+    bindizr_db::zone_record_change::prune_by_zone_id_outside_serial_window_tx(tx, zone.id, serial)
+        .await?;
     bindizr_db::zone_version::prune_by_zone_id_outside_serial_window_tx(tx, zone.id, serial)
         .await?;
     bindizr_db::zone_version::upsert_tx(
