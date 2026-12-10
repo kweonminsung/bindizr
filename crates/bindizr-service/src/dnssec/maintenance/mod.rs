@@ -1,5 +1,4 @@
-//! Per-zone DNSSEC maintenance transactions for signing and rollover, taking
-//! their key transitions from `dnssec::rollover`; only here are retired keys pruned.
+//! Select due DNSSEC work and apply the key and signing changes to each zone.
 
 use std::mem;
 
@@ -12,13 +11,98 @@ use bindizr_db::LockLevel;
 use chrono::{DateTime, Utc};
 
 use crate::change::ChangeOrigin;
-use crate::error::ServiceError;
+use crate::error::{ErrorCode, ServiceError};
 use crate::types::Holddown;
 use crate::{Context, Transaction, activity, dnssec, zone};
 
+/// A due DNSSEC change to revalidate under the zone lock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ZoneMaintenance {
+    Resign,
+    StartZskRollover,
+    PromoteZsks,
+    PromoteSepKeys,
+    PruneRetiredKeys,
+}
+
+/// List zones whose signatures have entered their refresh window.
+pub(crate) async fn list_due_resign(cx: &Context) -> Result<Vec<ZoneId>, ServiceError> {
+    Ok(
+        bindizr_db::dnssec_record::list_zone_ids_expiring_within_refresh(cx.db(), Utc::now())
+            .await?,
+    )
+}
+
+/// List zones whose active ZSK has reached the configured lifetime.
+pub(crate) async fn list_due_zsk_rollover(cx: &Context) -> Result<Vec<ZoneId>, ServiceError> {
+    Ok(
+        bindizr_db::dnssec_key::list_zone_ids_by_role_and_state_entered_beyond_zsk_lifetime(
+            cx.db(),
+            DnssecKeyRole::Zsk,
+            DnssecKeyState::Active,
+            Utc::now(),
+        )
+        .await?,
+    )
+}
+
+/// List zones with published ZSKs or SEP keys past their publish hold-down.
+pub(crate) async fn list_due_promotions(
+    cx: &Context,
+) -> Result<(Vec<ZoneId>, Vec<ZoneId>), ServiceError> {
+    let keys = bindizr_db::dnssec_key::list_by_state_eligible_before(
+        cx.db(),
+        DnssecKeyState::Published,
+        Utc::now(),
+    )
+    .await?;
+    let mut zsks = Vec::new();
+    let mut sep_keys = Vec::new();
+    for key in keys {
+        if key.role == DnssecKeyRole::Zsk {
+            zsks.push(key.zone_id);
+        } else if key.role.is_sep() {
+            sep_keys.push(key.zone_id);
+        }
+    }
+    // The query orders by zone ID.
+    zsks.dedup();
+    sep_keys.dedup();
+    Ok((zsks, sep_keys))
+}
+
+/// List zones whose retired keys have reached the end of hold-down.
+pub(crate) async fn list_due_retirements(cx: &Context) -> Result<Vec<ZoneId>, ServiceError> {
+    let keys = bindizr_db::dnssec_key::list_by_state_eligible_before(
+        cx.db(),
+        DnssecKeyState::Retired,
+        Utc::now(),
+    )
+    .await?;
+    let mut zone_ids: Vec<_> = keys.into_iter().map(|key| key.zone_id).collect();
+    zone_ids.dedup();
+    Ok(zone_ids)
+}
+
+/// Apply the selected change to a zone in the caller's transaction.
+pub(crate) async fn apply_tx(
+    tx: &mut Transaction<'_>,
+    cx: &Context,
+    zone_id: ZoneId,
+    action: ZoneMaintenance,
+) -> Result<Option<ZoneName>, ServiceError> {
+    match action {
+        ZoneMaintenance::Resign => resign_zone_by_zone_id_tx(tx, zone_id).await,
+        ZoneMaintenance::StartZskRollover => start_zsk_rollover_by_zone_id_tx(tx, zone_id).await,
+        ZoneMaintenance::PromoteZsks => promote_zsks_by_zone_id_tx(tx, zone_id).await,
+        ZoneMaintenance::PromoteSepKeys => promote_sep_keys_by_zone_id_tx(tx, cx, zone_id).await,
+        ZoneMaintenance::PruneRetiredKeys => prune_retired_keys_by_zone_id_tx(tx, zone_id).await,
+    }
+}
+
 /// Re-sign a zone transactionally, advancing its serial only for changed signatures.
 /// Return `None` if the zone is gone, unsigned, or needs no new signatures.
-pub(crate) async fn resign_zone_by_zone_id_tx(
+async fn resign_zone_by_zone_id_tx(
     tx: &mut Transaction<'_>,
     zone_id: ZoneId,
 ) -> Result<Option<ZoneName>, ServiceError> {
@@ -45,7 +129,7 @@ pub(crate) async fn resign_zone_by_zone_id_tx(
 
 /// Pre-publish a replacement for a zone's lifetime-expired ZSK in its own
 /// transaction. `None` when the state moved on concurrently.
-pub(crate) async fn start_zsk_rollover_by_zone_id_tx(
+async fn start_zsk_rollover_by_zone_id_tx(
     tx: &mut Transaction<'_>,
     zone_id: ZoneId,
 ) -> Result<Option<ZoneName>, ServiceError> {
@@ -97,7 +181,7 @@ pub(crate) async fn start_zsk_rollover_by_zone_id_tx(
 
 /// Promote a zone's hold-down-expired pre-published ZSKs in its own
 /// transaction. `None` when the state moved on concurrently.
-pub(crate) async fn promote_zsks_by_zone_id_tx(
+async fn promote_zsks_by_zone_id_tx(
     tx: &mut Transaction<'_>,
     zone_id: ZoneId,
 ) -> Result<Option<ZoneName>, ServiceError> {
@@ -143,7 +227,7 @@ pub(crate) async fn promote_zsks_by_zone_id_tx(
 
 /// Advance KSK/CSK rollover after parent-DS confirmation.
 /// Return `None` while the DS is absent or the parent is unreachable.
-pub(crate) async fn promote_sep_keys_by_zone_id_tx(
+async fn promote_sep_keys_by_zone_id_tx(
     tx: &mut Transaction<'_>,
     cx: &Context,
     zone_id: ZoneId,
@@ -170,33 +254,23 @@ pub(crate) async fn promote_sep_keys_by_zone_id_tx(
         }
     };
 
-    // Every awaiting key, like `advance`: a parent still propagating the
-    // change must not move the rollover on a partial answer.
-    let confirmed = delegation
-        .keys
-        .iter()
-        .filter(|key| awaiting.contains(&key.id));
-
-    if !confirmed.clone().all(|key| key.ds_published) {
-        if confirmed.clone().any(|key| key.ds_digest_unsupported) {
-            log::warn!(
-                "Parent of zone {} answers only in a DS digest bindizr cannot compute, so \
-                 the rollover waits",
-                signed.zone.name
-            );
+    let parent_ds_ttl = match delegation.confirm_rollover(&signed.zone.name, &awaiting) {
+        Ok(ttl) => ttl,
+        Err(error) => {
+            if error.code() == ErrorCode::DnssecDsUnverified {
+                log::warn!(
+                    "Parent of zone {} answers only in a DS digest bindizr cannot compute, so \
+                     the rollover waits",
+                    signed.zone.name
+                );
+            }
+            return Ok(None);
         }
+    };
 
-        return Ok(None);
-    }
-
-    signed.keys = dnssec::promote_published_keys_tx(
-        tx,
-        &signed.zone,
-        signed.keys,
-        &awaiting,
-        delegation.ds_ttl,
-    )
-    .await?;
+    signed.keys =
+        dnssec::promote_published_keys_tx(tx, &signed.zone, signed.keys, &awaiting, parent_ds_ttl)
+            .await?;
     let origin = ChangeOrigin::system();
     let serial = dnssec::resign_zone_tx(tx, &signed, SigningPass::Refresh, &origin).await?;
 
@@ -239,7 +313,7 @@ fn removable_key_ids(keys: &[DnssecKey], now: DateTime<Utc>) -> Vec<DnssecKeyId>
 
 /// Prune a zone's hold-down-expired retired keys in the current transaction.
 /// `None` when nothing was removable, or when removing would leave no key.
-pub(crate) async fn prune_retired_keys_by_zone_id_tx(
+async fn prune_retired_keys_by_zone_id_tx(
     tx: &mut Transaction<'_>,
     zone_id: ZoneId,
 ) -> Result<Option<ZoneName>, ServiceError> {

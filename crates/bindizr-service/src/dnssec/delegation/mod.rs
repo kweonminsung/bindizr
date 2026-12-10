@@ -1,15 +1,16 @@
 //! The parent side of a signed zone: asking its nameservers for the DS.
 
+use bindizr_core::dns::Ttl;
 use bindizr_core::dns::dnssec::{DsDigestType, KeyTag};
 use bindizr_core::dns::name::ZoneName;
 use bindizr_core::dns::query::DsRecordSet;
 use bindizr_core::dns::record::Rdata;
 use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult};
-use bindizr_core::model::dnssec_key::{DnssecKey, DnssecKeyState};
+use bindizr_core::model::dnssec_key::{DnssecKey, DnssecKeyId, DnssecKeyState};
 use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::zone::Zone;
 use bindizr_db::LockLevel;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use thiserror::Error;
 
 use crate::authorization::Caller;
@@ -27,6 +28,82 @@ use crate::{Context, activity, dnssec, transaction, zone};
 enum ProbeDelegationError {
     #[error("the zone names no parent nameservers")]
     NoParentNameservers,
+}
+
+/// The parent servers' DS observations for one signed zone snapshot.
+#[derive(Debug)]
+pub(crate) struct Delegation<'a> {
+    parent_ns_addrs: Vec<String>,
+    has_ds: bool,
+    ds_key_tags: Vec<KeyTag>,
+    ds_ttl: Option<Ttl>,
+    keys: Vec<KeyDelegation<'a>>,
+    checked_at: DateTime<Utc>,
+}
+
+#[derive(Debug)]
+struct KeyDelegation<'a> {
+    key: &'a DnssecKey,
+    published: bool,
+    digest_unsupported: bool,
+}
+
+impl Delegation<'_> {
+    /// Return the DS key tags seen across the parents.
+    pub(crate) fn ds_key_tags(&self) -> &[KeyTag] {
+        &self.ds_key_tags
+    }
+
+    /// Require confirmation of every selected key and return the parent DS cache TTL.
+    pub(crate) fn confirm_rollover(
+        &self,
+        zone_name: &ZoneName,
+        awaiting: &[DnssecKeyId],
+    ) -> Result<Option<Ttl>, ServiceError> {
+        let (unsupported, missing): (Vec<_>, Vec<_>) = self
+            .keys
+            .iter()
+            .filter(|entry| awaiting.contains(&entry.key.id) && !entry.published)
+            .partition(|entry| entry.digest_unsupported);
+        if !unsupported.is_empty() {
+            let tags: Vec<_> = unsupported.iter().map(|entry| entry.key.key_tag).collect();
+            return Err(ServiceError::dnssec_ds_digest_unsupported(zone_name, &tags));
+        }
+        if !missing.is_empty() {
+            let tags: Vec<_> = missing.iter().map(|entry| entry.key.key_tag).collect();
+            return Err(ServiceError::dnssec_ds_not_published(zone_name, &tags));
+        }
+        Ok(self.ds_ttl)
+    }
+
+    /// Render the parent observations for the management report.
+    fn into_response(self) -> DnssecDelegationResponse {
+        DnssecDelegationResponse {
+            parent_ns_addrs: self.parent_ns_addrs,
+            ds_state: if self.has_ds {
+                DsState::Published
+            } else {
+                DsState::Hidden
+            },
+            keys: self
+                .keys
+                .into_iter()
+                .map(|entry| DnssecDelegationKeyResponse {
+                    id: entry.key.id,
+                    key_tag: entry.key.key_tag,
+                    role: entry.key.role,
+                    state: entry.key.state,
+                    ds_published: entry.published,
+                    ds_digest_unsupported: entry.digest_unsupported,
+                    eligible_at: (entry.key.state == DnssecKeyState::Published)
+                        .then_some(entry.key.eligible_at),
+                })
+                .collect(),
+            ds_key_tags: self.ds_key_tags,
+            ds_ttl: self.ds_ttl,
+            checked_at: self.checked_at,
+        }
+    }
 }
 
 /// Ask the zone's parent whether it serves the zone's DS, reporting the
@@ -65,7 +142,7 @@ pub async fn check_ds(
 
     // Read-only, so the wait stays outside the transaction; the keys are
     // the ones the status describes.
-    status.delegation = Some(probe_delegation(cx, &signed).await?);
+    status.delegation = Some(probe_delegation(cx, &signed).await?.into_response());
     activity::save_result(
         cx,
         ActivityOperation::DnssecCheckDs,
@@ -80,10 +157,10 @@ pub async fn check_ds(
 
 /// Probe the parent for the zone's DS, matched against the zone's SEP keys,
 /// or return the unverified error a refusal reports.
-pub(crate) async fn probe_delegation(
+pub(crate) async fn probe_delegation<'a>(
     cx: &Context,
-    signed: &SignedZone,
-) -> Result<DnssecDelegationResponse, ServiceError> {
+    signed: &'a SignedZone,
+) -> Result<Delegation<'a>, ServiceError> {
     let parent_ns_addrs = signed.zone.parent_ns_addrs.as_deref().ok_or_else(|| {
         ServiceError::dnssec_ds_unverified(
             &signed.zone.name,
@@ -96,16 +173,16 @@ pub(crate) async fn probe_delegation(
         .await
         .map_err(|error| ServiceError::dnssec_ds_unverified(&signed.zone.name, error))?;
 
-    build_delegation_response(&signed.zone, &signed.keys, parent)
+    evaluate_delegation(&signed.zone, &signed.keys, parent)
 }
 
 /// Match parent answers against SEP keys: any DS blocks disabling, all servers must confirm promotion.
 /// This keeps both transitions safe while parent changes propagate.
-fn build_delegation_response(
+fn evaluate_delegation<'a>(
     zone: &Zone,
-    keys: &[DnssecKey],
+    keys: &'a [DnssecKey],
     answers: Vec<ParentDsAnswer>,
-) -> Result<DnssecDelegationResponse, ServiceError> {
+) -> Result<Delegation<'a>, ServiceError> {
     let served: Vec<&DsRecordSet> = answers
         .iter()
         .filter_map(|answer| answer.records.as_ref())
@@ -166,26 +243,18 @@ fn build_delegation_response(
                     .any(|record| forms.contains(&record.rdata))
             });
 
-        delegation_keys.push(DnssecDelegationKeyResponse {
-            id: key.id,
-            key_tag: key.key_tag,
-            role: key.role,
-            state: key.state,
-            ds_published,
-            ds_digest_unsupported,
-            eligible_at: (key.state == DnssecKeyState::Published).then_some(key.eligible_at),
+        delegation_keys.push(KeyDelegation {
+            key,
+            published: ds_published,
+            digest_unsupported: ds_digest_unsupported,
         });
     }
 
-    let ds_state = if served.is_empty() {
-        DsState::Hidden
-    } else {
-        DsState::Published
-    };
+    let has_ds = !served.is_empty();
     let ds_ttl = served.iter().map(|record_set| record_set.ttl).max();
-    Ok(DnssecDelegationResponse {
+    Ok(Delegation {
         parent_ns_addrs: answers.into_iter().map(|answer| answer.server).collect(),
-        ds_state,
+        has_ds,
         keys: delegation_keys,
         ds_key_tags,
         ds_ttl,

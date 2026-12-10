@@ -3,7 +3,7 @@
 //! transitions on deadlines and on the parent's DS answer.
 
 use bindizr_core::dns::Ttl;
-use bindizr_core::dns::dnssec::{KeyTag, SigningPass};
+use bindizr_core::dns::dnssec::SigningPass;
 use bindizr_core::dns::name::ZoneName;
 use bindizr_core::model::activity_log::ActivityOperation;
 use bindizr_core::model::dnssec_key::{
@@ -18,10 +18,7 @@ use chrono::{Duration, Utc};
 use crate::authorization::Caller;
 use crate::dnssec::SignedZone;
 use crate::error::ServiceError;
-use crate::types::{
-    DnssecDelegationKeyResponse, DnssecStatusResponse, DsCheck, Holddown,
-    StartDnssecRolloverRequest,
-};
+use crate::types::{DnssecStatusResponse, DsCheck, Holddown, StartDnssecRolloverRequest};
 use crate::{Context, Transaction, activity, dnssec, notify, transaction, zone};
 
 /// Start a key rollover: pre-publish a same-algorithm replacement for
@@ -181,38 +178,13 @@ pub async fn advance_rollover(
 
         // The answer that confirms the DS also says how long resolvers
         // cache it — the wait the key it replaces must outlive.
-        let mut parent_ds_ttl = None;
-
-        if ds_check == DsCheck::Probe {
-            let delegation = dnssec::probe_delegation(cx, &signed).await?;
-            parent_ds_ttl = delegation.ds_ttl;
-            let unconfirmed: Vec<&DnssecDelegationKeyResponse> = delegation
-                .keys
-                .iter()
-                .filter(|key| awaiting.contains(&key.id) && !key.ds_published)
-                .collect();
-            let unsupported: Vec<KeyTag> = unconfirmed
-                .iter()
-                .filter(|key| key.ds_digest_unsupported)
-                .map(|key| key.key_tag)
-                .collect();
-
-            if !unsupported.is_empty() {
-                return Err(ServiceError::dnssec_ds_digest_unsupported(
-                    &signed.zone.name,
-                    &unsupported,
-                ));
-            }
-
-            let missing: Vec<KeyTag> = unconfirmed.iter().map(|key| key.key_tag).collect();
-
-            if !missing.is_empty() {
-                return Err(ServiceError::dnssec_ds_not_published(
-                    &signed.zone.name,
-                    &missing,
-                ));
-            }
-        }
+        let parent_ds_ttl = if ds_check == DsCheck::Probe {
+            dnssec::probe_delegation(cx, &signed)
+                .await?
+                .confirm_rollover(&signed.zone.name, &awaiting)?
+        } else {
+            None
+        };
 
         // Promote only after all required parent DS checks have passed.
         signed.keys =

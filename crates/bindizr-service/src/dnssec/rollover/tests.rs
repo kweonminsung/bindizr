@@ -1,3 +1,4 @@
+use bindizr_core::dns::dnssec::KeyTag;
 use bindizr_core::dns::{Serial, SoaInterval, Ttl};
 use bindizr_core::model::dnssec_policy::{Days, DnssecDenial, DnssecKeyLayout, PolicyId};
 use bindizr_core::model::zone::ZoneId;

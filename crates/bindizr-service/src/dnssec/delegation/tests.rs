@@ -108,23 +108,29 @@ fn delegation_response(
     key: &DnssecKey,
     answers: Vec<Option<DsRecordSet>>,
 ) -> DnssecDelegationResponse {
-    build_delegation_response(&zone(), slice::from_ref(key), parent(answers)).unwrap()
+    evaluate_delegation(&zone(), slice::from_ref(key), parent(answers))
+        .unwrap()
+        .into_response()
 }
 
 /// Verify that promotion waits until every server serves the DS.
 #[test]
 fn promotion_waits_until_every_server_serves_the_ds() {
     let key = csk();
-    let served = delegation_response(
-        &key,
-        vec![record_set(vec![ds_of(&key, 2)]), record_set(Vec::new())],
-    );
+    let zone = zone();
+    let answers = parent(vec![
+        record_set(vec![ds_of(&key, 2)]),
+        record_set(Vec::new()),
+    ]);
+    let seen = evaluate_delegation(&zone, slice::from_ref(&key), answers).unwrap();
 
-    assert!(!served.keys[0].ds_published);
-    assert!(
-        delegation_response(&key, vec![record_set(vec![ds_of(&key, 2)]); 2]).keys[0].ds_published,
-        "every server serving it should publish"
+    assert_eq!(
+        seen.confirm_rollover(&zone.name, &[key.id])
+            .unwrap_err()
+            .code(),
+        ErrorCode::DnssecDsNotPublished
     );
+    assert!(!seen.into_response().keys[0].ds_published);
 }
 
 /// Verify that one server still serving a DS is enough to block a disable.
@@ -195,11 +201,20 @@ fn delegation_preserves_unknown_match_from_any_parent() {
         rdata: vec![0; 32],
     };
 
-    let seen = delegation_response(
-        &key,
-        vec![record_set(vec![ds_of(&key, 2)]), record_set(vec![gost])],
-    );
+    let zone = zone();
+    let answers = parent(vec![
+        record_set(vec![ds_of(&key, 2)]),
+        record_set(vec![gost]),
+    ]);
+    let seen = evaluate_delegation(&zone, slice::from_ref(&key), answers).unwrap();
 
+    assert_eq!(
+        seen.confirm_rollover(&zone.name, &[key.id])
+            .unwrap_err()
+            .code(),
+        ErrorCode::DnssecDsUnverified
+    );
+    let seen = seen.into_response();
     assert!(seen.keys[0].ds_digest_unsupported);
     assert!(!seen.keys[0].ds_published);
 }
@@ -219,10 +234,11 @@ fn delegation_returns_longest_parent_ttl() {
         }),
     ];
 
+    let zone = zone();
+    let seen = evaluate_delegation(&zone, slice::from_ref(&key), parent(answers)).unwrap();
     assert_eq!(
-        build_delegation_response(&zone(), &[key], parent(answers))
-            .unwrap()
-            .ds_ttl,
+        seen.confirm_rollover(&zone.name, &[key.id]).unwrap(),
         Some(Ttl::from_secs(86400))
     );
+    assert_eq!(seen.into_response().ds_ttl, Some(Ttl::from_secs(86400)));
 }

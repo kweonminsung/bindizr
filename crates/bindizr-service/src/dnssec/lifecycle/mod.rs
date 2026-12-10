@@ -346,10 +346,10 @@ pub async fn disable(
         if ds_check == DsCheck::Probe {
             let delegation = dnssec::probe_delegation(cx, &signed).await?;
 
-            if !delegation.ds_key_tags.is_empty() {
+            if !delegation.ds_key_tags().is_empty() {
                 return Err(ServiceError::dnssec_ds_published(
                     &signed.zone.name,
-                    &delegation.ds_key_tags,
+                    delegation.ds_key_tags(),
                 ));
             }
         }
