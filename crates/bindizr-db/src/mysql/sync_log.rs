@@ -62,8 +62,8 @@ pub(crate) async fn get_active_tx(
 ) -> Result<Option<ActiveObservation>, DatabaseError> {
     Ok(sqlx::query_as(
         r#"
-        SELECT id, opened_at, checked_at, status, expected_serial, visible_serial, error,
-            first_abnormal_at, consecutive_failures
+        SELECT id, opened_at, round_serial, checked_at, status, expected_serial, visible_serial,
+            error, first_abnormal_at, consecutive_failures
         FROM sync_log
         WHERE zone_id = ? AND secondary_id = ? AND closed_at IS NULL
         FOR UPDATE
@@ -88,8 +88,9 @@ pub(crate) async fn create_tx(
     sqlx::query(
         r#"
         INSERT INTO sync_log (zone_id, secondary_id, zone_name, first_observed_at, first_abnormal_at,
-            checked_at, opened_at, status, expected_serial, visible_serial, error, consecutive_failures)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            round_serial, checked_at, opened_at, status, expected_serial, visible_serial, error,
+            consecutive_failures)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         "#,
     )
     .bind(zone_id)
@@ -97,6 +98,7 @@ pub(crate) async fn create_tx(
     .bind(zone_name)
     .bind(first)
     .bind(first)
+    .bind(observation.round_serial)
     .bind(observation.checked_at)
     .bind(opened_at)
     .bind(observation.status.as_str())
@@ -121,7 +123,7 @@ pub(crate) async fn update_tx(
         UPDATE sync_log
         SET first_observed_at = CASE WHEN opened_at IS NULL THEN ? ELSE first_observed_at END,
             opened_at = COALESCE(opened_at, ?),
-            first_abnormal_at = ?, checked_at = ?, consecutive_failures = ?,
+            first_abnormal_at = ?, round_serial = ?, checked_at = ?, consecutive_failures = ?,
             status = ?, expected_serial = ?, visible_serial = ?, error = ?
         WHERE id = ? AND closed_at IS NULL
         "#,
@@ -129,6 +131,7 @@ pub(crate) async fn update_tx(
     .bind(observation.first_abnormal_at)
     .bind(opened_at)
     .bind(observation.first_abnormal_at)
+    .bind(observation.round_serial)
     .bind(observation.checked_at)
     .bind(observation.consecutive_failures)
     .bind(observation.status.as_str())

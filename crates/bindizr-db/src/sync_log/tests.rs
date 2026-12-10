@@ -51,6 +51,7 @@ async fn assert_sync_candidate(config: &DatabaseConfig) {
     .await
     .unwrap();
     let mut observed = SyncObservation {
+        round_serial: 1,
         checked_at: at,
         status: SecondaryStatus::Unreachable,
         expected_serial: zone.serial,
@@ -91,6 +92,7 @@ async fn assert_sync_candidate(config: &DatabaseConfig) {
             .unwrap()
     );
     observed.checked_at += TimeDelta::seconds(1);
+    observed.round_serial += 1;
     observed.consecutive_failures += 1;
     sync_log::update_tx(&mut tx, candidate.id, &observed, Some(observed.checked_at))
         .await
@@ -123,6 +125,11 @@ async fn assert_sync_candidate(config: &DatabaseConfig) {
     assert_eq!(sync_log::count_open(&first).await.unwrap(), 1);
 
     let mut tx = first.begin().await.unwrap();
+    let active = sync_log::get_active_tx(&mut tx, zone.id, secondary.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(active.observation, observed);
     sync_log::update_recovery_tx(&mut tx, candidate.id, observed.checked_at, zone.serial)
         .await
         .unwrap();

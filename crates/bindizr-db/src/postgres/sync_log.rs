@@ -61,8 +61,8 @@ pub(crate) async fn get_active_tx(
 ) -> Result<Option<ActiveObservation>, DatabaseError> {
     Ok(sqlx::query_as(
         r#"
-        SELECT id, opened_at, checked_at, status, expected_serial, visible_serial, error,
-            first_abnormal_at, consecutive_failures
+        SELECT id, opened_at, round_serial, checked_at, status, expected_serial, visible_serial,
+            error, first_abnormal_at, consecutive_failures
         FROM sync_log
         WHERE zone_id = $1 AND secondary_id = $2 AND closed_at IS NULL
         FOR UPDATE
@@ -87,8 +87,9 @@ pub(crate) async fn create_tx(
     sqlx::query(
         r#"
         INSERT INTO sync_log (zone_id, secondary_id, zone_name, first_observed_at, first_abnormal_at,
-            checked_at, opened_at, status, expected_serial, visible_serial, error, consecutive_failures)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            round_serial, checked_at, opened_at, status, expected_serial, visible_serial, error,
+            consecutive_failures)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         "#,
     )
     .bind(zone_id)
@@ -96,6 +97,7 @@ pub(crate) async fn create_tx(
     .bind(zone_name)
     .bind(first)
     .bind(first)
+    .bind(observation.round_serial)
     .bind(observation.checked_at)
     .bind(opened_at)
     .bind(observation.status.as_str())
@@ -120,14 +122,15 @@ pub(crate) async fn update_tx(
         UPDATE sync_log
         SET first_observed_at = CASE WHEN opened_at IS NULL THEN $1 ELSE first_observed_at END,
             opened_at = COALESCE(opened_at, $2),
-            first_abnormal_at = $3, checked_at = $4, consecutive_failures = $5,
-            status = $6, expected_serial = $7, visible_serial = $8, error = $9
-        WHERE id = $10 AND closed_at IS NULL
+            first_abnormal_at = $3, round_serial = $4, checked_at = $5, consecutive_failures = $6,
+            status = $7, expected_serial = $8, visible_serial = $9, error = $10
+        WHERE id = $11 AND closed_at IS NULL
         "#,
     )
     .bind(observation.first_abnormal_at)
     .bind(opened_at)
     .bind(observation.first_abnormal_at)
+    .bind(observation.round_serial)
     .bind(observation.checked_at)
     .bind(observation.consecutive_failures)
     .bind(observation.status.as_str())

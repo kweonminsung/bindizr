@@ -2,10 +2,9 @@
 
 use bindizr_core::metrics::SchedulerResult;
 
-use crate::error::ServiceError;
+use crate::Context;
 use crate::scheduler::{self, Run};
 use crate::zone::history;
-use crate::{Context, transaction};
 
 /// Prune expired record changes and saved versions in per-zone transactions.
 pub(crate) async fn prune(cx: &Context, run: &Run) -> SchedulerResult {
@@ -26,11 +25,15 @@ pub(crate) async fn prune(cx: &Context, run: &Run) -> SchedulerResult {
         if run.is_cancelled() {
             break;
         }
-        let result: Result<_, ServiceError> = async {
-            let message = "failed to prune zone history";
-            let mut tx = transaction::begin_tx(cx, message).await?;
-            let result = history::prune_by_zone_id_tx(&mut tx, zone.id, cutoff).await;
-            run.finish_tx(tx, result, message).await
+        let result = async {
+            let Some(mut tx) = run
+                .begin_tx(cx.db(), "failed to prune zone history")
+                .await?
+            else {
+                return Ok(None);
+            };
+            let result = history::prune_by_zone_id_tx(tx.transaction(), zone.id, cutoff).await;
+            tx.finish(result).await
         }
         .await;
         match result {

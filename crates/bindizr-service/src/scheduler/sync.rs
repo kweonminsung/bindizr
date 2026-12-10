@@ -10,7 +10,7 @@ use tokio::task::JoinSet;
 use crate::error::ServiceError;
 use crate::scheduler::Run;
 use crate::secondary::SecondaryTarget;
-use crate::{Context, probe, secondary, sync, transaction, zone};
+use crate::{Context, probe, secondary, sync, zone};
 
 /// Resolve each target once, limiting outstanding probes across all zones.
 pub(crate) async fn scan(
@@ -18,6 +18,7 @@ pub(crate) async fn scan(
     config: SyncLogConfig,
     run: &Run,
 ) -> Result<(), ServiceError> {
+    let round = sync::Round::from_state(run.lease.state(), config.interval_secs);
     let zones = zone::list_enabled(cx).await?;
     let targets = if zones.is_empty() {
         Vec::new()
@@ -37,7 +38,7 @@ pub(crate) async fn scan(
             let zone = zone.clone();
             let target = target.clone();
             let run = run.clone();
-            tasks.spawn(async move { sample(&cx, &zone, &target, &config, &run).await });
+            tasks.spawn(async move { sample(&cx, &zone, &target, &config, round, &run).await });
         }
     }
     while !tasks.is_empty() {
@@ -62,18 +63,27 @@ async fn sample(
     zone: &Zone,
     target: &SecondaryTarget,
     config: &SyncLogConfig,
+    round: sync::Round,
     run: &Run,
 ) -> Result<(), ServiceError> {
     let probe = probe::probe_resolved(&zone.name, target, cx.config().dns.notify.timeout()).await?;
-    if run.is_cancelled() {
-        return Ok(());
-    }
     let now = Utc::now();
-    let message = "failed to save SOA observation";
-    let mut tx = transaction::begin_tx(cx, message).await?;
-    let result =
-        sync::save_observation_tx(&mut tx, zone, &target.secondary, probe.serial, now, config)
-            .await;
-    run.finish_tx(tx, result, message).await?;
+    let Some(mut tx) = run
+        .begin_tx(cx.db(), "failed to save SOA observation")
+        .await?
+    else {
+        return Ok(());
+    };
+    let result = sync::save_observation_tx(
+        tx.transaction(),
+        zone,
+        &target.secondary,
+        probe.serial,
+        now,
+        round,
+        config,
+    )
+    .await;
+    tx.finish(result).await?;
     Ok(())
 }

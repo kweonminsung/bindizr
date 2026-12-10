@@ -122,8 +122,13 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
     assert_eq!(error.code(), ErrorCode::InvalidInput);
 
     let secondary = secondary::lookup_by_name(&cx, "selected").await.unwrap();
+    let lease = bindizr_db::system::claim(cx.db(), "sync", 1, Duration::from_secs(45))
+        .await
+        .unwrap()
+        .unwrap();
     let at = Utc::now();
     let observation = SyncObservation {
+        round_serial: lease.state().serial,
         checked_at: at,
         status: SecondaryStatus::Lagging,
         expected_serial: zone.serial,
@@ -145,6 +150,7 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
     .await
     .unwrap();
     tx.commit().await.unwrap();
+    lease.finish(cx.db(), true).await.unwrap();
 
     for (rcode, outcome) in [
         (OptRcode::NOERROR, SyncNotifyResult::Accepted),

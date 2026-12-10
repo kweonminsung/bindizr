@@ -9,10 +9,12 @@ use std::future::Future;
 use std::sync::Arc;
 
 use bindizr_core::metrics::{Metrics, SchedulerResult};
-use bindizr_db::Db;
-use bindizr_db::system::Lease;
+use bindizr_db::error::DatabaseError;
+use bindizr_db::system::{JobState, Lease, LeaseRenewal, LeaseTransaction};
+use bindizr_db::{Db, LockLevel};
 use chrono::{DateTime, Duration, Utc};
 use tokio::sync::watch::Receiver;
+use tokio::sync::{Mutex, MutexGuard};
 use tokio::task::JoinHandle;
 use tokio::time;
 use tokio_util::sync::{CancellationToken, DropGuard};
@@ -96,6 +98,13 @@ pub fn spawn(cx: Arc<Context>, period_rx: Receiver<u64>) -> SchedulerWorker {
 /// Read the last completed SOA monitoring round from the shared job state.
 pub(crate) async fn sync_last_completed(cx: &Context) -> Result<i64, ServiceError> {
     Ok(bindizr_db::system::find_last_completed(cx.db(), Job::Sync.as_str()).await?)
+}
+
+/// Read the monitoring schedule while reserving a NOTIFY attempt.
+pub(crate) async fn find_sync_state_tx(
+    tx: &mut Transaction<'_>,
+) -> Result<Option<(JobState, i64)>, ServiceError> {
+    Ok(bindizr_db::system::find_tx(tx, Job::Sync.as_str(), LockLevel::Shared).await?)
 }
 
 /// Try to claim work immediately, after reload, and while another replica is working.
@@ -193,11 +202,16 @@ fn prune_cutoff(max_days: u32) -> Option<DateTime<Utc>> {
 struct Run {
     lease: Lease,
     stop: CancellationToken,
+    writer: Option<Arc<Mutex<()>>>,
 }
 
 impl Run {
     fn new(lease: Lease, stop: CancellationToken) -> Self {
-        Self { lease, stop }
+        Self {
+            lease,
+            stop,
+            writer: lease.uses_single_writer().then(|| Arc::new(Mutex::new(()))),
+        }
     }
 
     /// Return whether this run should stop starting work.
@@ -205,28 +219,86 @@ impl Run {
         self.stop.is_cancelled()
     }
 
-    /// Commit an applied change while its run owns the lease. A successor must
-    /// wait for the state-row lock to be released by the transaction.
-    async fn finish_tx<T>(
+    /// Open one transaction fenced by this run's lease.
+    async fn begin_tx(
         &self,
-        mut tx: Transaction<'static>,
-        result: Result<T, ServiceError>,
+        db: &Db,
         message: &'static str,
-    ) -> Result<Option<T>, ServiceError> {
+    ) -> Result<Option<RunTransaction<'_>>, ServiceError> {
+        let writer = match &self.writer {
+            Some(writer) => Some(writer.lock().await),
+            None => None,
+        };
+        if self.is_cancelled() {
+            return Ok(None);
+        }
+        let Some(tx) = self
+            .lease
+            .begin_tx(db)
+            .await
+            .map_err(|error| ServiceError::internal_with_source(message, error))?
+        else {
+            self.stop.cancel();
+            return Ok(None);
+        };
+        Ok(Some(RunTransaction {
+            run: self,
+            message,
+            tx,
+            _writer: writer,
+        }))
+    }
+
+    /// Defer a SQLite heartbeat while a mutation is using the writer slot.
+    async fn renew(&self, db: &Db) -> Result<LeaseRenewal, DatabaseError> {
+        let _writer = match &self.writer {
+            Some(writer) => match writer.try_lock() {
+                Ok(guard) => Some(guard),
+                Err(_) => return Ok(LeaseRenewal::Contended),
+            },
+            None => None,
+        };
+        self.lease.renew(db).await
+    }
+}
+
+/// Hold the run's writer slot through commit or rollback.
+struct RunTransaction<'a> {
+    run: &'a Run,
+    message: &'static str,
+    tx: LeaseTransaction,
+    _writer: Option<MutexGuard<'a, ()>>,
+}
+
+impl RunTransaction<'_> {
+    fn transaction(&mut self) -> &mut Transaction<'static> {
+        self.tx.transaction()
+    }
+
+    /// Commit successful work while the run owns the lease and remains active.
+    async fn finish<T>(self, result: Result<T, ServiceError>) -> Result<Option<T>, ServiceError> {
+        let Self {
+            run,
+            message,
+            mut tx,
+            _writer,
+        } = self;
         let value = match result {
             Ok(value) => value,
-            Err(error) => return transaction::finish_tx(tx, Err(error), message).await,
+            Err(error) => {
+                return transaction::finish_tx(tx.into_transaction(), Err(error), message).await;
+            }
         };
-        let current = if self.is_cancelled() {
+        let current = if run.is_cancelled() {
             Ok(false)
         } else {
-            self.lease.check_tx(&mut tx).await
+            tx.prepare_commit().await
         };
-
+        let tx = tx.into_transaction();
         match current {
             Ok(true) => transaction::finish_tx(tx, Ok(Some(value)), message).await,
             Ok(false) => {
-                self.stop.cancel();
+                run.stop.cancel();
                 tx.rollback()
                     .await
                     .map_err(|error| ServiceError::internal_with_source(message, error))?;
@@ -246,9 +318,10 @@ async fn run_leased<T>(
     let renew = async {
         let heartbeat = LEASE_DURATION / 3;
         let mut ticks = time::interval_at(time::Instant::now() + heartbeat, heartbeat);
+        ticks.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
         loop {
             ticks.tick().await;
-            if !run.lease.renew(db).await? {
+            if run.renew(db).await? == LeaseRenewal::Lost {
                 return Err(ServiceError::internal("scheduler execution right expired"));
             }
         }

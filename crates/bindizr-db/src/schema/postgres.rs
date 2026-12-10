@@ -332,6 +332,7 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
             opened_at TIMESTAMPTZ,
             checked_at TIMESTAMPTZ NOT NULL,
             first_abnormal_at TIMESTAMPTZ NOT NULL,
+            round_serial BIGINT NOT NULL,
             consecutive_failures BIGINT NOT NULL,
             status VARCHAR(24) NOT NULL,
             expected_serial BIGINT NOT NULL,

@@ -9,7 +9,7 @@ use tokio::task::JoinSet;
 use crate::dnssec::maintenance::{self, ZoneMaintenance};
 use crate::error::ServiceError;
 use crate::scheduler::{self, Run};
-use crate::{Context, notify, transaction};
+use crate::{Context, notify};
 
 /// Refresh signatures and advance time-eligible DNSSEC key changes.
 pub(crate) async fn maintain(cx: &Arc<Context>, run: &Run) -> SchedulerResult {
@@ -120,11 +120,11 @@ async fn apply_zones(
             break;
         }
         let result = async {
-            let mut tx = transaction::begin_tx(cx, message).await?;
-            let result = maintenance::apply_tx(&mut tx, cx, zone_id, action).await;
-            run.finish_tx(tx, result, message)
-                .await
-                .map(Option::flatten)
+            let Some(mut tx) = run.begin_tx(cx.db(), message).await? else {
+                return Ok(None);
+            };
+            let result = maintenance::apply_tx(tx.transaction(), cx, zone_id, action).await;
+            tx.finish(result).await.map(Option::flatten)
         }
         .await;
         match result {

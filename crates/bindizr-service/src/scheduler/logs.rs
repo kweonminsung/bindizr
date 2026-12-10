@@ -3,9 +3,9 @@
 use bindizr_core::metrics::SchedulerResult;
 use chrono::{DateTime, Utc};
 
+use crate::Context;
 use crate::error::ServiceError;
 use crate::scheduler::{self, Run};
-use crate::{Context, transaction};
 
 /// Prune each log in its own transaction.
 pub(crate) async fn prune(cx: &Context, run: &Run) -> SchedulerResult {
@@ -59,14 +59,18 @@ async fn prune_log(
     log: Log,
     cutoff: DateTime<Utc>,
 ) -> Result<Option<u64>, ServiceError> {
-    let message = "failed to prune log";
-    let mut tx = transaction::begin_tx(cx, message).await?;
-    let result = match log {
-        Log::Activity => bindizr_db::activity_log::prune_older_than_tx(&mut tx, cutoff).await,
-        Log::Access => bindizr_db::access_log::prune_older_than_tx(&mut tx, cutoff).await,
-        Log::Transfer => bindizr_db::transfer_log::prune_older_than_tx(&mut tx, cutoff).await,
-        Log::Sync => bindizr_db::sync_log::prune_older_than_tx(&mut tx, cutoff).await,
+    let Some(mut tx) = run.begin_tx(cx.db(), "failed to prune log").await? else {
+        return Ok(None);
     };
-    run.finish_tx(tx, result.map_err(ServiceError::from), message)
-        .await
+    let result = match log {
+        Log::Activity => {
+            bindizr_db::activity_log::prune_older_than_tx(tx.transaction(), cutoff).await
+        }
+        Log::Access => bindizr_db::access_log::prune_older_than_tx(tx.transaction(), cutoff).await,
+        Log::Transfer => {
+            bindizr_db::transfer_log::prune_older_than_tx(tx.transaction(), cutoff).await
+        }
+        Log::Sync => bindizr_db::sync_log::prune_older_than_tx(tx.transaction(), cutoff).await,
+    };
+    tx.finish(result.map_err(ServiceError::from)).await
 }

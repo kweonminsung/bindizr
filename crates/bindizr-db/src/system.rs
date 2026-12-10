@@ -8,39 +8,90 @@ use crate::error::DatabaseError;
 use crate::tx::TransactionKind;
 use crate::{Backend, Db, LockLevel, Transaction, mysql, postgres, sqlite};
 
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct JobState {
-    serial: i64,
+/// Scheduling state for a named job, including its latest completion.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+pub struct JobState {
+    pub serial: i64,
+    pub started_at: i64,
     expires_at: i64,
-    last_completed_at: i64,
+    pub last_completed_at: i64,
+    pub last_completed_serial: i64,
+}
+
+impl JobState {
+    /// Check whether the current lease is still active at the database time.
+    pub fn is_running(&self, now: i64) -> bool {
+        self.expires_at > now
+    }
 }
 
 /// Proof of ownership of a particular run.
 #[derive(Debug, Clone, Copy)]
 pub struct Lease {
     name: &'static str,
-    serial: i64,
+    state: JobState,
     duration_secs: i64,
+    single_writer: bool,
+}
+
+/// Result of trying to renew a lease.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeaseRenewal {
+    Extended,
+    Contended,
+    Lost,
 }
 
 impl Lease {
     fn is_active(self, state: &JobState, now: i64) -> bool {
-        state.serial == self.serial && state.expires_at > now
+        state.serial == self.state.serial && state.is_running(now)
     }
 
-    /// Keep the run current until the caller commits its domain change.
-    pub async fn check_tx(self, tx: &mut Transaction<'_>) -> Result<bool, DatabaseError> {
-        Ok(get_tx(tx, self.name, LockLevel::Shared)
+    /// Return the scheduling state as it was when this run started.
+    pub fn state(self) -> JobState {
+        self.state
+    }
+
+    /// Return whether renewing the lease needs the same writer slot as a mutation.
+    pub fn uses_single_writer(self) -> bool {
+        self.single_writer
+    }
+
+    /// Begin a scheduled mutation. On SQLite, verify ownership after taking
+    /// the writer slot, which prevents another claim until the transaction ends.
+    pub async fn begin_tx(self, db: &Db) -> Result<Option<LeaseTransaction>, DatabaseError> {
+        let mut tx = db.begin().await?;
+        if matches!(&tx.0, TransactionKind::Sqlite(_)) && !self.check_tx(&mut tx).await? {
+            tx.rollback().await?;
+            return Ok(None);
+        }
+        Ok(Some(LeaseTransaction { lease: self, tx }))
+    }
+
+    async fn check_tx(self, tx: &mut Transaction<'_>) -> Result<bool, DatabaseError> {
+        Ok(find_tx(tx, self.name, LockLevel::Shared)
             .await?
             .is_some_and(|(state, now)| self.is_active(&state, now)))
     }
 
-    /// Extend a lease that still belongs to this run.
-    pub async fn renew(self, db: &Db) -> Result<bool, DatabaseError> {
-        self.update(db, |state, now| {
-            state.expires_at = now.saturating_add(self.duration_secs);
-        })
-        .await
+    /// Extend a current lease. A busy SQLite writer delays the renewal.
+    pub async fn renew(self, db: &Db) -> Result<LeaseRenewal, DatabaseError> {
+        match self
+            .update(db, |state, now| {
+                state.expires_at = now.saturating_add(self.duration_secs);
+            })
+            .await
+        {
+            Ok(true) => Ok(LeaseRenewal::Extended),
+            Ok(false) => Ok(LeaseRenewal::Lost),
+            Err(
+                DatabaseError::TransactionFailed(sqlx::Error::Database(error))
+                | DatabaseError::QueryFailed(sqlx::Error::Database(error)),
+            ) if self.single_writer && sqlite::is_busy(error.as_ref()) => {
+                Ok(LeaseRenewal::Contended)
+            }
+            Err(error) => Err(error),
+        }
     }
 
     /// Release the lease and record the completion time for a finished run.
@@ -49,6 +100,7 @@ impl Lease {
             state.expires_at = 0;
             if completed {
                 state.last_completed_at = now;
+                state.last_completed_serial = state.serial;
             }
         })
         .await?;
@@ -61,7 +113,7 @@ impl Lease {
         apply: impl FnOnce(&mut JobState, i64),
     ) -> Result<bool, DatabaseError> {
         let mut tx = db.begin().await?;
-        let active = match get_tx(&mut tx, self.name, LockLevel::Exclusive).await? {
+        let active = match find_tx(&mut tx, self.name, LockLevel::Exclusive).await? {
             Some((mut state, now)) if self.is_active(&state, now) => {
                 apply(&mut state, now);
                 update_tx(&mut tx, self.name, &state).await?;
@@ -71,6 +123,44 @@ impl Lease {
         };
         tx.commit().await?;
         Ok(active)
+    }
+}
+
+/// A mutation started under a lease, with the SQLite writer slot held through commit.
+#[derive(Debug)]
+pub struct LeaseTransaction {
+    lease: Lease,
+    tx: Transaction<'static>,
+}
+
+impl LeaseTransaction {
+    /// Borrow the transaction for the job's domain changes.
+    pub fn transaction(&mut self) -> &mut Transaction<'static> {
+        &mut self.tx
+    }
+
+    /// Verify the lease at commit. SQLite ownership was verified when this
+    /// transaction took the writer slot, so it can also renew after the deadline.
+    pub async fn prepare_commit(&mut self) -> Result<bool, DatabaseError> {
+        let lease = self.lease;
+        if !matches!(&self.tx.0, TransactionKind::Sqlite(_)) {
+            return lease.check_tx(&mut self.tx).await;
+        }
+
+        let Some((mut state, now)) = find_tx(&mut self.tx, lease.name, LockLevel::Exclusive)
+            .await?
+            .filter(|(state, _)| state.serial == lease.state.serial)
+        else {
+            return Ok(false);
+        };
+        state.expires_at = now.saturating_add(lease.duration_secs);
+        update_tx(&mut self.tx, lease.name, &state).await?;
+        Ok(true)
+    }
+
+    /// Return the transaction for commit or rollback.
+    pub fn into_transaction(self) -> Transaction<'static> {
+        self.tx
     }
 }
 
@@ -85,30 +175,32 @@ pub async fn claim(
         return Ok(None);
     }
     let mut tx = db.begin().await?;
-    let (mut state, now) = match get_tx(&mut tx, name, LockLevel::Exclusive).await? {
+    let (mut state, now) = match find_tx(&mut tx, name, LockLevel::Exclusive).await? {
         Some(current) => current,
         None => {
             create_tx(&mut tx, name).await?;
-            get_tx(&mut tx, name, LockLevel::Exclusive)
+            find_tx(&mut tx, name, LockLevel::Exclusive)
                 .await?
                 .ok_or(sqlx::Error::RowNotFound)?
         }
     };
     let interval = i64::try_from(interval_secs).unwrap_or(i64::MAX);
     let duration_secs = i64::try_from(lease_duration.as_secs()).unwrap_or(i64::MAX);
-    let lease = if state.expires_at <= now
+    let lease = if !state.is_running(now)
         && (state.last_completed_at == 0 || state.last_completed_at.saturating_add(interval) <= now)
     {
         state.serial = state
             .serial
             .checked_add(1)
             .ok_or(DatabaseError::SystemSerialExhausted)?;
+        state.started_at = now;
         state.expires_at = now.saturating_add(duration_secs);
         update_tx(&mut tx, name, &state).await?;
         Some(Lease {
             name,
-            serial: state.serial,
+            state,
             duration_secs,
+            single_writer: matches!(&db.0, Backend::Sqlite(_)),
         })
     } else {
         None
@@ -131,7 +223,8 @@ pub async fn find_last_completed(db: &Db, name: &str) -> Result<i64, DatabaseErr
     Ok(state.last_completed_at)
 }
 
-async fn get_tx(
+/// Read the named job state and the current database time under the requested lock.
+pub async fn find_tx(
     tx: &mut Transaction<'_>,
     name: &str,
     lock: LockLevel,
@@ -181,6 +274,7 @@ async fn update_tx(
 #[cfg(test)]
 mod tests {
     use bindizr_core::config::{DatabaseConfig, DatabaseType};
+    use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
     use super::*;
 
@@ -215,11 +309,11 @@ mod tests {
             // Observe independent state without changing the other job's schedule.
             let mut tx = first.begin().await.unwrap();
             assert!(old.check_tx(&mut tx).await.unwrap());
-            let (mut state, _) = get_tx(&mut tx, job, LockLevel::Exclusive)
+            let (mut state, _) = find_tx(&mut tx, job, LockLevel::Exclusive)
                 .await
                 .unwrap()
                 .unwrap();
-            let (other, _) = get_tx(&mut tx, "unrelated", LockLevel::Shared)
+            let (other, _) = find_tx(&mut tx, "unrelated", LockLevel::Shared)
                 .await
                 .unwrap()
                 .unwrap();
@@ -232,17 +326,26 @@ mod tests {
                 .await
                 .unwrap()
                 .unwrap();
-            assert!(new.serial > old.serial);
+            assert!(new.state().serial > old.state().serial);
             let mut tx = first.begin().await.unwrap();
             assert!(!old.check_tx(&mut tx).await.unwrap());
             assert!(new.check_tx(&mut tx).await.unwrap());
             tx.commit().await.unwrap();
-            assert!(!old.renew(&first).await.unwrap());
+            assert_eq!(old.renew(&first).await.unwrap(), LeaseRenewal::Lost);
             old.finish(&first, true).await.unwrap();
             assert_eq!(find_last_completed(&second, job).await.unwrap(), 0);
-            assert!(new.renew(&second).await.unwrap());
+            assert_eq!(new.renew(&second).await.unwrap(), LeaseRenewal::Extended);
             new.finish(&second, true).await.unwrap();
             assert!(find_last_completed(&first, job).await.unwrap() > 0);
+            let mut tx = first.begin_read().await.unwrap();
+            let (completed, now) = find_tx(&mut tx, job, LockLevel::Unlocked)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(completed.last_completed_serial, new.state().serial);
+            assert!(completed.last_completed_at >= new.state().started_at);
+            assert!(!completed.is_running(now));
+            tx.commit().await.unwrap();
             assert!(
                 claim(&first, job, u64::MAX, LEASE_DURATION)
                     .await
@@ -259,6 +362,58 @@ mod tests {
         let mut config = DatabaseConfig::default();
         config.sqlite.file_path = dir.path().join("shared.db").to_string_lossy().into_owned();
         assert_handoff(&config).await;
+    }
+
+    /// A SQLite transaction that acquired the writer slot before expiry can
+    /// renew its lease atomically with the commit after expiry.
+    #[tokio::test]
+    async fn sqlite_writer_renews_after_lease_deadline() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = DatabaseConfig::default();
+        config.sqlite.file_path = dir.path().join("shared.db").to_string_lossy().into_owned();
+        let db = Db::connect(&config).await.unwrap();
+        let duration = Duration::from_secs(2);
+        let lease = claim(&db, "scan", 1, duration).await.unwrap().unwrap();
+        let mut writer = lease.begin_tx(&db).await.unwrap().unwrap();
+
+        tokio::time::sleep(duration).await;
+        assert!(!lease.check_tx(writer.transaction()).await.unwrap());
+        assert!(writer.prepare_commit().await.unwrap());
+        assert!(lease.check_tx(writer.transaction()).await.unwrap());
+        writer.into_transaction().commit().await.unwrap();
+        lease.finish(&db, true).await.unwrap();
+
+        let replacement = claim(&db, "scan", u64::MAX, LEASE_DURATION).await.unwrap();
+        assert!(replacement.is_none());
+        assert!(lease.begin_tx(&db).await.unwrap().is_none());
+    }
+
+    /// SQLite writer contention can delay renewal without losing the lease.
+    #[tokio::test]
+    async fn sqlite_renewal_reports_writer_contention() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = DatabaseConfig::default();
+        config.sqlite.file_path = dir.path().join("shared.db").to_string_lossy().into_owned();
+        let first = Db::connect(&config).await.unwrap();
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(
+                SqliteConnectOptions::new()
+                    .filename(&config.sqlite.file_path)
+                    .busy_timeout(Duration::ZERO),
+            )
+            .await
+            .unwrap();
+        let second = Db(Backend::Sqlite(pool));
+        let lease = claim(&first, "scan", 1, LEASE_DURATION)
+            .await
+            .unwrap()
+            .unwrap();
+
+        let writer = first.begin().await.unwrap();
+        assert_eq!(lease.renew(&second).await.unwrap(), LeaseRenewal::Contended);
+        writer.rollback().await.unwrap();
+        assert_eq!(lease.renew(&second).await.unwrap(), LeaseRenewal::Extended);
     }
 
     /// Verify that PostgreSQL rejects a run superseded by a new owner.

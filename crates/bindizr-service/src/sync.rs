@@ -9,13 +9,14 @@ use bindizr_core::model::sync::{
 };
 use bindizr_core::model::zone::Zone;
 use bindizr_db::LockLevel;
+use bindizr_db::system::JobState;
 use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::authorization::Caller;
 use crate::dns_client::soa::ProbeSoaError;
 use crate::error::ServiceError;
 use crate::types::{PaginatedResponse, SyncLogFilter, SyncLogResponse};
-use crate::{Context, Transaction, pagination, probe, secondary, text, zone};
+use crate::{Context, Transaction, pagination, probe, scheduler, secondary, text, zone};
 
 /// List incident history within the caller's readable zones.
 pub async fn list(
@@ -97,21 +98,24 @@ pub(crate) async fn reserve_notify_attempt_tx(
         .ok_or_else(|| ServiceError::invalid_input("no open synchronization incident"))?;
 
     let interval = cx.config().sync_log.interval_secs;
-    let at = Utc::now();
-    let stale_before = at - TimeDelta::seconds(3 * i64::from(interval));
     let observation = active.observation;
-    if interval == 0
-        || !zone.enabled
-        || !secondary.enabled
-        || observation.status != SecondaryStatus::Lagging
-        || observation.expected_serial != zone.serial
-        || observation.checked_at < stale_before
-    {
+    let current = interval > 0
+        && zone.enabled
+        && secondary.enabled
+        && observation.status == SecondaryStatus::Lagging
+        && observation.expected_serial == zone.serial
+        && scheduler::find_sync_state_tx(tx)
+            .await?
+            .is_some_and(|(state, now)| {
+                is_current_round(state, now, observation.round_serial, interval)
+            });
+    if !current {
         return Err(ServiceError::invalid_input(
             "the target has no current lagging observation",
         ));
     }
 
+    let at = Utc::now();
     if !bindizr_db::sync_log::update_notify_attempt_tx(tx, active.id, at).await? {
         return Err(ServiceError::invalid_input(
             "no open synchronization incident",
@@ -147,6 +151,44 @@ pub(crate) async fn withdraw_on_secondary_update_tx(
     Ok(())
 }
 
+/// A scheduled round and the completed round that can precede its observations.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Round {
+    serial: i64,
+    previous_serial: Option<i64>,
+}
+
+impl Round {
+    /// Carry observations across an uninterrupted scheduler interval.
+    pub(crate) fn from_state(state: JobState, interval: u32) -> Self {
+        let previous_serial = (state.last_completed_serial > 0
+            && state.last_completed_serial.checked_add(1) == Some(state.serial)
+            && within_round_gap(state.last_completed_at, state.started_at, interval))
+        .then_some(state.last_completed_serial);
+        Self {
+            serial: state.serial,
+            previous_serial,
+        }
+    }
+}
+
+/// Check the idle time between runs against the allowed scheduling gap.
+fn within_round_gap(completed_at: i64, next: i64, interval: u32) -> bool {
+    (0..=3 * i64::from(interval)).contains(&next.saturating_sub(completed_at))
+}
+
+/// Accept an observation from the current round or its continuous predecessor.
+fn is_current_round(state: JobState, now: i64, observed_serial: i64, interval: u32) -> bool {
+    if state.is_running(now) {
+        let round = Round::from_state(state, interval);
+        return observed_serial == round.serial || round.previous_serial == Some(observed_serial);
+    }
+    state.last_completed_serial > 0
+        && state.serial == state.last_completed_serial
+        && state.last_completed_serial == observed_serial
+        && within_round_gap(state.last_completed_at, now, interval)
+}
+
 /// Save a probe while the zone serial and registered target still match its inputs.
 pub(crate) async fn save_observation_tx(
     tx: &mut Transaction<'_>,
@@ -154,6 +196,7 @@ pub(crate) async fn save_observation_tx(
     secondary: &Secondary,
     answer: Result<Serial, ProbeSoaError>,
     now: DateTime<Utc>,
+    round: Round,
     config: &SyncLogConfig,
 ) -> Result<(), ServiceError> {
     let Some(zone) = bindizr_db::zone::get_tx(tx, zone.id, LockLevel::Shared)
@@ -172,7 +215,7 @@ pub(crate) async fn save_observation_tx(
     }
     let active = bindizr_db::sync_log::get_active_tx(tx, zone.id, secondary.id).await?;
     let previous = active.as_ref().map(|row| &row.observation);
-    let observed = observation(answer, zone.serial, previous, now, config);
+    let observed = observation(answer, zone.serial, previous, now, round);
     match (active, observed.first_abnormal_at) {
         (Some(row), None) if row.opened_at.is_some() => {
             bindizr_db::sync_log::update_recovery_tx(tx, row.id, now, observed.expected_serial)
@@ -209,18 +252,19 @@ fn observation(
     serial: Serial,
     previous: Option<&SyncObservation>,
     now: DateTime<Utc>,
-    config: &SyncLogConfig,
+    round: Round,
 ) -> SyncObservation {
-    let recent = previous.filter(|previous| {
-        now >= previous.checked_at
-            && now - previous.checked_at <= TimeDelta::seconds(3 * i64::from(config.interval_secs))
-    });
     let visible_serial = answer.as_ref().ok().copied();
     let status = probe::classify_soa(Some(serial), visible_serial);
     let matched = status == SecondaryStatus::InSync;
     let failed = visible_serial.is_none();
-    let same = recent.filter(|previous| previous.status == status);
+    let same = previous.filter(|previous| {
+        round.previous_serial == Some(previous.round_serial)
+            && now >= previous.checked_at
+            && previous.status == status
+    });
     SyncObservation {
+        round_serial: round.serial,
         checked_at: now,
         expected_serial: serial,
         visible_serial,
@@ -267,32 +311,66 @@ mod tests {
         })
     }
 
-    /// Verify that missing sampling time cannot confirm a continuous outage.
+    fn job_state(
+        serial: i64,
+        started_at: i64,
+        last_completed_serial: i64,
+        last_completed_at: i64,
+    ) -> JobState {
+        let mut state = JobState::default();
+        state.serial = serial;
+        state.started_at = started_at;
+        state.last_completed_serial = last_completed_serial;
+        state.last_completed_at = last_completed_at;
+        state
+    }
+
+    /// Three unanswered probes confirm an outage even when each round takes
+    /// three seconds and the idle interval is one second.
+    #[test]
+    fn observation_confirms_failures_across_slow_rounds() {
+        let config = SyncLogConfig {
+            interval_secs: 1,
+            ..SyncLogConfig::default()
+        };
+        let start = 1_800_000_000;
+        let serial = Serial::from(42);
+        let mut previous = None;
+        for number in 1..=3 {
+            let started_at = start + (number - 1) * 4;
+            let state = job_state(number, started_at, number - 1, started_at - 1);
+            let round = Round::from_state(state, config.interval_secs);
+            let now = DateTime::from_timestamp(started_at + 3, 0).unwrap();
+            let sample = observation(answer(None), serial, previous.as_ref(), now, round);
+            assert_eq!(sample.consecutive_failures, number);
+            assert_eq!(
+                is_persistent(&sample, sample.first_abnormal_at.unwrap(), &config),
+                number == 3,
+            );
+            previous = Some(sample);
+        }
+    }
+
+    /// A gap in rounds or in this target's observations breaks a failure streak.
     #[test]
     fn observation_resets_pending_failures_after_a_gap() {
-        let config = SyncLogConfig::default();
-        let now = Utc::now();
+        let start = 1_800_000_000;
         let serial = Serial::from(42);
-        let ok = observation(answer(Some(42)), serial, None, now, &config);
-        let failed = observation(
-            answer(None),
-            serial,
-            Some(&ok),
-            now + TimeDelta::minutes(1),
-            &config,
-        );
-        let again = observation(
-            answer(None),
-            serial,
-            Some(&failed),
-            now + TimeDelta::minutes(2),
-            &config,
-        );
-        assert_eq!(again.consecutive_failures, 2);
-        let later = now + TimeDelta::hours(1);
-        let gap = observation(answer(None), serial, Some(&again), later, &config);
-        assert_eq!(gap.consecutive_failures, 1);
-        assert_eq!(gap.first_abnormal_at, Some(later));
+        let round = Round::from_state(job_state(1, start, 0, 0), 1);
+        let checked_at = DateTime::from_timestamp(start + 3, 0).unwrap();
+        let failed = observation(answer(None), serial, None, checked_at, round);
+
+        for state in [
+            job_state(2, start + 7, 1, start + 3), // The idle gap exceeds the allowed wait.
+            job_state(3, start + 5, 1, start + 3), // The intervening round failed.
+            job_state(3, start + 8, 2, start + 7), // The intervening round skipped this target.
+        ] {
+            let round = Round::from_state(state, 1);
+            let now = DateTime::from_timestamp(state.started_at + 3, 0).unwrap();
+            let sample = observation(answer(None), serial, Some(&failed), now, round);
+            assert_eq!(sample.consecutive_failures, 1, "{state:?}");
+            assert_eq!(sample.first_abnormal_at, Some(now));
+        }
     }
 
     /// Verify that primary serial changes preserve the start of uninterrupted lag.
@@ -303,24 +381,36 @@ mod tests {
             ..SyncLogConfig::default()
         };
         let now = Utc::now();
-        let mut state = observation(answer(Some(41)), Serial::from(42), None, now, &config);
+        let first = Round {
+            serial: 1,
+            previous_serial: None,
+        };
+        let mut state = observation(answer(Some(41)), Serial::from(42), None, now, first);
         for i in 1..=2 {
+            let round = Round {
+                serial: i + 1,
+                previous_serial: Some(i),
+            };
             state = observation(
                 answer(Some(41)),
                 Serial::from(43),
                 Some(&state),
                 now + TimeDelta::minutes(i),
-                &config,
+                round,
             );
             assert_eq!(state.first_abnormal_at, Some(now));
             assert_eq!(is_persistent(&state, now, &config), i == 2);
         }
+        let recovered = Round {
+            serial: 4,
+            previous_serial: Some(3),
+        };
         let matched = observation(
             answer(Some(43)),
             Serial::from(43),
             Some(&state),
             now + TimeDelta::minutes(3),
-            &config,
+            recovered,
         );
         assert!(matched.first_abnormal_at.is_none());
     }

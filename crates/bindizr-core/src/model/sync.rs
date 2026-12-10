@@ -252,6 +252,7 @@ stored_sync_value!(SyncNotifyResult);
 /// Latest completed probe of a managed zone on one secondary.
 #[derive(Debug, Clone, PartialEq, Eq, FromRow)]
 pub struct SyncObservation {
+    pub round_serial: i64,
     pub checked_at: DateTime<Utc>,
     pub status: SecondaryStatus,
     pub expected_serial: Serial,

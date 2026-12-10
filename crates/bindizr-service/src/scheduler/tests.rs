@@ -52,9 +52,9 @@ async fn lease_loss_drains_committed_work() {
     successor.finish(cx.db(), true).await.unwrap();
 }
 
-/// Verify that a superseded prune rolls back and its successor can commit.
+/// Verify that only the current owner may prune zone history.
 #[tokio::test]
-async fn stale_run_rolls_back_zone_history_prune() {
+async fn stale_run_cannot_prune_zone_history() {
     let (cx, _) = context(0).await;
     let caller = Caller::socket();
     let zone_name = zone::normalize_name("prune.example").unwrap();
@@ -97,11 +97,20 @@ async fn stale_run_rolls_back_zone_history_prune() {
 
     for (lease, committed) in [(previous, false), (successor, true)] {
         let run = Run::new(lease, CancellationToken::new());
-        let message = "failed to prune zone history";
-        let mut tx = crate::transaction::begin_tx(&cx, message).await.unwrap();
-        let pruned = zone::history::prune_by_zone_id_tx(&mut tx, zone_id, cutoff).await;
-        assert_eq!(pruned.as_ref().unwrap().version_rows, 1);
-        let result = run.finish_tx(tx, pruned, message).await.unwrap();
+        let result = match run
+            .begin_tx(cx.db(), "failed to prune zone history")
+            .await
+            .unwrap()
+        {
+            Some(mut tx) => {
+                let pruned = zone::history::prune_by_zone_id_tx(tx.transaction(), zone_id, cutoff)
+                    .await
+                    .unwrap();
+                assert_eq!(pruned.version_rows, 1);
+                tx.finish(Ok(pruned)).await.unwrap()
+            }
+            None => None,
+        };
         assert_eq!(result.is_some(), committed);
         let versions =
             bindizr_db::zone_version::count_by_filter(cx.db(), zone_id, VersionFilter::All)
@@ -116,6 +125,33 @@ async fn stale_run_rolls_back_zone_history_prune() {
             }
         );
     }
+}
+
+/// Verify that a SQLite heartbeat skips an in-flight mutation and can renew after it.
+#[tokio::test]
+async fn sqlite_heartbeat_defers_during_its_own_write() {
+    let (cx, _) = context(0).await;
+    let db = cx.db();
+    let lease = bindizr_db::system::claim(db, Job::Dnssec.as_str(), 1, LEASE_DURATION)
+        .await
+        .unwrap()
+        .unwrap();
+    let run = Run::new(lease, CancellationToken::new());
+    let tx = run
+        .begin_tx(db, "failed to write test transaction")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        time::timeout(Duration::from_secs(1), run.renew(db))
+            .await
+            .unwrap()
+            .unwrap(),
+        LeaseRenewal::Contended,
+    );
+    let committed = tx.finish(Ok(())).await.unwrap();
+    assert_eq!(committed, Some(()));
+    assert_eq!(run.renew(db).await.unwrap(), LeaseRenewal::Extended);
 }
 
 /// Build real service state and its reload channel over a disposable SQLite database.

@@ -171,6 +171,9 @@ bindizr notify --zone example.com --secondary ns2
 
 A serial mismatch opens one incident after the configured grace period. A persistent
 SOA lookup failure opens one after the configured number of consecutive failures.
+A new observation can carry forward the previous completed round's failure
+streak or grace period. The gap is measured from that round's completion to
+the current round's start.
 Only an authoritative match closes it as recovered. Disabling a target, renaming
 its zone, or changing its configured secondary address closes the incident as withdrawn.
 Deleting the zone or secondary removes its monitoring data. An observation gap
