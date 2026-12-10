@@ -1,4 +1,4 @@
-//! Request access log selection and retention.
+//! Request access log selection and age limit.
 
 use std::fmt;
 use std::str::FromStr;

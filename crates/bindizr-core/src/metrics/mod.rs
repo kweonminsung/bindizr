@@ -53,6 +53,8 @@ pub struct Metrics {
     pub dnssec_rrsigs_expiring_total: IntGauge,
     pub dnssec_rrsigs_expired_total: IntGauge,
     dnssec_scheduler_runs_total: IntCounterVec,
+    zone_history_scheduler_runs_total: IntCounterVec,
+    log_scheduler_runs_total: IntCounterVec,
     zone_cache_lookups_total: IntCounterVec,
     zone_cache_evictions_total: IntCounter,
     zone_cache_records: IntGauge,
@@ -79,6 +81,21 @@ fn register<C: Collector + Clone + 'static>(
     registry
         .register(Box::new(collector.clone()))
         .map_err(RegisterMetricsError)
+}
+
+/// Register a scheduler counter with all its result labels initialized to zero.
+fn register_scheduler_runs(
+    registry: &Registry,
+    name: &str,
+    help: &str,
+) -> Result<IntCounterVec, RegisterMetricsError> {
+    let counter =
+        IntCounterVec::new(Opts::new(name, help), &["result"]).map_err(RegisterMetricsError)?;
+    register(registry, &counter)?;
+    for result in SchedulerResult::ALL {
+        counter.with_label_values(&[result.as_str()]);
+    }
+    Ok(counter)
 }
 
 impl Metrics {
@@ -219,8 +236,7 @@ impl Metrics {
         let pruned_rows_total = IntCounterVec::new(
             Opts::new(
                 "bindizr_pruned_rows_total",
-                "Rows the retention pass deleted, by table; a rate of zero while zones keep \
-                 changing means the record change history is growing without bound",
+                "Rows deleted by scheduled pruning, by table.",
             ),
             &["table"],
         )
@@ -268,15 +284,21 @@ impl Metrics {
         .map_err(RegisterMetricsError)?;
         register(&registry, &dnssec_rrsigs_expired_total)?;
 
-        let dnssec_scheduler_runs_total = IntCounterVec::new(
-            Opts::new(
-                "bindizr_dnssec_scheduler_runs_total",
-                "Hourly DNSSEC scheduler passes, by outcome.",
-            ),
-            &["result"],
-        )
-        .map_err(RegisterMetricsError)?;
-        register(&registry, &dnssec_scheduler_runs_total)?;
+        let dnssec_scheduler_runs_total = register_scheduler_runs(
+            &registry,
+            "bindizr_dnssec_scheduler_runs_total",
+            "DNSSEC scheduler passes, by outcome.",
+        )?;
+        let zone_history_scheduler_runs_total = register_scheduler_runs(
+            &registry,
+            "bindizr_zone_history_scheduler_runs_total",
+            "Zone history pruning passes, by outcome.",
+        )?;
+        let log_scheduler_runs_total = register_scheduler_runs(
+            &registry,
+            "bindizr_log_scheduler_runs_total",
+            "Log pruning passes, by outcome.",
+        )?;
 
         let zone_cache_lookups_total = IntCounterVec::new(
             Opts::new(
@@ -330,10 +352,6 @@ impl Metrics {
             notify_sent_total.with_label_values(&[result.as_str()]);
         }
 
-        for result in SchedulerResult::ALL {
-            dnssec_scheduler_runs_total.with_label_values(&[result.as_str()]);
-        }
-
         for table in PrunedTable::ALL {
             pruned_rows_total.with_label_values(&[table.as_str()]);
         }
@@ -364,6 +382,8 @@ impl Metrics {
             dnssec_rrsigs_expiring_total,
             dnssec_rrsigs_expired_total,
             dnssec_scheduler_runs_total,
+            zone_history_scheduler_runs_total,
+            log_scheduler_runs_total,
             zone_cache_lookups_total,
             zone_cache_evictions_total,
             zone_cache_records,
@@ -419,14 +439,14 @@ impl Metrics {
             .inc_by(version_rows);
     }
 
-    /// Count the activity log rows the retention pass pruned.
+    /// Count pruned activity log rows.
     pub fn track_pruned_activity_log_rows(&self, rows: u64) {
         self.pruned_rows_total
             .with_label_values(&[PrunedTable::Activity.as_str()])
             .inc_by(rows);
     }
 
-    /// Count the access log rows the retention pass pruned.
+    /// Count pruned access log rows.
     pub fn track_pruned_access_log_rows(&self, rows: u64) {
         self.pruned_rows_total
             .with_label_values(&[PrunedTable::Access.as_str()])
@@ -438,10 +458,17 @@ impl Metrics {
         self.access_log_dropped_total.inc();
     }
 
-    /// Count the transfer log rows the retention pass pruned.
+    /// Count pruned transfer log rows.
     pub fn track_pruned_transfer_log_rows(&self, rows: u64) {
         self.pruned_rows_total
             .with_label_values(&[PrunedTable::Transfer.as_str()])
+            .inc_by(rows);
+    }
+
+    /// Count pruned closed synchronization incidents.
+    pub fn track_pruned_sync_log_rows(&self, rows: u64) {
+        self.pruned_rows_total
+            .with_label_values(&[PrunedTable::Sync.as_str()])
             .inc_by(rows);
     }
 
@@ -453,6 +480,20 @@ impl Metrics {
     /// Count a DNSSEC scheduler pass result.
     pub fn track_dnssec_scheduler(&self, result: SchedulerResult) {
         self.dnssec_scheduler_runs_total
+            .with_label_values(&[result.as_str()])
+            .inc();
+    }
+
+    /// Count a zone history pruning pass result.
+    pub fn track_zone_history_scheduler(&self, result: SchedulerResult) {
+        self.zone_history_scheduler_runs_total
+            .with_label_values(&[result.as_str()])
+            .inc();
+    }
+
+    /// Count a log pruning pass result.
+    pub fn track_log_scheduler(&self, result: SchedulerResult) {
+        self.log_scheduler_runs_total
             .with_label_values(&[result.as_str()])
             .inc();
     }

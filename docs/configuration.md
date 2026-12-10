@@ -24,7 +24,7 @@ rejected and the current configuration stays active.
 
 | Settings | Reload behavior |
 | --- | --- |
-| `[logging]`, `[history]`, `[activity_log]`, `[access_log]`, `[transfer_log]`, and `[dns]` except the settings below | Reloadable |
+| `[logging]`, `[history]`, `[activity_log]`, `[access_log]`, `[transfer_log]`, `[sync_log]`, and `[dns]` except the settings below | Reloadable |
 | `[api]`, `[database]`, `[dns.tls]`, `dns.listen_addr`, `dns.listen_port`, `dns.catalog_zone_name`, `dns.tcp_max_connections` | Restart required |
 | The certificate and key files `[api.tls]` and `[dns.tls]` name | Re-read on reload, so a renewed pair serves without a restart; the paths stay fixed |
 
@@ -181,7 +181,7 @@ A variable is `BINDIZR_` plus the key's path in upper case with `_` for `.`:
 | `BINDIZR_DNS_LISTEN_PORT` | `dns.listen_port` | |
 | `BINDIZR_DNS_CATALOG_ZONE_NAME` | `dns.catalog_zone_name` | every secondary names the same zone in its own configuration |
 | `BINDIZR_DNS_NSUPDATE_TSIG_REQUIRED` | `dns.nsupdate.tsig_required` | `true` or `false`; `false` is testing only; see [nsupdate](cli/nsupdate.md#unsigned-requests) |
-| `BINDIZR_DNS_SCHEDULER_INTERVAL_SECS` | `dns.scheduler_interval_secs` | `0` runs no scheduler pass on this instance |
+| `BINDIZR_DNS_SCHEDULER_INTERVAL_SECS` | `dns.scheduler_interval_secs` | `0` disables DNSSEC, zone history, and log maintenance on this instance |
 | `BINDIZR_DNS_NOTIFY_BATCH_MS` | `dns.notify.batch_ms` | see [Batching NOTIFY](configuration/advanced.md#batching-notify) |
 | `BINDIZR_DNS_NOTIFY_RETRIES` | `dns.notify.retries` | |
 | `BINDIZR_DNS_NOTIFY_TIMEOUT_SECS` | `dns.notify.timeout_secs` | also bounds the SOA probes of `zone status` and the parent-NS queries of `dnssec check-ds` |
@@ -203,6 +203,7 @@ A variable is `BINDIZR_` plus the key's path in upper case with `_` for `.`:
 | `BINDIZR_ACTIVITY_LOG_MAX_DAYS` | `activity_log.max_days` | `0` keeps the activity log forever |
 | `BINDIZR_ACCESS_LOG_SAVE` | `access_log.save` | `all`, `denied`, or `none` |
 | `BINDIZR_ACCESS_LOG_MAX_DAYS` | `access_log.max_days` | `0` keeps the access log forever |
+| `BINDIZR_SYNC_LOG_MAX_DAYS` | `sync_log.max_days` | `0` keeps closed incidents forever |
 | `BINDIZR_TRANSFER_LOG_SAVE` | `transfer_log.save` | `all`, `unserved`, or `none` |
 | `BINDIZR_TRANSFER_LOG_MAX_DAYS` | `transfer_log.max_days` | `0` keeps the transfer log forever |
 | `BINDIZR_LOGGING_LEVEL` | `logging.level` | `error`, `warn`, `info`, `debug`, or `trace` |
@@ -221,3 +222,10 @@ and take effect on the next NOTIFY or transfer — see
 
 When to batch NOTIFY and how to size the transfer cache is in
 [Advanced Configuration](configuration/advanced.md).
+
+## Periodic maintenance
+
+Replicas sharing a database coordinate three independent jobs in the `system`
+table. DNSSEC, zone history, and log maintenance use `dns.scheduler_interval_secs`.
+Use the same interval and
+`max_days` values across replicas participating in the same job.

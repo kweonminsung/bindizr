@@ -1,7 +1,7 @@
 use bindizr_core::model::access_log::{AccessLog, AccessResult, AccessSource};
 use bindizr_core::model::change::ChangeActor;
 use chrono::{DateTime, Utc};
-use sqlx::{AssertSqlSafe, Pool, Postgres};
+use sqlx::{AssertSqlSafe, Pool, Postgres, Transaction};
 
 use crate::access_log::AccessLogFilter;
 use crate::error::DatabaseError;
@@ -111,15 +111,13 @@ pub(crate) async fn count_by_filter(
 }
 
 /// Prune the rows made before `cutoff`, returning how many.
-pub(crate) async fn prune_older_than(
-    pool: &Pool<Postgres>,
+pub(crate) async fn prune_older_than_tx(
+    tx: &mut Transaction<'_, Postgres>,
     cutoff: DateTime<Utc>,
 ) -> Result<u64, DatabaseError> {
-    let mut connection = pool.acquire().await?;
-
     let result = sqlx::query("DELETE FROM access_log WHERE requested_at < $1")
         .bind(cutoff)
-        .execute(&mut *connection)
+        .execute(&mut **tx)
         .await?;
 
     Ok(result.rows_affected())

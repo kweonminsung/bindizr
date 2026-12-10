@@ -136,13 +136,13 @@ fn push_filters(query: &mut QueryBuilder<Sqlite>, filter: &ActivityLogFilter) {
 }
 
 /// Prune activity log rows before the cutoff.
-pub(crate) async fn prune_older_than(
-    pool: &Pool<Sqlite>,
+pub(crate) async fn prune_older_than_tx(
+    tx: &mut Transaction<'_, Sqlite>,
     cutoff: DateTime<Utc>,
 ) -> Result<u64, DatabaseError> {
     let result = sqlx::query("DELETE FROM activity_log WHERE created_at < ?")
         .bind(cutoff)
-        .execute(pool)
+        .execute(&mut **tx)
         .await?;
 
     Ok(result.rows_affected())

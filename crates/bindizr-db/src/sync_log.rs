@@ -236,7 +236,7 @@ pub async fn update_notify_result(
     }
 }
 
-/// Remove only closed incidents older than the retention cutoff.
+/// Remove only closed incidents older than the cutoff.
 pub async fn prune_older_than_tx(
     tx: &mut Transaction<'_>,
     cutoff: DateTime<Utc>,

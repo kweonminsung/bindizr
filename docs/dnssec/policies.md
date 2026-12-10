@@ -52,12 +52,10 @@ installation's defaults.
 
 Signatures are valid for the policy's `signature_validity_days` (default 14)
 and renewed once fewer than `signature_refresh_days` (default 5) remain; the
-scheduler pass handles this with no operator action. Every instance runs the
-whole pass, so a deployment of several can set
-`dns.scheduler_interval_secs = 0` on all but one — at least one must keep
-it, or signatures expire. `bindizr dnssec
-sign example.com` forces a full re-sign if stored signatures are ever
-doubted.
+DNSSEC scheduler handles this automatically. Replicas sharing a database
+coordinate each run and take over when its lease expires. Keep
+`dns.scheduler_interval_secs` positive on the replicas that should participate.
+`bindizr dnssec sign example.com` forces a full re-sign.
 
 Use `bindizr dnssec status example.com` to inspect the policy currently
 applied to a zone. Remove an unused custom policy with

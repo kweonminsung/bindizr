@@ -1,23 +1,52 @@
-//! The periodic scheduler pass: history and log retention, signature refresh, and
-//! the rollover steps that advance on deadlines rather than operator action.
+//! Schedule daemon jobs across replicas sharing a database.
 
+mod dnssec;
+mod logs;
+mod zone_history;
+
+use std::future::Future;
 use std::sync::Arc;
 
-use bindizr_core::metrics::SchedulerResult;
-use bindizr_core::model::dnssec_key::{DnssecKeyRole, DnssecKeyState};
-use bindizr_core::model::zone::ZoneId;
+use bindizr_core::metrics::{Metrics, SchedulerResult};
+use bindizr_db::Db;
+use bindizr_db::system::Lease;
 use chrono::{DateTime, Duration, Utc};
 use tokio::sync::watch::Receiver;
-use tokio::task::{JoinHandle, JoinSet};
+use tokio::task::JoinHandle;
 use tokio::time;
-use tokio::time::{Interval, MissedTickBehavior};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use crate::dnssec::maintenance;
-use crate::zone::history;
-use crate::{Context, notify};
+use crate::error::ServiceError;
+use crate::{Context, Transaction, transaction};
 
-/// A scheduler task whose current pass finishes before shutdown returns.
+/// Independently scheduled work and its stable key in the system table.
+#[derive(Debug, Clone, Copy)]
+enum Job {
+    Dnssec,
+    ZoneHistory,
+    Log,
+}
+
+impl Job {
+    /// Return the job's key in the system table.
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Dnssec => "dnssec",
+            Self::ZoneHistory => "zone_history",
+            Self::Log => "log",
+        }
+    }
+
+    fn track_result(self, metrics: &Metrics, result: SchedulerResult) {
+        match self {
+            Self::Dnssec => metrics.track_dnssec_scheduler(result),
+            Self::ZoneHistory => metrics.track_zone_history_scheduler(result),
+            Self::Log => metrics.track_log_scheduler(result),
+        }
+    }
+}
+
+/// A scheduler task whose maintenance passes finish before shutdown returns.
 #[derive(Debug)]
 pub struct SchedulerWorker {
     task: JoinHandle<()>,
@@ -32,57 +61,23 @@ impl SchedulerWorker {
     }
 }
 
-/// Start the periodic scheduler on its own task. A zero period leaves the
-/// worker idle until a reload names one.
-pub fn spawn(cx: Arc<Context>, mut period_rx: Receiver<u64>) -> SchedulerWorker {
-    let mut period = *period_rx.borrow();
+/// Start DNSSEC, zone history, and log jobs with a reloadable interval.
+pub fn spawn(cx: Arc<Context>, period_rx: Receiver<u64>) -> SchedulerWorker {
+    let period = *period_rx.borrow();
 
     if period == 0 {
-        log::info!("Scheduler disabled by dns.scheduler_interval_secs = 0");
+        log::info!("Maintenance disabled by dns.scheduler_interval_secs = 0");
     }
 
     let stop = CancellationToken::new();
     let stop_on_drop = stop.clone().drop_guard();
 
     let task = tokio::spawn(async move {
-        let mut interval = scheduler_interval(period);
-
-        loop {
-            tokio::select! {
-                biased;
-                () = stop.cancelled() => break,
-
-                _ = interval.tick(), if period != 0 => {}
-
-                changed = period_rx.changed() => {
-                    if changed.is_err() {
-                        break;
-                    }
-
-                    // Rebuild here rather than after the old period elapses,
-                    // which a shortened interval would otherwise wait out.
-                    let reloaded = *period_rx.borrow_and_update();
-
-                    if reloaded != period {
-                        period = reloaded;
-                        interval = scheduler_interval(period);
-                    }
-
-                    continue;
-                }
-            }
-
-            // A panic in the pass would otherwise unwind the scheduler itself.
-            let pass_cx = cx.clone();
-
-            if let Err(error) =
-                tokio::spawn(async move { run_scheduler_pass(&pass_cx).await }).await
-            {
-                log::error!("Scheduler pass did not finish: {error:?}");
-                cx.metrics()
-                    .track_dnssec_scheduler(SchedulerResult::Panicked);
-            }
-        }
+        tokio::join!(
+            run_periodic(&cx, Job::Dnssec, period_rx.clone(), &stop),
+            run_periodic(&cx, Job::ZoneHistory, period_rx.clone(), &stop),
+            run_periodic(&cx, Job::Log, period_rx, &stop),
+        );
     });
 
     SchedulerWorker {
@@ -91,296 +86,157 @@ pub fn spawn(cx: Arc<Context>, mut period_rx: Receiver<u64>) -> SchedulerWorker 
     }
 }
 
-/// Create the scheduler timer; a zero period never ticks, and `spawn` guards
-/// the arm so a disabled scheduler waits only for a reload.
-fn scheduler_interval(period_secs: u64) -> Interval {
-    let mut interval = time::interval(time::Duration::from_secs(period_secs.max(1)));
-    interval.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    interval
+/// Try to claim work immediately, after reload, and while another replica is working.
+async fn run_periodic(
+    cx: &Arc<Context>,
+    job: Job,
+    mut period_rx: Receiver<u64>,
+    stop: &CancellationToken,
+) {
+    while !stop.is_cancelled() {
+        let period = *period_rx.borrow_and_update();
+        if period > 0 {
+            let pass_cx = Arc::clone(cx);
+            let result = tokio::spawn(async move {
+                let Some(lease) =
+                    bindizr_db::system::claim(pass_cx.db(), job.as_str(), period).await?
+                else {
+                    return Ok(None);
+                };
+                let run = Run::new(lease, CancellationToken::new());
+                run_leased(pass_cx.db(), &run, async {
+                    let result = match job {
+                        Job::Dnssec => dnssec::maintain(&pass_cx, &run).await,
+                        Job::ZoneHistory => zone_history::prune(&pass_cx, &run).await,
+                        Job::Log => logs::prune(&pass_cx, &run).await,
+                    };
+                    Ok((!run.is_cancelled()).then_some(result))
+                })
+                .await
+            })
+            .await;
+            match result {
+                Ok(Ok(Some(result))) => job.track_result(cx.metrics(), result),
+                Ok(Ok(None)) => {}
+                Ok(Err(error)) => {
+                    log::error!("Scheduler {} failed: {error:?}", job.as_str());
+                    job.track_result(cx.metrics(), SchedulerResult::Failed);
+                }
+                Err(error) => {
+                    log::error!("Scheduler {} did not finish: {error:?}", job.as_str());
+                    job.track_result(cx.metrics(), SchedulerResult::Panicked);
+                }
+            }
+        }
+
+        tokio::select! {
+            biased;
+            () = stop.cancelled() => break,
+            changed = period_rx.changed() => {
+                if changed.is_err() {
+                    break;
+                }
+            }
+            () = time::sleep(time::Duration::from_secs(period.clamp(1, 5))),
+                if period != 0 => {}
+        }
+    }
 }
 
-/// Return a representable cutoff when retention is enabled.
-fn retention_cutoff(max_days: u32) -> Option<DateTime<Utc>> {
+fn pass_result(failed: bool) -> SchedulerResult {
+    if failed {
+        SchedulerResult::Failed
+    } else {
+        SchedulerResult::Ok
+    }
+}
+
+/// Return a representable cutoff when pruning is enabled.
+fn prune_cutoff(max_days: u32) -> Option<DateTime<Utc>> {
     if max_days == 0 {
         return None;
     }
 
-    Utc::now().checked_sub_signed(Duration::days(i64::from(max_days)))
+    Utc::now().checked_sub_signed(Duration::try_days(i64::from(max_days))?)
 }
 
-/// Run one scheduler pass: record change retention, signature refresh, and rollover
-/// advancement. Failures are logged, never fatal.
-async fn run_scheduler_pass(cx: &Arc<Context>) {
-    let config = cx.config();
-    let mut failed = false;
-    // Each changed zone's NOTIFY runs beside the pass, so one silent secondary
-    // cannot hold later zones behind its ACK/retry wait (RFC 1996, Section 4.3);
-    // the pass ends only once every NOTIFY has.
-    let mut notifies = JoinSet::new();
+/// Share one claimed run and its cancellation with the job's tasks.
+#[derive(Debug, Clone)]
+struct Run {
+    lease: Lease,
+    stop: CancellationToken,
+}
 
-    // Bound retained IXFR and rollback history before maintaining signed zones,
-    // one zone per transaction under its lock, like every other step here.
-    if let Some(cutoff) = retention_cutoff(config.history.max_days) {
-        match bindizr_db::zone::list_all(cx.db()).await {
-            Ok(zones) => {
-                let (mut record_change_rows, mut version_rows) = (0u64, 0u64);
-
-                for zone in zones {
-                    match history::prune_by_zone_id(cx, zone.id, cutoff).await {
-                        Ok(pruned) => {
-                            record_change_rows += pruned.record_change_rows;
-                            version_rows += pruned.version_rows;
-                        }
-                        Err(error) => {
-                            failed = true;
-                            log::error!(
-                                "Zone history pruning for zone id {} failed: {error:?}",
-                                zone.id
-                            );
-                        }
-                    }
-                }
-
-                cx.metrics().track_pruned_rows(record_change_rows, version_rows);
-
-                if record_change_rows > 0 || version_rows > 0 {
-                    log::info!("Pruned {record_change_rows} record change rows and {version_rows} version rows");
-                }
-            }
-            Err(error) => {
-                failed = true;
-                log::error!("Zone history pruning scan failed: {error:?}");
-            }
-        }
+impl Run {
+    fn new(lease: Lease, stop: CancellationToken) -> Self {
+        Self { lease, stop }
     }
 
-    if let Some(cutoff) = retention_cutoff(config.activity_log.max_days) {
-        match bindizr_db::activity_log::prune_older_than(cx.db(), cutoff).await {
-            Ok(pruned) => {
-                cx.metrics().track_pruned_activity_log_rows(pruned);
-                if pruned > 0 {
-                    log::info!("Pruned {pruned} activity log rows");
-                }
-            }
-            Err(error) => {
-                failed = true;
-                log::error!("Activity log pruning failed: {error:?}");
-            }
-        }
+    /// Return whether this run should stop starting work.
+    fn is_cancelled(&self) -> bool {
+        self.stop.is_cancelled()
     }
 
-    // One statement bounds the access log too.
-    if let Some(cutoff) = retention_cutoff(config.access_log.max_days) {
-        match bindizr_db::access_log::prune_older_than(cx.db(), cutoff).await {
-            Ok(pruned) => {
-                cx.metrics().track_pruned_access_log_rows(pruned);
-                if pruned > 0 {
-                    log::info!("Pruned {pruned} access log rows");
-                }
+    /// Commit an applied change while its run owns the lease. A successor must
+    /// wait for the state-row lock to be released by the transaction.
+    async fn finish_tx<T>(
+        &self,
+        mut tx: Transaction<'static>,
+        result: Result<T, ServiceError>,
+        message: &'static str,
+    ) -> Result<Option<T>, ServiceError> {
+        let value = match result {
+            Ok(value) => value,
+            Err(error) => return transaction::finish_tx(tx, Err(error), message).await,
+        };
+        let current = if self.is_cancelled() {
+            Ok(false)
+        } else {
+            self.lease.check_tx(&mut tx).await
+        };
+
+        match current {
+            Ok(true) => transaction::finish_tx(tx, Ok(Some(value)), message).await,
+            Ok(false) => {
+                self.stop.cancel();
+                tx.rollback()
+                    .await
+                    .map_err(|error| ServiceError::internal_with_source(message, error))?;
+                Ok(None)
             }
-            Err(error) => {
-                failed = true;
-                log::error!("Access log pruning failed: {error:?}");
-            }
+            Err(error) => transaction::finish_tx(tx, Err(error.into()), message).await,
         }
     }
+}
 
-    // One statement bounds the transfer log too; the newest row of each
-    // client address and zone outlives the cutoff as its last transfer.
-    if let Some(cutoff) = retention_cutoff(config.transfer_log.max_days) {
-        match bindizr_db::transfer_log::prune_older_than(cx.db(), cutoff).await {
-            Ok(pruned) => {
-                cx.metrics().track_pruned_transfer_log_rows(pruned);
-                if pruned > 0 {
-                    log::info!("Pruned {pruned} transfer log rows");
-                }
-            }
-            Err(error) => {
-                failed = true;
-                log::error!("Transfer log pruning failed: {error:?}");
-            }
-        }
-    }
-
-    // Refresh expiring signatures even when the zone's user records have not changed.
-    match bindizr_db::dnssec_record::list_zone_ids_expiring_within_refresh(cx.db(), Utc::now())
-        .await
-    {
-        Ok(zone_ids) => {
-            for zone_id in zone_ids {
-                match maintenance::resign_zone_by_zone_id(cx, zone_id).await {
-                    Ok(Some(zone_name)) => {
-                        log::info!("Re-signed zone {zone_name} ahead of signature expiry");
-                        let cx = Arc::clone(cx);
-                        notifies.spawn(async move {
-                            notify::send_after_commit(&cx, &zone_name).await;
-                        });
-                    }
-                    Ok(None) => {}
-                    Err(error) => {
-                        failed = true;
-                        log::error!("Re-signing zone id {zone_id} failed: {error:?}");
-                    }
-                }
+/// Stop starting mutations on lease loss and drain work that already committed.
+async fn run_leased<T>(
+    db: &Db,
+    run: &Run,
+    work: impl Future<Output = Result<Option<T>, ServiceError>>,
+) -> Result<Option<T>, ServiceError> {
+    let renew = async {
+        let heartbeat = time::Duration::from_secs(15);
+        let mut ticks = time::interval_at(time::Instant::now() + heartbeat, heartbeat);
+        loop {
+            ticks.tick().await;
+            if !run.lease.renew(db).await? {
+                return Err(ServiceError::internal("scheduler execution right expired"));
             }
         }
-        Err(error) => {
-            failed = true;
-            log::error!("Re-signing scan failed: {error:?}");
+    };
+
+    tokio::pin!(work);
+    let result = tokio::select! {
+        result = renew => {
+            run.stop.cancel();
+            work.await?;
+            return result;
         }
-    }
-
-    // ZSK rollover needs no parent interaction, so a policy lifetime lets
-    // the scheduler start it too; CSK rollover stays the operator's.
-    match bindizr_db::dnssec_key::list_zone_ids_by_role_and_state_entered_beyond_zsk_lifetime(
-        cx.db(),
-        DnssecKeyRole::Zsk,
-        DnssecKeyState::Active,
-        Utc::now(),
-    )
-    .await
-    {
-        Ok(zone_ids) => {
-            for zone_id in zone_ids {
-                match maintenance::start_zsk_rollover_by_zone_id(cx, zone_id).await {
-                    Ok(Some(zone_name)) => {
-                        log::info!("Started scheduled ZSK rollover for zone {zone_name}");
-                        let cx = Arc::clone(cx);
-                        notifies.spawn(async move {
-                            notify::send_after_commit(&cx, &zone_name).await;
-                        });
-                    }
-                    Ok(None) => {}
-                    Err(error) => {
-                        failed = true;
-                        log::error!(
-                            "Scheduled ZSK rollover for zone id {zone_id} failed: {error:?}"
-                        );
-                    }
-                }
-            }
-        }
-        Err(error) => {
-            failed = true;
-            log::error!("ZSK lifetime scan failed: {error:?}");
-        }
-    }
-
-    // The hold-down stamped at publication is the only gate ZSK promotion has.
-    match bindizr_db::dnssec_key::list_by_state_eligible_before(
-        cx.db(),
-        DnssecKeyState::Published,
-        Utc::now(),
-    )
-    .await
-    {
-        Ok(keys) => {
-            // Keys arrive ordered by zone id, so dedup() leaves one entry per zone.
-            let mut zone_ids: Vec<ZoneId> = keys
-                .iter()
-                .filter(|key| key.role == DnssecKeyRole::Zsk)
-                .map(|key| key.zone_id)
-                .collect();
-            zone_ids.dedup();
-
-            for zone_id in zone_ids {
-                match maintenance::promote_zsks_by_zone_id(cx, zone_id).await {
-                    Ok(Some(zone_name)) => {
-                        log::info!("Promoted pre-published ZSK for zone {zone_name}");
-                        let cx = Arc::clone(cx);
-                        notifies.spawn(async move {
-                            notify::send_after_commit(&cx, &zone_name).await;
-                        });
-                    }
-                    Ok(None) => {}
-                    Err(error) => {
-                        failed = true;
-                        log::error!("ZSK promotion for zone id {zone_id} failed: {error:?}");
-                    }
-                }
-            }
-
-            // SEP promotion requires parent DS confirmation; CDS-aware parents
-            // may install the published DS automatically.
-            let mut zone_ids: Vec<ZoneId> = keys
-                .iter()
-                .filter(|key| key.role.is_sep())
-                .map(|key| key.zone_id)
-                .collect();
-            zone_ids.dedup();
-
-            for zone_id in zone_ids {
-                match maintenance::promote_sep_keys_by_zone_id(cx, zone_id).await {
-                    Ok(Some(zone_name)) => {
-                        log::info!(
-                            "Promoted pre-published SEP key for zone {zone_name}: the parent serves its DS"
-                        );
-                        let cx = Arc::clone(cx);
-                        notifies.spawn(async move {
-                            notify::send_after_commit(&cx, &zone_name).await;
-                        });
-                    }
-                    Ok(None) => {}
-                    Err(error) => {
-                        failed = true;
-                        log::error!("SEP key promotion for zone id {zone_id} failed: {error:?}");
-                    }
-                }
-            }
-        }
-        Err(error) => {
-            failed = true;
-            log::error!("Rollover promotion scan failed: {error:?}");
-        }
-    }
-
-    // Remove retired keys after the hold-down for cached signed data has elapsed.
-    match bindizr_db::dnssec_key::list_by_state_eligible_before(
-        cx.db(),
-        DnssecKeyState::Retired,
-        Utc::now(),
-    )
-    .await
-    {
-        Ok(keys) => {
-            // Keys arrive ordered by zone id, so dedup() leaves one entry per zone.
-            let mut zone_ids: Vec<ZoneId> = keys.iter().map(|key| key.zone_id).collect();
-            zone_ids.dedup();
-
-            for zone_id in zone_ids {
-                match maintenance::prune_retired_keys_by_zone_id(cx, zone_id).await {
-                    Ok(Some(zone_name)) => {
-                        log::info!("Removed retired DNSSEC key(s) for zone {zone_name}");
-                        let cx = Arc::clone(cx);
-                        notifies.spawn(async move {
-                            notify::send_after_commit(&cx, &zone_name).await;
-                        });
-                    }
-                    Ok(None) => {}
-                    Err(error) => {
-                        failed = true;
-                        log::error!("Retired-key removal for zone id {zone_id} failed: {error:?}");
-                    }
-                }
-            }
-        }
-        Err(error) => {
-            failed = true;
-            log::error!("Retired-key scan failed: {error:?}");
-        }
-    }
-
-    while let Some(result) = notifies.join_next().await {
-        if let Err(error) = result {
-            log::error!("Scheduler NOTIFY task failed: {error:?}");
-        }
-    }
-
-    cx.metrics().track_dnssec_scheduler(if failed {
-        SchedulerResult::Failed
-    } else {
-        SchedulerResult::Ok
-    });
+        result = &mut work => result,
+    };
+    run.lease.finish(db, matches!(result, Ok(Some(_)))).await?;
+    result
 }
 
 #[cfg(test)]

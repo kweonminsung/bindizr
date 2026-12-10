@@ -1,7 +1,7 @@
 //! Zone serial history: version listing, rewinding the records to a serial,
 //! and serial-based rollback.
 
-mod retention;
+mod prune;
 mod rewind;
 
 use std::collections::{HashMap, HashSet};
@@ -16,7 +16,7 @@ use bindizr_core::model::zone::Zone;
 use bindizr_core::model::zone_version::VersionFilter;
 use bindizr_db::LockLevel;
 use chrono::Utc;
-pub(crate) use retention::prune_by_zone_id;
+pub(crate) use prune::prune_by_zone_id_tx;
 
 use crate::authorization::Caller;
 use crate::error::ServiceError;

@@ -1,4 +1,4 @@
-//! Zone version and incremental transfer retention.
+//! Age limit for saved zone versions and record changes.
 
 use serde::{Deserialize, Serialize};
 

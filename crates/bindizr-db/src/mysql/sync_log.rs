@@ -263,7 +263,7 @@ pub(crate) async fn update_notify_result(
     Ok(())
 }
 
-/// Remove only closed incidents older than the retention cutoff.
+/// Remove only closed incidents older than the cutoff.
 pub(crate) async fn prune_older_than_tx(
     tx: &mut Transaction<'_, MySql>,
     cutoff: DateTime<Utc>,

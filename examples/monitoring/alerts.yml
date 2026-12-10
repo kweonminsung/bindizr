@@ -37,8 +37,24 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "The background scheduler pass is failing"
-          description: "Signature renewal, key rollovers, and history pruning all ride on this pass."
+          summary: "Scheduled DNSSEC maintenance failed"
+          description: "Check the daemon logs for signature renewal or key rollover failures."
+
+      - alert: BindizrZoneHistoryPruningFailing
+        expr: increase(bindizr_zone_history_scheduler_runs_total{result!="ok"}[1h]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Scheduled zone history pruning failed"
+          description: "Check the daemon logs for failures pruning record changes or zone versions."
+
+      - alert: BindizrLogPruningFailing
+        expr: increase(bindizr_log_scheduler_runs_total{result!="ok"}[1h]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Scheduled log pruning failed"
+          description: "Check the daemon logs to identify the affected log."
 
       # Secondaries then sit on an old serial until their refresh timer fires.
       - alert: BindizrNotifyFailing

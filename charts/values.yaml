@@ -42,9 +42,9 @@ bindizr:
     # true | false; true requires a TSIG signature on RFC 2136 updates, and
     # false accepts them from anyone (testing only).
     nsupdateTsigRequired: true
-    # Seconds between background passes: signing, key rollover, history
-    # pruning. Every replica runs the whole pass; 0 stands one down, but at
-    # least one must keep it.
+    # Seconds between DNSSEC, zone history, and log maintenance runs.
+    # Replicas sharing a database coordinate each job. Set 0 to disable these
+    # jobs on this replica.
     schedulerIntervalSecs: 3600
     # Idle seconds before a TCP or TLS connection closes (advertised as
     # edns-tcp-keepalive), and connections served at once on each listener.

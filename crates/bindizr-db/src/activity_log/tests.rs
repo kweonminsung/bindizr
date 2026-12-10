@@ -102,12 +102,14 @@ async fn activity_log_keeps_ids_across_restart_and_pruning() {
     create_tx(&mut tx, &event).await.unwrap();
     tx.commit().await.unwrap();
     let first = list_by_filter(&db, &filter).await.unwrap().remove(0);
+    let mut tx = db.begin().await.unwrap();
     assert_eq!(
-        prune_older_than(&db, event.created_at + TimeDelta::seconds(1))
+        prune_older_than_tx(&mut tx, event.created_at + TimeDelta::seconds(1))
             .await
             .unwrap(),
         1
     );
+    tx.commit().await.unwrap();
     drop(db);
 
     let db = database(&directory).await;

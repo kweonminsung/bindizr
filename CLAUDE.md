@@ -128,10 +128,12 @@ when reusing a directory, including removing charts whose data is now absent.
 Within the service, `zone` owns single-zone and bulk imports, while `record`
 owns record validation, row mutations, and their recorded changes. Common change provenance
 lives in core's `model::change` and service's `change`, shared by callers,
-activity log rows, and zone versions. The service-root `scheduler` owns periodic work
-and its lifecycle; zone history owns retention transactions, and DNSSEC owns
-signing and key-maintenance transactions. Keep the existing scheduler settings
-and metrics names independent of these internal module paths.
+activity log rows, and zone versions. The service-root `scheduler` owns the
+periodic jobs, their lifecycle, and their commit-time ownership check. The
+database's `system` module stores the shared state for named runs. Zone history
+owns the pruning steps, and DNSSEC owns the signing and key changes. Keep the
+existing scheduler settings and metrics names independent of these internal
+module paths.
 
 ### Modules and backend dispatch
 
@@ -934,9 +936,10 @@ by their immutable version id, since a wire serial can repeat. Zone-policy failu
 not malformed RDATA.
 
 An equal- or newer-serial IXFR receives only the current SOA from the
-authorized snapshot, independent of record change retention, including for catalogs
-(RFC 1995, Section 2). UDP IXFRs return the current SOA. RFC 1982 determines
-serial order; undefined comparisons and unavailable deltas use AXFR.
+authorized snapshot, regardless of which record changes are stored. The same
+rule applies to catalogs (RFC 1995, Section 2). UDP IXFRs return the current
+SOA. RFC 1982 determines serial order. Undefined comparisons and unavailable
+deltas use AXFR.
 
 ## Rust design
 
@@ -1383,9 +1386,8 @@ the service needs both, and the `_tx` form alone where it needs the lock
 - `upsert` — insert-or-update; a conditional rule (the catalog serial
   advancing only when the digest changed) lives in the doc comment, not the
   name.
-- `prune` — retention enforcement that may deliberately keep rows the cutoff
-  matches (the newest zone version, serial boundaries) — semantics a literal
-  `delete_*_older_than` would misdescribe.
+- `prune` — removes rows by age according to the entity's policy. The policy
+  can keep the newest zone version or delete record changes by whole serial.
 
 `Db::connect` / `begin` / `begin_read`, `Transaction::commit` / `rollback`,
 and service transaction helpers manage resource lifecycles outside the
@@ -1438,8 +1440,7 @@ subject one of three ways, most specific first:
   (`eligible_at`);
 - the row's own timestamp column, verb-formed: `expiring_within_refresh`
   (`expires_at`, measured from `cutoff` plus the policy's re-sign window);
-- elided for the row's own age: `older_than` (`created_at`) — the `prune`
-  retention form.
+- elided for the row's own age: `older_than` (`created_at`) in `prune` names.
 
 Never spell a raw column name into the predicate (`state_changed_before`):
 it reads as a bare column filter and hides that the state itself is an
@@ -1802,7 +1803,7 @@ Use rustfmt's `imports_granularity = "Module"`: one `use` groups items from the
 same module, without mixing paths inside its braces. Prefer importing types and
 traits directly, subject to the collision rules below.
 
-Call a function from another module through that module (`history::prune_by_zone_id`),
+Call a function from another module through that module (`history::prune_by_zone_id_tx`),
 importing the module rather than its individual functions, and retain a longer
 path when short module names collide.
 

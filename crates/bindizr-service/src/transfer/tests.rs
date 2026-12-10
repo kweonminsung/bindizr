@@ -367,10 +367,12 @@ async fn prune_older_than_keeps_the_newest_row_of_each_client_and_zone() {
     .await;
 
     let cutoff = now - Duration::days(10);
-    let pruned = bindizr_db::transfer_log::prune_older_than(cx.db(), cutoff)
+    let mut tx = cx.db().begin().await.unwrap();
+    let pruned = bindizr_db::transfer_log::prune_older_than_tx(&mut tx, cutoff)
         .await
         .unwrap();
 
+    tx.commit().await.unwrap();
     assert_eq!(pruned, 3);
     assert_eq!(
         list_ages(&cx, now, &transfer_log::TransferLogFilter::default()).await,
@@ -400,12 +402,14 @@ async fn prune_older_than_preserves_latest_when_inserts_arrive_out_of_order() {
             .unwrap();
     }
 
+    let mut tx = cx.db().begin().await.unwrap();
     assert_eq!(
-        bindizr_db::transfer_log::prune_older_than(cx.db(), now - Duration::days(10))
+        bindizr_db::transfer_log::prune_older_than_tx(&mut tx, now - Duration::days(10))
             .await
             .unwrap(),
         3
     );
+    tx.commit().await.unwrap();
     let mut retained: Vec<_> = list_logs(&cx, &transfer_log::TransferLogFilter::default())
         .await
         .into_iter()

@@ -6,7 +6,8 @@ use chrono::{DateTime, Utc};
 
 use crate::error::DatabaseError;
 use crate::sql::{AccessLogSortField, SortOrder};
-use crate::{Backend, Db, mysql, postgres, sqlite};
+use crate::tx::TransactionKind;
+use crate::{Backend, Db, Transaction, mysql, postgres, sqlite};
 
 /// Which access log rows a listing selects and how they are ordered;
 /// paging rides along.
@@ -76,10 +77,15 @@ pub async fn count_by_filter(db: &Db, filter: &AccessLogFilter) -> Result<u64, D
 }
 
 /// Prune the rows made before `cutoff`, returning how many.
-pub async fn prune_older_than(db: &Db, cutoff: DateTime<Utc>) -> Result<u64, DatabaseError> {
-    match &db.0 {
-        Backend::MySql(pool) => mysql::access_log::prune_older_than(pool, cutoff).await,
-        Backend::Postgres(pool) => postgres::access_log::prune_older_than(pool, cutoff).await,
-        Backend::Sqlite(pool) => sqlite::access_log::prune_older_than(pool, cutoff).await,
+pub async fn prune_older_than_tx(
+    tx: &mut Transaction<'_>,
+    cutoff: DateTime<Utc>,
+) -> Result<u64, DatabaseError> {
+    match &mut tx.0 {
+        TransactionKind::MySql(tx) => mysql::access_log::prune_older_than_tx(tx, cutoff).await,
+        TransactionKind::Postgres(tx) => {
+            postgres::access_log::prune_older_than_tx(tx, cutoff).await
+        }
+        TransactionKind::Sqlite(tx) => sqlite::access_log::prune_older_than_tx(tx, cutoff).await,
     }
 }

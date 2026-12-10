@@ -316,6 +316,18 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
         CREATE INDEX IF NOT EXISTS idx_dnssec_records_expires ON dnssec_records(expires_at, zone_id);
         "#,
         r#"
+        CREATE TABLE IF NOT EXISTS system (
+            name TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        "#,
+        r#"
+        INSERT INTO system (name, value) VALUES
+            ('dnssec', '{"serial":0,"expires_at":0,"last_completed_at":0}'),
+            ('zone_history', '{"serial":0,"expires_at":0,"last_completed_at":0}'),
+            ('log', '{"serial":0,"expires_at":0,"last_completed_at":0}') ON CONFLICT (name) DO NOTHING;
+        "#,
+        r#"
         CREATE TABLE IF NOT EXISTS sync_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             zone_id INTEGER NOT NULL,

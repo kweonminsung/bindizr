@@ -1,4 +1,4 @@
-//! SOA monitoring and incident retention settings.
+//! SOA monitoring settings and closed incident age limit.
 
 use std::num::NonZeroU32;
 
@@ -19,7 +19,7 @@ pub struct SyncLogConfig {
 }
 
 impl Default for SyncLogConfig {
-    /// Set the default sampling, confirmation, and retention thresholds.
+    /// Set the default sampling interval, confirmation period, and closed incident age limit.
     fn default() -> Self {
         Self {
             interval_secs: 60,

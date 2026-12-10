@@ -1,8 +1,8 @@
-//! Activity log retention.
+//! Activity log age limit.
 
 use serde::{Deserialize, Serialize};
 
-/// Retention for the rows served by `/logs/activity`.
+/// Age limit for the rows served by `/logs/activity`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ActivityLogConfig {

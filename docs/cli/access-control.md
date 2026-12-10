@@ -211,7 +211,7 @@ commands and the activity feed need `log:read`, which only a grant without
 | --- | --- | --- |
 | `activity` | Committed DNS and management changes and recorded operation results | `activity_log.max_days`, 365 days |
 | `access` | Management API requests and nsupdates: who asked what, from where, and how it ended | `access_log.max_days`, 30 days |
-| `sync` | Persistent synchronization incidents and their recovery, filtered to zones with `zone:read` | — |
+| `sync` | Persistent synchronization incidents and their recovery, filtered to zones with `zone:read` | `sync_log.max_days`, 90 days after closure |
 | `transfer` | Zone transfers answered, refused, or failed — see [Secondaries](secondaries.md#transfer-log) | `transfer_log.max_days`, 90 days |
 
 `bindizr log sync` and `GET /logs/sync` include both open and closed incidents
