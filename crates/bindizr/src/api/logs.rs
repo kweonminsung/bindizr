@@ -8,10 +8,9 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use bindizr_core::model::activity_log::ActivityOperation;
-use bindizr_core::model::sync::SyncLog;
 use bindizr_service::types::{
     AccessLogFilter, AccessLogResponse, ActivityLogFilter, ActivityLogResponse, ErrorResponse,
-    PaginatedResponse, SyncLogFilter, TransferLogFilter, TransferLogResponse,
+    PaginatedResponse, SyncLogFilter, SyncLogResponse, TransferLogFilter, TransferLogResponse,
 };
 use bindizr_service::{Context, access, activity, sync, transfer};
 use utoipa_axum::router::OpenApiRouter;
@@ -121,7 +120,7 @@ pub(crate) async fn list_transfer_logs(
     tag = "Log",
     params(SyncLogFilter),
     responses(
-        (status = 200, description = "Read the sync log. Requires log:read and filters by zone:read.", body = PaginatedResponse<SyncLog>),
+        (status = 200, description = "Read the sync log. Requires log:read and filters by zone:read.", body = PaginatedResponse<SyncLogResponse>),
         (status = 400, description = "Invalid filter", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
         (status = 403, description = "Forbidden", body = ErrorResponse),

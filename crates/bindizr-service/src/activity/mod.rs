@@ -13,7 +13,7 @@ use chrono::Utc;
 use crate::authorization::Caller;
 use crate::change::ChangeOrigin;
 use crate::error::ServiceError;
-use crate::types::{ActivityLogFilter, PaginatedResponse};
+use crate::types::{ActivityLogEntryResponse, ActivityLogFilter, PaginatedResponse};
 use crate::{
     Context, Transaction, dnssec_policy, pagination, record, role, secondary, text, token,
     tsig_key, zone,
@@ -146,14 +146,16 @@ pub async fn list(
     cx: &Context,
     caller: &Caller,
     filter: &ActivityLogFilter,
-) -> Result<PaginatedResponse<ActivityLog>, ServiceError> {
+) -> Result<PaginatedResponse<ActivityLogEntryResponse>, ServiceError> {
     caller.authorize_action(Action::LogRead)?;
 
     let filter = normalize_filter(filter)?;
     let total = bindizr_db::activity_log::count_by_filter(cx.db(), &filter).await?;
     let logs = bindizr_db::activity_log::list_by_filter(cx.db(), &filter).await?;
     Ok(pagination::build_paginated_response(
-        logs,
+        logs.into_iter()
+            .map(ActivityLogEntryResponse::from)
+            .collect(),
         filter.limit,
         filter.offset,
         total,

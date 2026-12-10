@@ -262,11 +262,9 @@ pub struct SyncObservation {
 }
 
 /// One outage from first abnormal observation to recovery or withdrawal.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema, FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
 pub struct SyncLog {
-    #[schema(value_type = i64)]
     pub id: SyncLogId,
-    #[schema(value_type = String)]
     pub zone_name: ZoneName,
     pub secondary_name: String,
     pub first_observed_at: DateTime<Utc>,

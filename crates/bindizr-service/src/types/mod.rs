@@ -21,7 +21,9 @@ mod version;
 mod zone;
 
 pub use access::{AccessLogFilter, AccessLogResponse};
-pub use activity::{ActivityLogFilter, ActivityLogResponse};
+pub use activity::{
+    ActivityLogEntryResponse, ActivityLogFilter, ActivityLogResponse, ActivityTargetResponse,
+};
 pub use common::{ErrorResponse, HealthResponse, HealthStatus, MessageResponse, Run};
 pub use dnssec::{
     DnssecDelegationKeyResponse, DnssecDelegationResponse, DnssecDsResponse,
@@ -60,7 +62,7 @@ pub use secondary::{
     SecondaryResponse, SecondaryTransferSummaryResponse, SingleSecondaryResponse,
     TransferSummaryResponse, UpdateSecondaryRequest,
 };
-pub use sync::SyncLogFilter;
+pub use sync::{SyncLogFilter, SyncLogResponse};
 pub use token::{
     ApiTokenFilter, ApiTokenResponse, CreateApiTokenRequest, CreateApiTokenResponse,
     SingleApiTokenResponse,

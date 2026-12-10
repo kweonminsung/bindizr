@@ -4,10 +4,10 @@
 use std::fmt;
 
 use bindizr_core::dns::{DnsTransport, Serial};
-use bindizr_core::model::activity_log::ActivityTarget;
 use bindizr_core::model::transfer::{TransferKind, TransferResult};
 use bindizr_service::types::{
-    AccessLogResponse, RecordValue, SecondaryStatus, TransferLogResponse, TransferSummaryResponse,
+    AccessLogResponse, ActivityTargetResponse, RecordValue, SecondaryStatus, TransferLogResponse,
+    TransferSummaryResponse,
 };
 use chrono::{DateTime, Utc};
 
@@ -108,7 +108,7 @@ pub(crate) fn display_access_request(log: &AccessLogResponse) -> String {
 }
 
 /// Render the known identifiers that name an activity target.
-pub(crate) fn display_activity_target(target: &ActivityTarget) -> String {
+pub(crate) fn display_activity_target(target: &ActivityTargetResponse) -> String {
     let record_id = target.record_id.map(|id| format!("#{id}"));
     let label = [
         target.zone_name.as_deref(),

@@ -1,7 +1,8 @@
-use bindizr_core::model::activity_log::ActivityLog;
-use bindizr_core::model::sync::{SyncLog, SyncLogId};
+use bindizr_core::model::sync::SyncLogId;
 use bindizr_core::model::transfer::TransferResult;
-use bindizr_service::types::{AccessLogResponse, TransferLogResponse};
+use bindizr_service::types::{
+    AccessLogResponse, ActivityLogEntryResponse, SyncLogResponse, TransferLogResponse,
+};
 use tabled::Tabled;
 
 use crate::cli::output::display;
@@ -108,9 +109,9 @@ pub(crate) struct ActivityLogRow {
     pub(crate) detail: String,
 }
 
-impl From<&ActivityLog> for ActivityLogRow {
+impl From<&ActivityLogEntryResponse> for ActivityLogRow {
     /// Build a CLI table row from one recorded operation.
-    fn from(log: &ActivityLog) -> Self {
+    fn from(log: &ActivityLogEntryResponse) -> Self {
         Self {
             id: log.id,
             created_at: display::display_time(log.created_at),
@@ -159,9 +160,9 @@ pub(crate) struct SyncLogRow {
     pub(crate) recovered_serial: String,
 }
 
-impl From<&SyncLog> for SyncLogRow {
+impl From<&SyncLogResponse> for SyncLogRow {
     /// Build a CLI table row from the persisted incident.
-    fn from(log: &SyncLog) -> Self {
+    fn from(log: &SyncLogResponse) -> Self {
         Self {
             id: log.id,
             zone_name: log.zone_name.to_string(),

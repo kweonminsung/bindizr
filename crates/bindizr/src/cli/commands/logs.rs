@@ -1,8 +1,6 @@
-use bindizr_core::model::activity_log::ActivityLog;
-use bindizr_core::model::sync::SyncLog;
 use bindizr_service::types::{
-    AccessLogFilter, AccessLogResponse, ActivityLogFilter, PaginatedResponse, SyncLogFilter,
-    TransferLogFilter, TransferLogResponse,
+    AccessLogFilter, AccessLogResponse, ActivityLogEntryResponse, ActivityLogFilter,
+    PaginatedResponse, SyncLogFilter, SyncLogResponse, TransferLogFilter, TransferLogResponse,
 };
 use chrono::{DateTime, Utc};
 use clap::Subcommand;
@@ -226,7 +224,7 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
                 limit,
                 offset,
             };
-            let response = client::send_command::<PaginatedResponse<SyncLog>>(
+            let response = client::send_command::<PaginatedResponse<SyncLogResponse>>(
                 DaemonCommand::ListSyncLogs(filter),
             )
             .await?;
@@ -248,7 +246,7 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
             offset,
             output,
         } => {
-            let response = client::send_command::<PaginatedResponse<ActivityLog>>(
+            let response = client::send_command::<PaginatedResponse<ActivityLogEntryResponse>>(
                 DaemonCommand::ListActivityLogs(ActivityLogFilter {
                     entity,
                     operation,

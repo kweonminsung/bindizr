@@ -5,7 +5,7 @@ use bindizr_core::dns::Serial;
 use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::secondary::Secondary;
 use bindizr_core::model::sync::{
-    SecondaryStatus, SyncLog, SyncLogId, SyncLogState, SyncNotifyResult, SyncObservation,
+    SecondaryStatus, SyncLogId, SyncLogState, SyncNotifyResult, SyncObservation,
 };
 use bindizr_core::model::zone::Zone;
 use bindizr_db::LockLevel;
@@ -14,7 +14,7 @@ use chrono::{DateTime, TimeDelta, Utc};
 use crate::authorization::Caller;
 use crate::dns_client::soa::ProbeSoaError;
 use crate::error::ServiceError;
-use crate::types::{PaginatedResponse, SyncLogFilter};
+use crate::types::{PaginatedResponse, SyncLogFilter, SyncLogResponse};
 use crate::{Context, Transaction, pagination, probe, secondary, text, zone};
 
 /// List incident history within the caller's readable zones.
@@ -22,7 +22,7 @@ pub async fn list(
     cx: &Context,
     caller: &Caller,
     filter: &SyncLogFilter,
-) -> Result<PaginatedResponse<SyncLog>, ServiceError> {
+) -> Result<PaginatedResponse<SyncLogResponse>, ServiceError> {
     caller.authorize_action(Action::LogRead)?;
     pagination::validate_page_limit(filter.limit)?;
     pagination::validate_time_window(filter.since, filter.until)?;
@@ -47,7 +47,7 @@ pub async fn list(
     let total = bindizr_db::sync_log::count_by_filter(cx.db(), &filter).await?;
     let items = bindizr_db::sync_log::list_by_filter_with_secondary(cx.db(), &filter).await?;
     Ok(pagination::build_paginated_response(
-        items,
+        items.into_iter().map(SyncLogResponse::from).collect(),
         filter.limit,
         filter.offset,
         total,
