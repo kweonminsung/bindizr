@@ -14,6 +14,7 @@ use tokio::time;
 use super::*;
 use crate::authorization::Caller;
 use crate::dns_client::ResolveAddressError;
+use crate::dns_client::notify::NotifyReplyRequirement;
 use crate::notify;
 use crate::types::{CreateSecondaryRequest, UpdateSecondaryRequest};
 
@@ -223,12 +224,17 @@ async fn diagnostic_reuses_resolved_target_after_secondary_changes() {
     assert_eq!(status.address, addr.to_string());
     assert_eq!(status.status, SecondaryStatus::Unreachable);
     assert!(status.error.unwrap().contains("RCODE 5"));
-    let reports = notify::send_for_check(&cx, &zone_name, [&target])
-        .await
-        .unwrap();
+    let reports = notify::send_for_check(
+        &cx,
+        &zone_name,
+        [&target],
+        NotifyReplyRequirement::Completion,
+    )
+    .await
+    .unwrap();
     assert_eq!(reports.len(), 1);
-    assert_eq!(reports[0].address, addr.to_string());
-    assert!(reports[0].error.is_none());
+    assert_eq!(reports[0].0, addr.to_string());
+    assert!(reports[0].1.is_ok());
     assert_eq!(target.client_ips(), vec![addr.ip()]);
     server.await.unwrap();
 
@@ -285,12 +291,20 @@ async fn diagnostic_reuses_resolution_failure_for_probe_and_notify() {
     ));
     assert!(target.client_ips().is_empty());
     let status = probe_target(&cx, zone_name, &target, None).await.unwrap();
-    let reports = notify::send_for_check(&cx, zone_name, [&target])
-        .await
-        .unwrap();
+    let reports = notify::send_for_check(
+        &cx,
+        zone_name,
+        [&target],
+        NotifyReplyRequirement::Completion,
+    )
+    .await
+    .unwrap();
     assert_eq!(reports.len(), 1);
-    assert_eq!(reports[0].address, target.secondary.address.to_string());
-    assert_eq!(reports[0].error, status.error);
+    assert_eq!(reports[0].0, target.secondary.address.to_string());
+    assert_eq!(
+        reports[0].1.as_ref().err().map(ToString::to_string),
+        status.error
+    );
     assert_eq!(status.status, SecondaryStatus::Unreachable);
 }
 
@@ -318,9 +332,14 @@ async fn diagnostic_loads_all_keys_before_sending_any_notify() {
     // A request-owned row can outlive its referenced key; resolution still succeeded.
     let mut second = first.clone();
     second.secondary.notify_tsig_key_id = Some(TsigKeyId::from(i32::MAX));
-    let error = notify::send_for_check(&cx, &cx.config().dns.catalog_zone_name, [&first, &second])
-        .await
-        .unwrap_err();
+    let error = notify::send_for_check(
+        &cx,
+        &cx.config().dns.catalog_zone_name,
+        [&first, &second],
+        NotifyReplyRequirement::Completion,
+    )
+    .await
+    .unwrap_err();
     assert!(error.to_string().contains("is missing"));
     let mut buffer = [0; 4096];
     assert!(

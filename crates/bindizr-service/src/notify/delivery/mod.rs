@@ -14,10 +14,8 @@ use tokio::task::JoinSet;
 use crate::dns_client::SharedResolveAddressError;
 use crate::dns_client::notify::{NotifyHandle, NotifyReplyRequirement};
 use crate::error::ServiceError;
-use crate::notify::NotifyScope;
 use crate::secondary::SecondaryTarget;
-use crate::types::CheckNotifyResponse;
-use crate::{Context, dns_client, secondary, zone};
+use crate::{Context, dns_client, secondary};
 
 /// Why a NOTIFY target could not be reached or acknowledged.
 #[derive(Debug, Error)]
@@ -28,7 +26,7 @@ pub(crate) enum SendTargetError {
     Send(#[source] dns_client::notify::SendNotifyError),
 }
 
-type SendOutcome = (String, Result<(), SendTargetError>);
+pub(crate) type SendOutcome = (String, Result<(), SendTargetError>);
 
 /// Sending a zone's NOTIFY requests failed.
 #[derive(Debug, Error)]
@@ -51,31 +49,13 @@ impl SendZoneError {
     }
 }
 
-/// Send NOTIFY for one zone to every enabled secondary or one selected secondary.
-/// A selected secondary must positively acknowledge the request.
+/// Send NOTIFY to the selected secondaries and evaluate their replies.
 pub(crate) async fn send_to(
     cx: &Context,
     zone_name: &ZoneName,
-    secondaries: NotifyScope<Secondary>,
+    secondaries: Vec<Secondary>,
+    requirement: NotifyReplyRequirement,
 ) -> Result<(), SendZoneError> {
-    let (secondaries, requirement) = match secondaries {
-        NotifyScope::One(secondary) => (vec![secondary], NotifyReplyRequirement::Acceptance),
-        NotifyScope::All => {
-            // A disabled or removed zone answers NOTAUTH. The virtual catalog is always served.
-            if zone_name != &cx.config().dns.catalog_zone_name
-                && zone::find_served_by_name(cx, zone_name).await?.is_none()
-            {
-                log::info!("Skipping NOTIFY for zone {zone_name}: not served");
-                return Ok(());
-            }
-
-            log::info!("Sending NOTIFY for zone: {zone_name}");
-            (
-                secondary::list_enabled(cx).await?,
-                NotifyReplyRequirement::Completion,
-            )
-        }
-    };
     let mut requests = NotifyRequests::begin(cx, zone_name).await?;
     let timeout = requests.timeout;
     let mut preparations = JoinSet::new();
@@ -117,7 +97,8 @@ pub(crate) async fn send_for_check<'a>(
     cx: &Context,
     zone_name: &ZoneName,
     targets: impl IntoIterator<Item = &'a SecondaryTarget>,
-) -> Result<Vec<CheckNotifyResponse>, ServiceError> {
+    requirement: NotifyReplyRequirement,
+) -> Result<Vec<SendOutcome>, ServiceError> {
     let mut requests = NotifyRequests::begin(cx, zone_name).await?;
     let mut prepared = Vec::new();
     // A later key failure must precede every send, just as in the normal path.
@@ -130,15 +111,7 @@ pub(crate) async fn send_for_check<'a>(
         requests.send(cx, target, key.as_ref()).await;
     }
 
-    Ok(requests
-        .complete(cx, NotifyReplyRequirement::Completion)
-        .await
-        .into_iter()
-        .map(|(address, result)| CheckNotifyResponse {
-            address,
-            error: result.err().map(|error| error.to_string()),
-        })
-        .collect())
+    Ok(requests.complete(cx, requirement).await)
 }
 
 /// An unusable stored key fails the whole round before any target receives a request.

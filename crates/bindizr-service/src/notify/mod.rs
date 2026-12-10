@@ -15,8 +15,9 @@ pub use queue::{NotifyJob, NotifyWorker, spawn};
 use thiserror::Error;
 use tokio::task::JoinSet;
 
-use crate::Context;
+use crate::dns_client::notify::NotifyReplyRequirement;
 use crate::error::ServiceError;
+use crate::{Context, secondary, zone};
 
 /// Bound key/address preparation without occupying slots while waiting for ACKs.
 pub(crate) const CONCURRENT_PREPARATIONS: usize = 16;
@@ -79,9 +80,12 @@ async fn dispatch(
     cx: &Arc<Context>,
     zones: Zones<'_>,
     secondaries: NotifyScope<Secondary>,
+    requirement: NotifyReplyRequirement,
 ) -> Result<(), SendError> {
     let zone_names = match zones {
-        Zones::One(zone_name) => return Ok(delivery::send_to(cx, zone_name, secondaries).await?),
+        Zones::One(zone_name) => {
+            return Ok(send_to_scope(cx, zone_name, secondaries, requirement).await?);
+        }
         Zones::Many(zone_names) => zone_names,
     };
     let mut failures = Vec::new();
@@ -91,7 +95,7 @@ async fn dispatch(
         let cx = cx.clone();
         let secondaries = secondaries.clone();
         tasks.spawn(async move {
-            let result = delivery::send_to(&cx, &zone_name, secondaries).await;
+            let result = send_to_scope(&cx, &zone_name, secondaries, requirement).await;
             (zone_name.to_string(), result)
         });
     }
@@ -112,6 +116,30 @@ async fn dispatch(
     }
 }
 
+/// Select the secondaries for one zone and send using the caller's reply criterion.
+async fn send_to_scope(
+    cx: &Context,
+    zone_name: &ZoneName,
+    secondaries: NotifyScope<Secondary>,
+    requirement: NotifyReplyRequirement,
+) -> Result<(), SendZoneError> {
+    let secondaries = match secondaries {
+        NotifyScope::One(secondary) => vec![secondary],
+        NotifyScope::All => {
+            // The virtual catalog is always served.
+            if zone_name != &cx.config().dns.catalog_zone_name
+                && zone::find_served_by_name(cx, zone_name).await?.is_none()
+            {
+                log::info!("Skipping NOTIFY for zone {zone_name}: not served");
+                return Ok(());
+            }
+            log::info!("Sending NOTIFY for zone: {zone_name}");
+            secondary::list_enabled(cx).await?
+        }
+    };
+    delivery::send_to(cx, zone_name, secondaries, requirement).await
+}
+
 /// Send NOTIFY after commit, queued when batching is enabled and inline otherwise.
 /// Log failures without failing the committed write.
 pub(crate) async fn send_after_commit(cx: &Context, zone_name: &ZoneName) {
@@ -119,7 +147,14 @@ pub(crate) async fn send_after_commit(cx: &Context, zone_name: &ZoneName) {
         return;
     }
 
-    if let Err(error) = delivery::send_to(cx, zone_name, NotifyScope::All).await {
+    if let Err(error) = send_to_scope(
+        cx,
+        zone_name,
+        NotifyScope::All,
+        NotifyReplyRequirement::Completion,
+    )
+    .await
+    {
         if error.is_server_fault() {
             log::error!("Failed to send NOTIFY for zone {zone_name}: {error:?}");
         } else {

@@ -11,7 +11,8 @@ use tokio::time;
 use tokio::time::Instant;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use super::{NotifyScope, delivery};
+use crate::dns_client::notify::NotifyReplyRequirement;
+use crate::notify::{self, NotifyScope};
 use crate::{Context, zone};
 
 /// A queued propagation job: send NOTIFY for one zone a committed write changed.
@@ -197,7 +198,14 @@ async fn start_batch(cx: &Arc<Context>, zone_names: HashSet<ZoneName>, tasks: &m
     for zone_name in zone_names {
         let cx = cx.clone();
         tasks.spawn(async move {
-            if let Err(error) = delivery::send_to(&cx, &zone_name, NotifyScope::All).await {
+            if let Err(error) = notify::send_to_scope(
+                &cx,
+                &zone_name,
+                NotifyScope::All,
+                NotifyReplyRequirement::Completion,
+            )
+            .await
+            {
                 if error.is_server_fault() {
                     log::error!("queued notify: NOTIFY failed for zone {zone_name}: {error:?}");
                 } else {

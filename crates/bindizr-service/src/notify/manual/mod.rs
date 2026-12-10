@@ -8,10 +8,11 @@ use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::secondary::Secondary;
 use bindizr_db::LockLevel;
 
-use super::delivery::SendZoneError;
-use super::{NotifyScope, NotifyTarget, SendError, Zones, dispatch};
 use crate::authorization::Caller;
+use crate::dns_client::notify::NotifyReplyRequirement;
 use crate::error::ServiceError;
+use crate::notify::delivery::SendZoneError;
+use crate::notify::{self, NotifyScope, NotifyTarget, SendError, Zones};
 use crate::types::{MessageResponse, NotifySerial};
 use crate::{Context, activity, secondary, sync, transaction, zone};
 
@@ -19,6 +20,7 @@ use crate::{Context, activity, secondary, sync, transaction, zone};
 struct PreparedSend<'a> {
     zones: Zones<'a>,
     secondaries: NotifyScope<Secondary>,
+    requirement: NotifyReplyRequirement,
     attempt: Option<sync::NotifyAttempt>,
     serial_bumped: bool,
     message: String,
@@ -32,7 +34,13 @@ pub async fn send(
     serial: NotifySerial,
 ) -> Result<MessageResponse, ServiceError> {
     let prepared = prepare_send(cx, caller, target, serial).await?;
-    let result = dispatch(cx, prepared.zones, prepared.secondaries).await;
+    let result = notify::dispatch(
+        cx,
+        prepared.zones,
+        prepared.secondaries,
+        prepared.requirement,
+    )
+    .await;
     if let Some(attempt) = prepared.attempt {
         let outcome = match &result {
             Ok(()) => Ok(()),
@@ -89,6 +97,7 @@ async fn prepare_send<'a>(
             PreparedSend {
                 zones: Zones::One(zone_name),
                 secondaries: NotifyScope::One(secondary),
+                requirement: NotifyReplyRequirement::Acceptance,
                 attempt: Some(attempt),
                 serial_bumped: false,
                 message,
@@ -97,6 +106,7 @@ async fn prepare_send<'a>(
         (NotifyScope::One(zone_name), NotifyScope::All) => PreparedSend {
             zones: Zones::One(zone_name),
             secondaries: NotifyScope::All,
+            requirement: NotifyReplyRequirement::Completion,
             attempt: None,
             serial_bumped: prepare_zone_send(cx, caller, zone_name, serial).await?,
             message: format!("NOTIFY sent successfully for zone: {zone_name}"),
@@ -117,6 +127,7 @@ async fn prepare_send<'a>(
             PreparedSend {
                 zones: Zones::Many(zone_names),
                 secondaries: NotifyScope::All,
+                requirement: NotifyReplyRequirement::Completion,
                 attempt: None,
                 serial_bumped,
                 message: "NOTIFY sent successfully for all enabled zones".to_string(),
@@ -205,7 +216,13 @@ async fn bump_zone_serials(
             Ok(true) => bumped.push(zone_name),
             Ok(false) => {}
             Err(error) => {
-                if let Err(notify_error) = dispatch(cx, Zones::Many(bumped), NotifyScope::All).await
+                if let Err(notify_error) = notify::dispatch(
+                    cx,
+                    Zones::Many(bumped),
+                    NotifyScope::All,
+                    NotifyReplyRequirement::Completion,
+                )
+                .await
                 {
                     log::warn!(
                         "Failed to send NOTIFY for committed zones after a serial bump failed: {notify_error:?}"
