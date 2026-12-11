@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 
 use crate::error::DatabaseError;
 use crate::tx::TransactionKind;
-use crate::{Backend, Db, Transaction, mysql, postgres, sqlite};
+use crate::{Backend, Db, RecordSortField, SortOrder, Transaction, mysql, postgres, sqlite};
 
 /// A derived row's rdata is wire bytes and its type a number, so only the
 /// name half of a search reaches it, and value and priority not at all.
@@ -29,6 +29,8 @@ pub struct DnssecRecordFilter {
     /// `role_grants` in SQL so the bind count stays fixed; `None` is
     /// unrestricted.
     pub scope_role_id: Option<RoleId>,
+    pub sort: RecordSortField,
+    pub order: SortOrder,
     pub limit: Option<u32>,
     pub offset: Option<u64>,
 }

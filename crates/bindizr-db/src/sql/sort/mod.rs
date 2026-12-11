@@ -3,6 +3,7 @@
 
 use std::str::FromStr;
 
+use bindizr_core::model::dnssec_record::DnssecRecordType;
 use thiserror::Error;
 
 /// A sort parameter a listing did not recognise.
@@ -25,7 +26,7 @@ fn list_values(values: &[&str]) -> String {
 }
 
 /// Render an order whose unique tiebreaker follows the requested direction.
-fn order_by(column: &'static str, tiebreaker: &'static str, order: SortOrder) -> String {
+fn order_by(column: &str, tiebreaker: &'static str, order: SortOrder) -> String {
     let direction = order.keyword();
     format!("ORDER BY {column} {direction}, {tiebreaker} {direction}")
 }
@@ -145,6 +146,34 @@ impl RecordSortField {
         }
 
         order_by(self.column(), "r.id", order)
+    }
+
+    /// Sort generated rows by the same fields available on them, with a stable id tie-break.
+    pub(crate) fn dnssec_order_by_sql(self, order: SortOrder) -> String {
+        match self {
+            Self::Name => order_by("d.name", "d.id", order),
+            Self::Ttl => order_by("d.ttl", "d.id", order),
+            Self::RecordType => {
+                // Derived types are stored as wire numbers. Sort by their mnemonic, like user records.
+                let cases = [
+                    DnssecRecordType::Cdnskey,
+                    DnssecRecordType::Cds,
+                    DnssecRecordType::Dnskey,
+                    DnssecRecordType::Nsec,
+                    DnssecRecordType::Nsec3,
+                    DnssecRecordType::Nsec3param,
+                    DnssecRecordType::Rrsig,
+                ]
+                .map(|record_type| format!("WHEN {} THEN '{record_type}'", record_type.wire_type()))
+                .join(" ");
+                order_by(
+                    &format!("CASE d.record_type {cases} ELSE '' END"),
+                    "d.id",
+                    order,
+                )
+            }
+            Self::Priority | Self::CreatedAt => format!("ORDER BY d.id {}", order.keyword()),
+        }
     }
 }
 

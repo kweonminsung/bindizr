@@ -240,6 +240,7 @@ pub(crate) async fn list_by_filter_with_zone(
     let apex_owner = sql::apex_owner_sql();
     let search = sql::like_pattern(filter.search.as_deref());
     let grant_match = sql::grant_record_match_sql("d", None, sql::concat_fn);
+    let order_by = filter.sort.dnssec_order_by_sql(filter.order);
 
     let records = sqlx::query_as::<_, DnssecRecordWithZone>(AssertSqlSafe(format!(
         r#"
@@ -268,9 +269,7 @@ pub(crate) async fn list_by_filter_with_zone(
                            WHERE p.role_id = ? AND (p.zone_id IS NULL OR p.zone_id = d.zone_id)
                              AND {grant_match})
           )
-        -- every type at one name shares d.name, so without d.id a plan change
-        -- between two pages could drop or repeat a row.
-        ORDER BY d.name, d.id
+        {order_by}
         LIMIT ? OFFSET ?
         "#
     )))
