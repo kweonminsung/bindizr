@@ -167,12 +167,12 @@ fn record_change_reuses_unaffected_signatures() {
     });
     let stored = to_stored(&initial.added);
 
-    let mut records_after: Vec<Record> = records.to_vec();
-    records_after.push(test_record("zzz", RecordType::A, "192.0.2.11", 300));
+    let mut updated_records: Vec<Record> = records.to_vec();
+    updated_records.push(test_record("zzz", RecordType::A, "192.0.2.11", 300));
 
     let diff = compute(ComputeArgs {
         zone: &zone,
-        records: &records_after,
+        records: &updated_records,
         keys: &keys,
         prev: &stored,
         denial: DnssecDenial::Nsec,
@@ -183,8 +183,8 @@ fn record_change_reuses_unaffected_signatures() {
     });
 
     let apex = OwnerName::apex();
-    let www = OwnerName::parse_in_zone("www", &zone.name).unwrap();
-    let zzz = OwnerName::parse_in_zone("zzz", &zone.name).unwrap();
+    let www_owner = OwnerName::parse_in_zone("www", &zone.name).unwrap();
+    let zzz_owner = OwnerName::parse_in_zone("zzz", &zone.name).unwrap();
 
     // Untouched record sets keep their signatures: neither the DNSKEY nor the
     // www A RRSIG appears on either side of the diff.
@@ -204,8 +204,8 @@ fn record_change_reuses_unaffected_signatures() {
         )
         .is_empty()
     );
-    assert!(rrsigs_covering(&diff.added, &www, i32::from(Rtype::A.to_int())).is_empty());
-    assert!(rrsigs_covering(&diff.removed, &www, i32::from(Rtype::A.to_int())).is_empty());
+    assert!(rrsigs_covering(&diff.added, &www_owner, i32::from(Rtype::A.to_int())).is_empty());
+    assert!(rrsigs_covering(&diff.removed, &www_owner, i32::from(Rtype::A.to_int())).is_empty());
 
     // The SOA rdata carries the new serial, so its signature is replaced.
     assert_eq!(
@@ -219,18 +219,18 @@ fn record_change_reuses_unaffected_signatures() {
 
     // The new name gets its records; the chain splices it in after www.
     assert_eq!(
-        rrsigs_covering(&diff.added, &zzz, i32::from(Rtype::A.to_int())).len(),
+        rrsigs_covering(&diff.added, &zzz_owner, i32::from(Rtype::A.to_int())).len(),
         1
     );
     assert!(
         diff.added
             .iter()
-            .any(|record| record.record_type == DnssecRecordType::Nsec && record.name == zzz)
+            .any(|record| record.record_type == DnssecRecordType::Nsec && record.name == zzz_owner)
     );
     assert!(
         diff.removed
             .iter()
-            .any(|record| record.record_type == DnssecRecordType::Nsec && record.name == www)
+            .any(|record| record.record_type == DnssecRecordType::Nsec && record.name == www_owner)
     );
 }
 

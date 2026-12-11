@@ -45,12 +45,13 @@ pub async fn update(
 
     // Friendly pre-check; the UNIQUE(address) backstop covers the race.
     if let Some(address) = &address
-        && let Some(other) = bindizr_db::secondary::get_by_address(cx.db(), address).await?
-        && other.name != name
+        && let Some(other_secondary) =
+            bindizr_db::secondary::get_by_address(cx.db(), address).await?
+        && other_secondary.name != name
     {
         return Err(ServiceError::secondary_conflict(format!(
             "secondary with address '{address}' already exists (name '{}')",
-            other.name
+            other_secondary.name
         )));
     }
 
@@ -98,7 +99,7 @@ pub async fn update(
             notify_tsig_key_change,
         ]);
 
-        let candidate = Secondary {
+        let updated_secondary = Secondary {
             address: address.clone(),
             enabled,
             notify_tsig_key_id: match &notify_tsig_key {
@@ -108,8 +109,8 @@ pub async fn update(
             ..secondary.clone()
         };
 
-        sync::withdraw_on_secondary_update_tx(&mut tx, &secondary, &candidate).await?;
-        let secondary = bindizr_db::secondary::update_tx(&mut tx, candidate)
+        sync::withdraw_on_secondary_update_tx(&mut tx, &secondary, &updated_secondary).await?;
+        let secondary = bindizr_db::secondary::update_tx(&mut tx, updated_secondary)
             .await
             .map_err(|error| {
                 // The UNIQUE(address) backstop for the pre-check above.

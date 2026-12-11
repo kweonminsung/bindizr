@@ -119,19 +119,21 @@ async fn apply_zones(
         if run.is_cancelled() {
             break;
         }
-        let result = async {
+        let maintenance_result: Result<_, ServiceError> = async {
             let Some(mut tx) = run.begin_tx(cx.db(), message).await? else {
                 return Ok(None);
             };
-            let result = maintenance::apply_tx(tx.transaction(), cx, zone_id, action).await;
-            tx.finish(result).await.map(Option::flatten)
+
+            let apply_result = maintenance::apply_tx(tx.transaction(), cx, zone_id, action).await;
+
+            tx.finish(apply_result).await.map(Option::flatten)
         }
         .await;
-        match result {
+        match maintenance_result {
             Ok(Some(zone_name)) => {
                 cx.metrics().track_serial_bumps(1);
                 log::info!("Completed scheduled DNSSEC {operation} for zone {zone_name}");
-                let cx = Arc::clone(cx);
+                let cx = cx.clone();
                 notifies.spawn(async move {
                     notify::send_after_commit(&cx, &zone_name).await;
                 });

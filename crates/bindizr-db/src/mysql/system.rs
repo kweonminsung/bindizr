@@ -5,7 +5,7 @@ use crate::error::DatabaseError;
 use crate::system::JobState;
 
 /// Read a named system value with the caller's transaction lock.
-pub(crate) async fn get_tx(
+pub(crate) async fn get_by_name_tx(
     tx: &mut Transaction<'_, MySql>,
     name: &str,
     lock: LockLevel,
@@ -15,7 +15,7 @@ pub(crate) async fn get_tx(
         LockLevel::Shared => "SELECT value FROM `system` WHERE name = ? FOR SHARE",
         LockLevel::Unlocked => "SELECT value FROM `system` WHERE name = ?",
     };
-    sqlx::query_scalar(query)
+    sqlx::query_scalar::<_, String>(query)
         .bind(name)
         .fetch_optional(&mut **tx)
         .await?
@@ -40,7 +40,7 @@ pub(crate) async fn create_tx(
 
 /// Read the database clock after taking the state lock.
 pub(crate) async fn now_tx(tx: &mut Transaction<'_, MySql>) -> Result<i64, DatabaseError> {
-    Ok(sqlx::query_scalar("SELECT UNIX_TIMESTAMP()")
+    Ok(sqlx::query_scalar::<_, i64>("SELECT UNIX_TIMESTAMP()")
         .fetch_one(&mut **tx)
         .await?)
 }
@@ -60,8 +60,11 @@ pub(crate) async fn update_tx(
 }
 
 /// Read a committed system value for observability.
-pub(crate) async fn get(pool: &Pool<MySql>, name: &str) -> Result<Option<JobState>, DatabaseError> {
-    sqlx::query_scalar("SELECT value FROM `system` WHERE name = ?")
+pub(crate) async fn get_by_name(
+    pool: &Pool<MySql>,
+    name: &str,
+) -> Result<Option<JobState>, DatabaseError> {
+    sqlx::query_scalar::<_, String>("SELECT value FROM `system` WHERE name = ?")
         .bind(name)
         .fetch_optional(pool)
         .await?

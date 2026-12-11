@@ -206,8 +206,8 @@ secondary resolves to now.")]
 pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliError> {
     match subcommand {
         LogCommand::Sync {
-            zone,
-            secondary,
+            zone: zone_name,
+            secondary: secondary_name,
             state,
             since,
             until,
@@ -216,8 +216,8 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
             output,
         } => {
             let filter = SyncLogFilter {
-                zone_name: zone,
-                secondary_name: secondary,
+                zone_name,
+                secondary_name,
                 state,
                 since,
                 until,
@@ -235,7 +235,7 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
             operation,
             result,
             name,
-            zone,
+            zone: zone_name,
             record_name,
             record_type,
             since,
@@ -252,7 +252,7 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
                     operation,
                     result,
                     name,
-                    zone_name: zone,
+                    zone_name,
                     record_name,
                     record_type,
                     since,
@@ -269,7 +269,7 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
         LogCommand::Access {
             source,
             result,
-            actor,
+            actor: actor_name,
             client_ip,
             since,
             until,
@@ -283,7 +283,7 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
                 DaemonCommand::ListAccessLogs(AccessLogFilter {
                     source,
                     result,
-                    actor_name: actor,
+                    actor_name,
                     client_ip,
                     since,
                     until,
@@ -297,9 +297,9 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
             output::print_page(&response.data, output, |log| AccessLogRow::from(log))?;
         }
         LogCommand::Transfer {
-            secondary,
+            secondary: secondary_name,
             client_ip,
-            zone,
+            zone: zone_name,
             result,
             since,
             until,
@@ -311,9 +311,9 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
         } => {
             let response = client::send_command::<PaginatedResponse<TransferLogResponse>>(
                 DaemonCommand::ListTransferLogs(TransferLogFilter {
-                    secondary_name: secondary,
+                    secondary_name,
                     client_ip,
-                    zone_name: zone,
+                    zone_name,
                     result,
                     since,
                     until,

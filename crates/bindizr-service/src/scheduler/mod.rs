@@ -7,22 +7,23 @@ mod sync;
 mod zone_history;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bindizr_core::config::SyncLogConfig;
 use bindizr_core::metrics::{Metrics, SchedulerResult};
 use bindizr_db::LockLevel;
-use bindizr_db::system::{self, JobState};
-use chrono::{DateTime, Duration, Utc};
+use bindizr_db::system::JobState;
+use chrono::{DateTime, TimeDelta, Utc};
 use tokio::sync::watch::Receiver;
 use tokio::task::JoinHandle;
 use tokio::time;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
 use crate::error::ServiceError;
-use crate::scheduler::lease::{Lease, Run, run_leased};
+use crate::scheduler::lease::{Lease, Run};
 use crate::{Context, Transaction};
 
-const LEASE_DURATION: time::Duration = time::Duration::from_secs(45);
+const LEASE_DURATION: Duration = Duration::from_secs(45);
 const SYNC_JOB_NAME: &str = "sync";
 
 /// Independently scheduled work and its stable key in the system table.
@@ -99,7 +100,7 @@ pub fn spawn(cx: Arc<Context>, period_rx: Receiver<u64>) -> SchedulerWorker {
 
 /// Read the last completed SOA monitoring round from the shared job state.
 pub(crate) async fn sync_last_completed(cx: &Context) -> Result<i64, ServiceError> {
-    Ok(system::get(cx.db(), SYNC_JOB_NAME)
+    Ok(bindizr_db::system::get_by_name(cx.db(), SYNC_JOB_NAME)
         .await?
         .map_or(0, |state| state.last_completed_at))
 }
@@ -108,7 +109,7 @@ pub(crate) async fn sync_last_completed(cx: &Context) -> Result<i64, ServiceErro
 pub(crate) async fn find_sync_state_tx(
     tx: &mut Transaction<'_>,
 ) -> Result<Option<(JobState, i64)>, ServiceError> {
-    Ok(lease::read_state_tx(tx, SYNC_JOB_NAME, LockLevel::Shared).await?)
+    Ok(lease::find_state_tx(tx, SYNC_JOB_NAME, LockLevel::Shared).await?)
 }
 
 /// Watch the reloadable period and let a started maintenance pass drain.
@@ -132,21 +133,21 @@ async fn run_maintenance(
                     break;
                 }
             }
-            () = time::sleep(time::Duration::from_secs(period.clamp(1, 5))), if period != 0 => {}
+            () = time::sleep(Duration::from_secs(period.clamp(1, 5))), if period != 0 => {}
         }
     }
 }
 
 /// Claim and supervise a pass under its lease, reporting the completed job result.
 async fn run_job(cx: &Arc<Context>, job: Job, period: u64, stop_work: CancellationToken) {
-    let pass_cx = Arc::clone(cx);
+    let pass_cx = cx.clone();
     let result = tokio::spawn(async move {
         let Some(lease) = Lease::claim(pass_cx.db(), job.as_str(), period, LEASE_DURATION).await?
         else {
             return Ok(None);
         };
         let run = Run::new(lease, stop_work);
-        run_leased(pass_cx.db(), &run, async {
+        lease::run_leased(pass_cx.db(), &run, async {
             let result = match job {
                 Job::Sync(config) => {
                     sync::scan(&pass_cx, config, &run).await?;
@@ -190,7 +191,7 @@ fn prune_cutoff(max_days: u32) -> Option<DateTime<Utc>> {
         return None;
     }
 
-    Utc::now().checked_sub_signed(Duration::try_days(i64::from(max_days))?)
+    Utc::now().checked_sub_signed(TimeDelta::try_days(i64::from(max_days))?)
 }
 
 #[cfg(test)]

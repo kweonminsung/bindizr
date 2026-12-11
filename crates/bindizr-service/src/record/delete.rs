@@ -178,32 +178,32 @@ pub async fn delete_matching(
         };
 
         let records_at_name = bindizr_db::record::list_by_name_tx(&mut tx, zone.id, &owner).await?;
-        let matched: Vec<Record> = records_at_name
+        let matched_records: Vec<Record> = records_at_name
             .iter()
             .filter(|record| record.matches(record_type, match_value.as_deref(), request.priority))
             .cloned()
             .collect();
 
-        zone::validate_record_changes_tx(&mut tx, &zone, &matched, &[]).await?;
+        zone::validate_record_changes_tx(&mut tx, &zone, &matched_records, &[]).await?;
 
         // Only a preview carries the diff; the owner's rows frame it.
         let diff = if run.is_dry_run() {
             let existing = caller
                 .readable_records(records_at_name.into_iter().map(|record| (zone.id, record)));
 
-            diff::build_record_preview(&zone, existing, &matched, [])
+            diff::build_record_preview(&zone, existing, &matched_records, [])
         } else {
             RecordDiffResponse::default()
         };
 
-        let response = build_delete_response(caller, &zone, run, &matched, diff);
-        if run.is_dry_run() || matched.is_empty() {
+        let response = build_delete_response(caller, &zone, run, &matched_records, diff);
+        if run.is_dry_run() || matched_records.is_empty() {
             return Ok(response);
         }
 
         // Apply the complete deletion and refresh signatures in the same transaction.
         let new_serial = serial::generate_serial(Some(zone.serial));
-        record::delete_with_changes_tx(&mut tx, new_serial, &matched).await?;
+        record::delete_with_changes_tx(&mut tx, new_serial, &matched_records).await?;
         dnssec::sign_zone_tx(&mut tx, &zone, new_serial).await?;
 
         // Once for the whole set, so IXFR consumers see one step.
@@ -212,7 +212,7 @@ pub async fn delete_matching(
         activity::save_many_tx(
             &mut tx,
             ActivityOperation::RecordDelete,
-            matched
+            matched_records
                 .iter()
                 .map(|record| record::activity_target(&zone.name, record))
                 .collect(),
@@ -247,15 +247,20 @@ fn build_delete_response(
     caller: &Caller,
     zone: &Zone,
     run: Run,
-    deleted: &[Record],
+    deleted_records: &[Record],
     diff: RecordDiffResponse,
 ) -> DeleteRecordsResponse {
     DeleteRecordsResponse {
         applied: !run.is_dry_run(),
         dry_run: run.is_dry_run(),
-        deleted: deleted.len() as u64,
+        deleted: deleted_records.len() as u64,
         records: caller
-            .readable_records(deleted.iter().cloned().map(|record| (zone.id, record)))
+            .readable_records(
+                deleted_records
+                    .iter()
+                    .cloned()
+                    .map(|record| (zone.id, record)),
+            )
             .as_slice()
             .iter()
             .map(|record| {

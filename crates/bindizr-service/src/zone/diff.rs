@@ -32,16 +32,16 @@ struct RecordSetMember {
 /// Preview deletions and the caller's own writes against authorized existing records.
 pub(crate) fn build_record_preview(
     zone: &Zone,
-    mut existing: ReadableRecords<Record>,
-    deleted: &[Record],
-    written: impl IntoIterator<Item = RecordData>,
+    mut existing_records: ReadableRecords<Record>,
+    deleted_records: &[Record],
+    written_records: impl IntoIterator<Item = RecordData>,
 ) -> RecordDiffResponse {
-    let before = existing.clone().into_data();
-    let deleted_record_ids: HashSet<_> = deleted.iter().map(|record| record.id).collect();
-    existing.remove_ids(&deleted_record_ids);
-    let mut after = existing.into_data();
+    let before = existing_records.clone().into_data();
+    let deleted_record_ids: HashSet<_> = deleted_records.iter().map(|record| record.id).collect();
+    existing_records.remove_ids(&deleted_record_ids);
+    let mut after = existing_records.into_data();
 
-    for record in written {
+    for record in written_records {
         after.push_written(record);
     }
 

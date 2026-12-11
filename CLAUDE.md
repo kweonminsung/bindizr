@@ -1402,8 +1402,8 @@ probe vocabulary.
   and marks the batch form `_many` (`record::create_many_tx`, never
   `record::create_records_tx`).
 - `_by_<selector>` — equality keys or a named filter input. Column keys
-  are joined with `_and_` and keep `_id` (a two-key selector reads
-  `list_by_zone_id_and_role_id`; none is live today).
+  are joined with `_and_` and keep `_id`
+  (`get_by_zone_id_and_secondary_id_active_tx`).
   The entity's canonical id
   keys are elided, carried by the signature alone: bare `get`/`update`/
   `delete` take the row's own id, bare `list`/`count` the owning zone's id
@@ -2015,8 +2015,9 @@ never bare `pub`):
    more than one group uses them, `<group>/common.rs` when one does, and
    private to the file otherwise. `common/dns/` holds the shared DNS logic
    every group pulls from (queries, transfers, the RFC 2136 builder, the fake
-   parent), so its own unit tests live beside it in `common/dns/tests.rs`;
-   apart from those, `common/` holds helpers only.
+   parent). Tests of shared test fixtures live beside the helpers they exercise,
+   for example in `common/dns/tests.rs` or `common/process/tests.rs`. End-to-end
+   scenarios stay in their corresponding request-surface groups.
 4. **Never share Bindizr fixtures across crates**: duplicate small fixtures.
    Keep them out of workspace features and helper crates. Test support features
    of dev-dependencies, such as Tokio's paused test clock, stay in dev-dependencies.

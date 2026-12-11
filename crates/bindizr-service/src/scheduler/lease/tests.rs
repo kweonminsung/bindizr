@@ -1,3 +1,4 @@
+use std::env;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use bindizr_core::config::{DatabaseConfig, DatabaseType};
@@ -9,7 +10,7 @@ const LEASE_DURATION: Duration = Duration::from_secs(30);
 
 /// Read the last completed run from storage, including the pre-claim case.
 async fn last_completed(db: &Db, name: &str) -> i64 {
-    system::get(db, name)
+    bindizr_db::system::get_by_name(db, name)
         .await
         .unwrap()
         .map_or(0, |state| state.last_completed_at)
@@ -45,17 +46,19 @@ async fn assert_handoff(config: &DatabaseConfig) {
         // Observe independent state without changing the other job's schedule.
         let mut tx = first.begin().await.unwrap();
         assert!(old.check_tx(&mut tx).await.unwrap());
-        let (mut state, _) = read_state_tx(&mut tx, job, LockLevel::Exclusive)
+        let (mut state, _) = find_state_tx(&mut tx, job, LockLevel::Exclusive)
             .await
             .unwrap()
             .unwrap();
-        let (other, _) = read_state_tx(&mut tx, "unrelated", LockLevel::Shared)
+        let (other, _) = find_state_tx(&mut tx, "unrelated", LockLevel::Shared)
             .await
             .unwrap()
             .unwrap();
         assert_eq!(other.expires_at, 0);
         state.expires_at = 0;
-        system::update_tx(&mut tx, job, &state).await.unwrap();
+        bindizr_db::system::update_tx(&mut tx, job, &state)
+            .await
+            .unwrap();
         tx.commit().await.unwrap();
 
         let new = Lease::claim(&second, job, u64::MAX, LEASE_DURATION)
@@ -77,11 +80,16 @@ async fn assert_handoff(config: &DatabaseConfig) {
             assert!(mutation.is_none(), "SQLite rejects a stale run at begin");
         } else {
             let mut mutation = mutation.unwrap();
-            system::create_tx(mutation.transaction(), "stale_write")
+            bindizr_db::system::create_tx(mutation.transaction(), "stale_write")
                 .await
                 .unwrap();
             assert_eq!(mutation.finish(Ok(())).await.unwrap(), None);
-            assert!(system::get(&first, "stale_write").await.unwrap().is_none());
+            assert!(
+                bindizr_db::system::get_by_name(&first, "stale_write")
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
         }
 
         assert_eq!(old.renew(&first).await.unwrap(), LeaseRenewal::Lost);
@@ -91,7 +99,7 @@ async fn assert_handoff(config: &DatabaseConfig) {
         new.finish(&second, true).await.unwrap();
         assert!(last_completed(&first, job).await > 0);
         let mut tx = first.begin_read().await.unwrap();
-        let (completed, now) = read_state_tx(&mut tx, job, LockLevel::Unlocked)
+        let (completed, now) = find_state_tx(&mut tx, job, LockLevel::Unlocked)
             .await
             .unwrap()
             .unwrap();
@@ -117,8 +125,8 @@ async fn sqlite_fences_previous_owner() {
     assert_handoff(&config).await;
 }
 
-/// A SQLite transaction that acquired the writer slot before expiry can
-/// renew its lease atomically with the commit after expiry.
+/// Verify that SQLite can renew the lease with the commit when the transaction
+/// acquired the writer slot before its deadline.
 #[tokio::test]
 async fn sqlite_writer_renews_after_lease_deadline() {
     let dir = tempfile::tempdir().unwrap();
@@ -132,7 +140,7 @@ async fn sqlite_writer_renews_after_lease_deadline() {
         .unwrap();
     let mut writer = lease.begin_tx(&db).await.unwrap().unwrap();
 
-    tokio::time::sleep(duration).await;
+    time::sleep(duration).await;
     assert!(!lease.check_tx(&mut writer).await.unwrap());
     assert!(lease.prepare_commit(&mut writer).await.unwrap());
     assert!(lease.check_tx(&mut writer).await.unwrap());
@@ -154,7 +162,7 @@ async fn postgres_fences_previous_owner() {
         database_type: DatabaseType::Postgres,
         ..Default::default()
     };
-    config.postgresql.url = std::env::var("BINDIZR_TEST_SYSTEM_DB_URL").unwrap();
+    config.postgresql.url = env::var("BINDIZR_TEST_SYSTEM_DB_URL").unwrap();
     assert_handoff(&config).await;
 }
 
@@ -166,7 +174,7 @@ async fn mysql_fences_previous_owner() {
         database_type: DatabaseType::MySql,
         ..Default::default()
     };
-    config.mysql.url = std::env::var("BINDIZR_TEST_SYSTEM_DB_URL").unwrap();
+    config.mysql.url = env::var("BINDIZR_TEST_SYSTEM_DB_URL").unwrap();
     assert_handoff(&config).await;
 }
 

@@ -165,10 +165,10 @@ fn is_valid_email_local_char(ch: char) -> bool {
 pub(crate) async fn validate_record_changes_tx(
     tx: &mut Transaction<'_>,
     zone: &Zone,
-    removed: &[Record],
-    added: &[Record],
+    removed_records: &[Record],
+    added_records: &[Record],
 ) -> Result<(), ServiceError> {
-    let removed_record_ids: HashSet<_> = removed.iter().map(|record| record.id).collect();
+    let removed_record_ids: HashSet<_> = removed_records.iter().map(|record| record.id).collect();
     let related_types = [
         RecordType::Ds,
         RecordType::Ns,
@@ -179,14 +179,14 @@ pub(crate) async fn validate_record_changes_tx(
         RecordType::Ptr,
     ];
 
-    let mut stored = if zone.id == ZoneId::UNWRITTEN {
+    let mut stored_records = if zone.id == ZoneId::UNWRITTEN {
         Vec::new()
     } else {
         bindizr_db::record::list_by_record_types_tx(tx, zone.id, &related_types).await?
     };
-    stored.retain(|record| !removed_record_ids.contains(&record.id));
-    let records = stored.iter().chain(
-        added
+    stored_records.retain(|record| !removed_record_ids.contains(&record.id));
+    let records = stored_records.iter().chain(
+        added_records
             .iter()
             .filter(|record| related_types.contains(&record.record_type)),
     );
@@ -229,7 +229,7 @@ pub(crate) async fn validate_record_changes_tx(
                 .collect()
         };
 
-        let removed_owners: Vec<_> = removed
+        let removed_owners: Vec<_> = removed_records
             .iter()
             .map(|record| record.name.clone())
             .collect::<HashSet<_>>()
@@ -250,7 +250,7 @@ pub(crate) async fn validate_record_changes_tx(
                 .filter(|record| !removed_record_ids.contains(&record.id))
                 .map(|record| record.name),
         );
-        owners.extend(added.iter().map(|record| record.name.clone()));
+        owners.extend(added_records.iter().map(|record| record.name.clone()));
         let dname_labels: HashSet<_> = dnames.iter().map(|owner| owner.labels()).collect();
 
         if owners.iter().any(|owner| {

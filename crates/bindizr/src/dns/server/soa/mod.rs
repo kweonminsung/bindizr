@@ -41,7 +41,7 @@ impl SoaOutcome {
         }
     }
 
-    /// A current or newer client only needs the SOA (RFC 1995, Section 2).
+    /// Classify the IXFR result. A current or newer client only needs the SOA (RFC 1995, Section 2).
     fn to_ixfr_result(self, client_serial: Option<Serial>) -> XfrResult {
         match self {
             Self::Answered(serial)

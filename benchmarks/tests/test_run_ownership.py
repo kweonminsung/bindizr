@@ -123,7 +123,7 @@ raise SystemExit(asyncio.run(orchestrator.run_until_stopped(None)))
 
 class RunTests(IsolatedAsyncioTestCase):
     async def test_compose_inspects_services_with_startup_profiles(self):
-        """Pass the startup profile to Compose when looking up a service or its logs."""
+        """Verify that Compose keeps the startup profile for service and log lookups."""
         compose = docker.Compose(Path("compose.yml"), "bench-profiles", env={"COMPOSE_PROFILES": "knot"})
         container = subprocess.CompletedProcess([], 0, "container\n")
         with patch.object(docker.process, "run", return_value=container) as lifecycle, \

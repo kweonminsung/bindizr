@@ -142,12 +142,9 @@ fn prepare_create(cx: &Context, request: &CreateZoneRequest) -> Result<Zone, Ser
 }
 
 /// Insert a prepared zone; the caller owns authorization, records and versioning.
-pub(crate) async fn create_tx(
-    tx: &mut Transaction<'_>,
-    candidate: Zone,
-) -> Result<Zone, ServiceError> {
-    let zone_name = candidate.name.clone();
-    bindizr_db::zone::create_tx(tx, candidate)
+pub(crate) async fn create_tx(tx: &mut Transaction<'_>, zone: Zone) -> Result<Zone, ServiceError> {
+    let zone_name = zone.name.clone();
+    bindizr_db::zone::create_tx(tx, zone)
         .await
         .map_err(|error| {
             if error.is_unique_violation() {

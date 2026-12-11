@@ -18,7 +18,7 @@ pub struct JobState {
 
 impl JobState {
     /// Return whether the stored lease deadline is still in the future.
-    pub fn is_running(&self, now: i64) -> bool {
+    pub fn is_running(self, now: i64) -> bool {
         self.expires_at > now
     }
 
@@ -34,24 +34,24 @@ impl JobState {
 }
 
 /// Read the committed state for a named job.
-pub async fn get(db: &Db, name: &str) -> Result<Option<JobState>, DatabaseError> {
+pub async fn get_by_name(db: &Db, name: &str) -> Result<Option<JobState>, DatabaseError> {
     match &db.0 {
-        Backend::MySql(pool) => mysql::system::get(pool, name).await,
-        Backend::Postgres(pool) => postgres::system::get(pool, name).await,
-        Backend::Sqlite(pool) => sqlite::system::get(pool, name).await,
+        Backend::MySql(pool) => mysql::system::get_by_name(pool, name).await,
+        Backend::Postgres(pool) => postgres::system::get_by_name(pool, name).await,
+        Backend::Sqlite(pool) => sqlite::system::get_by_name(pool, name).await,
     }
 }
 
 /// Read the state for a named job under the requested lock.
-pub async fn get_tx(
+pub async fn get_by_name_tx(
     tx: &mut Transaction<'_>,
     name: &str,
     lock: LockLevel,
 ) -> Result<Option<JobState>, DatabaseError> {
     match &mut tx.0 {
-        TransactionKind::MySql(tx) => mysql::system::get_tx(tx, name, lock).await,
-        TransactionKind::Postgres(tx) => postgres::system::get_tx(tx, name, lock).await,
-        TransactionKind::Sqlite(tx) => sqlite::system::get_tx(tx, name, lock).await,
+        TransactionKind::MySql(tx) => mysql::system::get_by_name_tx(tx, name, lock).await,
+        TransactionKind::Postgres(tx) => postgres::system::get_by_name_tx(tx, name, lock).await,
+        TransactionKind::Sqlite(tx) => sqlite::system::get_by_name_tx(tx, name, lock).await,
     }
 }
 

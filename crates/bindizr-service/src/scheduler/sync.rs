@@ -1,6 +1,7 @@
 //! Probe registered secondaries and commit observations under the active run.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bindizr_core::config::SyncLogConfig;
 use bindizr_core::model::zone::Zone;
@@ -10,7 +11,7 @@ use tokio::time;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::ServiceError;
-use crate::scheduler::{Job, Run, run_job};
+use crate::scheduler::{self, Job, Run};
 use crate::secondary::SecondaryTarget;
 use crate::{Context, probe, secondary, sync, zone};
 
@@ -20,13 +21,13 @@ pub(crate) async fn run(cx: &Arc<Context>, stop: &CancellationToken) {
         let config = cx.config().sync_log;
         let period = u64::from(config.interval_secs);
         if period > 0 {
-            run_job(cx, Job::Sync(config), period, stop.child_token()).await;
+            scheduler::run_job(cx, Job::Sync(config), period, stop.child_token()).await;
         }
 
         tokio::select! {
             biased;
             () = stop.cancelled() => break,
-            () = time::sleep(time::Duration::from_secs(period.clamp(1, 5))) => {}
+            () = time::sleep(Duration::from_secs(period.clamp(1, 5))) => {}
         }
     }
 }
@@ -61,7 +62,7 @@ pub(crate) async fn scan(
             if run.is_cancelled() {
                 break 'zones;
             }
-            let cx = Arc::clone(cx);
+            let cx = cx.clone();
             let zone = zone.clone();
             let target = target.clone();
             let run = run.clone();
@@ -99,23 +100,25 @@ async fn sample(
         () = run.cancelled() => return Ok(()),
         result = probe::probe_resolved(&zone.name, target, timeout) => result?,
     };
-    let now = Utc::now();
+    let checked_at = Utc::now();
     let Some(mut tx) = run
         .begin_tx(cx.db(), "failed to save SOA observation")
         .await?
     else {
         return Ok(());
     };
-    let result = sync::save_observation_tx(
+
+    let save_result = sync::save_observation_tx(
         tx.transaction(),
         zone,
         &target.secondary,
         probe.serial,
-        now,
+        checked_at,
         round,
         config,
     )
     .await;
-    tx.finish(result).await?;
+
+    tx.finish(save_result).await?;
     Ok(())
 }

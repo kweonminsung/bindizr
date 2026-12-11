@@ -465,7 +465,7 @@ fn apply_env_overrides_replaces_config_values_before_validation() {
     assert_eq!(overridden.logging.format, LogFormat::Json);
 }
 
-/// Reject a zero failure threshold from either configuration source.
+/// Verify that both configuration sources reject a zero failure threshold.
 #[test]
 fn sync_log_rejects_zero_failure_threshold() {
     let error = parse_config(TestConfigToml {
@@ -486,7 +486,7 @@ fn sync_log_rejects_zero_failure_threshold() {
     );
 }
 
-/// Reject unknown monitoring keys.
+/// Verify that synchronization configuration rejects unknown keys.
 #[test]
 fn sync_log_rejects_unknown_keys() {
     for settings in [

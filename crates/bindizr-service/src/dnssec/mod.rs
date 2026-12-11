@@ -159,7 +159,7 @@ async fn get_signed_zone_tx(
     lookup_signed_zone_tx(tx, zone).await
 }
 
-/// Load the signing state of a zone already locked and authorized by the caller.
+/// Look up the signing state of a zone already locked and authorized by the caller.
 async fn lookup_signed_zone_tx(
     tx: &mut Transaction<'_>,
     zone: Zone,

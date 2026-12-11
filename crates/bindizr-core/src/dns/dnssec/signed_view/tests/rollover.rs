@@ -70,7 +70,7 @@ fn published_key_cosigns_key_record_sets_but_not_zone_data() {
     });
 
     let apex = OwnerName::apex();
-    let www = OwnerName::parse_in_zone("www", &zone.name).unwrap();
+    let www_owner = OwnerName::parse_in_zone("www", &zone.name).unwrap();
 
     // Both keys are published and advertised to the parent (double-DS).
     assert_eq!(
@@ -91,7 +91,7 @@ fn published_key_cosigns_key_record_sets_but_not_zone_data() {
         2
     );
     assert_eq!(
-        rrsigs_covering(&diff.added, &www, i32::from(Rtype::A.to_int())).len(),
+        rrsigs_covering(&diff.added, &www_owner, i32::from(Rtype::A.to_int())).len(),
         1
     );
     assert_eq!(
@@ -180,7 +180,7 @@ fn split_keys_partition_key_record_sets_from_zone_data() {
     });
 
     let apex = OwnerName::apex();
-    let www = OwnerName::parse_in_zone("www", &zone.name).unwrap();
+    let www_owner = OwnerName::parse_in_zone("www", &zone.name).unwrap();
 
     assert_eq!(
         records_of_type(&diff.added, DnssecRecordType::Dnskey).len(),
@@ -213,7 +213,7 @@ fn split_keys_partition_key_record_sets_from_zone_data() {
         1
     );
     assert_eq!(
-        rrsigs_covering(&diff.added, &www, i32::from(Rtype::A.to_int())).len(),
+        rrsigs_covering(&diff.added, &www_owner, i32::from(Rtype::A.to_int())).len(),
         1
     );
 }

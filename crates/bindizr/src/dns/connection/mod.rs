@@ -217,7 +217,7 @@ async fn handle_stream_query(
     if nsupdate::is_nsupdate(query_data) {
         // Server faults are logged inside the handler; what reaches here is the
         // client's side of the exchange.
-        match nsupdate::handle_tcp_nsupdate(dns_cx, writer, client_addr, query_data).await {
+        match nsupdate::handle_stream_nsupdate(dns_cx, writer, client_addr, query_data).await {
             Ok(()) | Err(DnsError::PeerClosed) => {}
             Err(error) => {
                 log::warn!("NSUPDATE {transport} handler failed for {client_addr}: {error}");

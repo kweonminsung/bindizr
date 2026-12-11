@@ -12,7 +12,7 @@ async fn system_initialization_preserves_existing_state() {
     let mut tx = db.begin().await.unwrap();
 
     create_tx(&mut tx, "scan").await.unwrap();
-    let mut state = get_tx(&mut tx, "scan", LockLevel::Exclusive)
+    let mut state = get_by_name_tx(&mut tx, "scan", LockLevel::Exclusive)
         .await
         .unwrap()
         .unwrap();
@@ -22,10 +22,10 @@ async fn system_initialization_preserves_existing_state() {
     create_tx(&mut tx, "scan").await.unwrap();
     tx.commit().await.unwrap();
 
-    let current = get(&db, "scan").await.unwrap().unwrap();
+    let current = get_by_name(&db, "scan").await.unwrap().unwrap();
     assert_eq!(current.serial, 7);
     assert_eq!(current.started_at, state.started_at);
-    assert!(get(&db, "unrelated").await.unwrap().is_none());
+    assert!(get_by_name(&db, "unrelated").await.unwrap().is_none());
 }
 
 /// Verify that a contended SQLite transaction reports a busy writer.

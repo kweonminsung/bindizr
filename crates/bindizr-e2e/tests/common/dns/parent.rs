@@ -134,7 +134,7 @@ impl FakeParent {
             rcode: OptRcode::NOERROR,
             class: Class::IN,
         }));
-        let served = Arc::clone(&response);
+        let served = response.clone();
 
         thread::spawn(move || {
             let mut buffer = [0; 4096];

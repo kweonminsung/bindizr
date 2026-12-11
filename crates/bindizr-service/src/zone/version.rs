@@ -11,8 +11,8 @@ use crate::change::ChangeOrigin;
 use crate::error::ServiceError;
 use crate::{Transaction, dnssec};
 
-/// Store the previous and replacement apex SOAs as an IXFR step.
-pub(crate) async fn record_soa_replacement_tx(
+/// Save the previous and replacement apex SOAs as an IXFR step.
+pub(crate) async fn save_soa_replacement_changes_tx(
     tx: &mut Transaction<'_>,
     old_zone: &Zone,
     new_zone: &Zone,

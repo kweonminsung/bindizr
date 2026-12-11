@@ -279,19 +279,19 @@ pub(crate) async fn publish_replacement_key_tx(
     Ok(bindizr_db::dnssec_key::create_tx(tx, new_key).await?)
 }
 
-/// Promote the published keys named by `promoted` — drawn from this
-/// transaction's key list — and retire the active keys of the same roles.
+/// Promote selected keys from this transaction's key list and retire the active keys
+/// of the same roles.
 pub(crate) async fn promote_published_keys_tx(
     tx: &mut Transaction<'_>,
     zone: &Zone,
     keys: Vec<DnssecKey>,
-    promoted: &[DnssecKeyId],
+    promoted_key_ids: &[DnssecKeyId],
     parent_ds_ttl: Option<Ttl>,
 ) -> Result<Vec<DnssecKey>, ServiceError> {
     let now = Utc::now();
     let promoted_roles: Vec<DnssecKeyRole> = keys
         .iter()
-        .filter(|key| promoted.contains(&key.id))
+        .filter(|key| promoted_key_ids.contains(&key.id))
         .map(|key| key.role)
         .collect();
 
@@ -307,7 +307,7 @@ pub(crate) async fn promote_published_keys_tx(
     let mut updated = Vec::with_capacity(keys.len());
 
     for mut key in keys {
-        if promoted.contains(&key.id) {
+        if promoted_key_ids.contains(&key.id) {
             bindizr_db::dnssec_key::update_state_tx(tx, key.id, DnssecKeyState::Active, now, now)
                 .await?;
             key.state = DnssecKeyState::Active;
@@ -367,7 +367,7 @@ pub(crate) fn promotable_sep_key_ids(
              automatically after the publish hold-down",
         ));
     };
-    let ds_published: Vec<DnssecKeyId> = awaiting.iter().map(|key| key.id).collect();
+    let eligible_key_ids: Vec<DnssecKeyId> = awaiting.iter().map(|key| key.id).collect();
 
     if holddown == Holddown::Wait && promotable_at > Utc::now() {
         return Err(ServiceError::invalid_input(format!(
@@ -378,7 +378,7 @@ pub(crate) fn promotable_sep_key_ids(
         )));
     }
 
-    Ok(ds_published)
+    Ok(eligible_key_ids)
 }
 
 #[cfg(test)]

@@ -726,9 +726,9 @@ async fn wrong_peer_and_retired_ack_cannot_complete_a_new_transaction() {
     let (len, second_peer) = socket.recv_from(&mut buffer).await.unwrap();
 
     assert_eq!(peer, second_peer);
-    let next = ParsedQuery::parse(&buffer[..len], Keepalive::None).unwrap();
+    let next_query = ParsedQuery::parse(&buffer[..len], Keepalive::None).unwrap();
 
-    assert_ne!(query.query_id, next.query_id);
+    assert_ne!(query.query_id, next_query.query_id);
 
     socket.send_to(&old_ack, peer).await.unwrap();
     time::sleep(Duration::from_millis(10)).await;
@@ -740,7 +740,7 @@ async fn wrong_peer_and_retired_ack_cannot_complete_a_new_transaction() {
 
     socket
         .send_to(
-            &next
+            &next_query
                 .build_signed_error_response(OptRcode::NOERROR, None, None)
                 .unwrap(),
             peer,

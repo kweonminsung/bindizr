@@ -44,7 +44,7 @@ pub(crate) use validation::{
     validate_record_changes_tx,
 };
 pub(crate) use version::{
-    advance_serial_tx, record_soa_replacement_tx, save_version_tx, sign_and_save_version_tx,
+    advance_serial_tx, save_soa_replacement_changes_tx, save_version_tx, sign_and_save_version_tx,
 };
 
 /// Identify the canonical zone affected by an operation.

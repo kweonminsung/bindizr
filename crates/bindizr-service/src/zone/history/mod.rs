@@ -232,9 +232,9 @@ pub async fn rollback(
                 .push(target);
         }
 
-        let mut deletes: Vec<Record> = Vec::new();
+        let mut records_to_delete: Vec<Record> = Vec::new();
         let mut unchanged = 0usize;
-        let mut to_add: Vec<RecordData> = Vec::new();
+        let mut record_data_to_add: Vec<RecordData> = Vec::new();
 
         for record in &current_records {
             let key = record.match_key();
@@ -246,18 +246,18 @@ pub async fn rollback(
                     if record.ttl == target.ttl {
                         unchanged += 1;
                     } else {
-                        deletes.push(record.clone());
-                        to_add.push(target);
+                        records_to_delete.push(record.clone());
+                        record_data_to_add.push(target);
                     }
                 }
-                None => deletes.push(record.clone()),
+                None => records_to_delete.push(record.clone()),
             }
         }
 
-        to_add.extend(target_by_key.into_values().flatten());
+        record_data_to_add.extend(target_by_key.into_values().flatten());
 
         let deleted_record_ids: HashSet<RecordId> =
-            deletes.iter().map(|record| record.id).collect();
+            records_to_delete.iter().map(|record| record.id).collect();
 
         // Validate the post-delete state and extend it only with accepted additions.
         let mut constraints = record::RecordConstraintIndex::new(
@@ -266,9 +266,9 @@ pub async fn rollback(
                 .filter(|record| !deleted_record_ids.contains(&record.id)),
         );
 
-        let mut to_insert: Vec<Record> = Vec::with_capacity(to_add.len());
+        let mut records_to_create: Vec<Record> = Vec::with_capacity(record_data_to_add.len());
 
-        for target in &to_add {
+        for target in &record_data_to_add {
             // The history predates the zone's current name, which may no
             // longer fit the names it restores.
             record::validate_record_name_in_zone(&target.name, &zone.name)?;
@@ -290,14 +290,20 @@ pub async fn rollback(
                 created_at: Utc::now(),
             };
             constraints.insert(&record);
-            to_insert.push(record);
+            records_to_create.push(record);
         }
 
-        zone::validate_record_changes_tx(&mut tx, &restored_zone, &deletes, &to_insert).await?;
+        zone::validate_record_changes_tx(
+            &mut tx,
+            &restored_zone,
+            &records_to_delete,
+            &records_to_create,
+        )
+        .await?;
 
         let summary = RollbackZoneSummaryResponse {
-            added: to_insert.len() as u64,
-            deleted: deletes.len() as u64,
+            added: records_to_create.len() as u64,
+            deleted: records_to_delete.len() as u64,
             unchanged: unchanged as u64,
             soa_changed,
         };
@@ -323,10 +329,10 @@ pub async fn rollback(
         // Store the SOA pair with the other changes so every serial has a step.
         // Without a change row at that serial, IXFR treats it as a gap and must
         // fall back to AXFR.
-        zone::record_soa_replacement_tx(&mut tx, &zone, &restored_zone).await?;
+        zone::save_soa_replacement_changes_tx(&mut tx, &zone, &restored_zone).await?;
 
-        record::delete_with_changes_tx(&mut tx, new_serial, &deletes).await?;
-        record::create_with_changes_tx(&mut tx, new_serial, &to_insert).await?;
+        record::delete_with_changes_tx(&mut tx, new_serial, &records_to_delete).await?;
+        record::create_with_changes_tx(&mut tx, new_serial, &records_to_create).await?;
 
         // The restored user plane gets fresh signatures; old RRSIGs are
         // never restored (derived changes are skipped on rewind).

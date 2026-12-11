@@ -248,7 +248,7 @@ fn loopback_context() -> String {
     context.to_string()
 }
 
-/// A local Unix socket or a TCP endpoint on the loopback interface.
+/// Return whether the Docker endpoint is a local Unix socket or uses TCP loopback.
 fn is_loopback_engine(address: &str) -> bool {
     address.starts_with("unix:///")
         || Url::parse(address).is_ok_and(|url| {
@@ -299,22 +299,4 @@ async fn wait_for_compose_api(client: &Client) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// The fixed endpoints belong to the engine that publishes host loopback ports.
-    #[test]
-    fn compose_requires_a_local_engine() {
-        for endpoint in [
-            "unix:///var/run/docker.sock",
-            "tcp://127.0.0.1:2375",
-            "tcp://[::1]:2375",
-            "tcp://localhost:2375",
-        ] {
-            assert!(is_loopback_engine(endpoint), "{endpoint}");
-        }
-        for endpoint in ["tcp://192.0.2.4:2375", "ssh://host.example", ""] {
-            assert!(!is_loopback_engine(endpoint), "{endpoint}");
-        }
-    }
-}
+mod tests;

@@ -250,7 +250,7 @@ pub(crate) async fn apply_import(
         let deleted = plan.deletes.len() as u64;
         let mut all_deletes = plan.deletes;
         all_deletes.extend(plan.ttl_deletes);
-        let mut to_insert: Vec<Record> = plan
+        let mut records_to_create: Vec<Record> = plan
             .adds
             .iter()
             .map(|desired_record| Record {
@@ -275,7 +275,7 @@ pub(crate) async fn apply_import(
                 .filter(|record| !deleted_record_ids.contains(&record.id)),
         );
 
-        for (desired_record, candidate) in plan.adds.iter().zip(&to_insert) {
+        for (desired_record, candidate) in plan.adds.iter().zip(&records_to_create) {
             match constraints.validate(
                 &desired_record.data.name,
                 desired_record.data.record_type,
@@ -290,7 +290,8 @@ pub(crate) async fn apply_import(
 
         if errors.is_empty()
             && let Err(error) =
-                zone::validate_record_changes_tx(&mut tx, &zone, &all_deletes, &to_insert).await
+                zone::validate_record_changes_tx(&mut tx, &zone, &all_deletes, &records_to_create)
+                    .await
         {
             if error.code().is_internal() {
                 return Err(error);
@@ -338,7 +339,7 @@ pub(crate) async fn apply_import(
 
         if will_apply && zone_missing {
             zone = zone::create_tx(&mut tx, zone).await?;
-            for record in &mut to_insert {
+            for record in &mut records_to_create {
                 record.zone_id = zone.id;
             }
             zone::save_version_tx(&mut tx, &zone, zone.serial, caller.change_origin()).await?;
@@ -348,7 +349,7 @@ pub(crate) async fn apply_import(
             let started = Instant::now();
 
             record::delete_with_changes_tx(&mut tx, new_serial, &all_deletes).await?;
-            record::create_with_changes_tx(&mut tx, new_serial, &to_insert).await?;
+            record::create_with_changes_tx(&mut tx, new_serial, &records_to_create).await?;
 
             timings.db_write_ms = time::elapsed_ms(started);
 

@@ -76,7 +76,7 @@ impl FakeSecondary {
         let key: Option<Arc<Key>> =
             key.map(|key| Arc::new(key.to_tsig_key().expect("the notify key converts")));
         let received: Arc<Mutex<Vec<ReceivedNotify>>> = Arc::new(Mutex::new(Vec::new()));
-        let seen = Arc::clone(&received);
+        let seen = received.clone();
 
         thread::spawn(move || {
             let mut buffer = [0; 4096];

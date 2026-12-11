@@ -52,14 +52,14 @@ async fn stale_run_cannot_prune_zone_history() {
         .unwrap()
         .unwrap();
     let previous_run = Run::new(previous, CancellationToken::new());
-    run_leased(cx.db(), &previous_run, async { Ok(None::<()>) })
+    lease::run_leased(cx.db(), &previous_run, async { Ok(None::<()>) })
         .await
         .unwrap();
     let successor = Lease::claim(cx.db(), job, 1, LEASE_DURATION)
         .await
         .unwrap()
         .unwrap();
-    let cutoff = Utc::now() + chrono::Duration::days(1);
+    let cutoff = Utc::now() + TimeDelta::days(1);
 
     for (lease, committed) in [(previous, false), (successor, true)] {
         let run = Run::new(lease, CancellationToken::new());
@@ -124,7 +124,7 @@ async fn stop_joins_disabled_worker_without_starting_a_pass() {
 
     time::timeout(Duration::from_secs(2), worker.stop())
         .await
-        .unwrap()
+        .expect("the disabled scheduler should stop without starting a maintenance pass")
         .unwrap();
 
     assert!(
@@ -175,7 +175,10 @@ async fn stop_cancels_an_unanswered_monitoring_probe() {
         .await
         .expect("shutdown should not wait for the remote probe timeout")
         .unwrap();
-    let state = system::get(cx.db(), SYNC_JOB_NAME).await.unwrap().unwrap();
+    let state = bindizr_db::system::get_by_name(cx.db(), SYNC_JOB_NAME)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(state.expires_at, 0);
     assert_eq!(state.last_completed_at, 0);
 }
@@ -201,7 +204,7 @@ async fn pruning_jobs_finish_with_unrepresentable_cutoffs() {
         .unwrap()
         .unwrap();
     let history_run = Run::new(history_lease, CancellationToken::new());
-    run_leased(cx.db(), &history_run, async {
+    lease::run_leased(cx.db(), &history_run, async {
         assert_eq!(
             zone_history::prune(&cx, &history_run).await,
             SchedulerResult::Ok
@@ -211,7 +214,7 @@ async fn pruning_jobs_finish_with_unrepresentable_cutoffs() {
     .await
     .unwrap();
     let log_run = Run::new(log_lease, CancellationToken::new());
-    run_leased(cx.db(), &log_run, async {
+    lease::run_leased(cx.db(), &log_run, async {
         assert_eq!(logs::prune(&cx, &log_run).await, SchedulerResult::Ok);
         Ok(Some(()))
     })
@@ -220,7 +223,7 @@ async fn pruning_jobs_finish_with_unrepresentable_cutoffs() {
 
     for job in [Job::ZoneHistory, Job::Log] {
         assert!(
-            system::get(cx.db(), job.as_str())
+            bindizr_db::system::get_by_name(cx.db(), job.as_str())
                 .await
                 .unwrap()
                 .unwrap()

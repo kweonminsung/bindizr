@@ -62,7 +62,8 @@ async fn prune_log(
     let Some(mut tx) = run.begin_tx(cx.db(), "failed to prune log").await? else {
         return Ok(None);
     };
-    let result = match log {
+
+    let prune_result = match log {
         Log::Activity => {
             bindizr_db::activity_log::prune_older_than_tx(tx.transaction(), cutoff).await
         }
@@ -72,5 +73,6 @@ async fn prune_log(
         }
         Log::Sync => bindizr_db::sync_log::prune_older_than_tx(tx.transaction(), cutoff).await,
     };
-    tx.finish(result.map_err(ServiceError::from)).await
+
+    tx.finish(prune_result.map_err(ServiceError::from)).await
 }

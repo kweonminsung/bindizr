@@ -14,11 +14,10 @@ use chrono::Utc;
 use sqlx::sqlite::SqlitePoolOptions;
 use sqlx::{Pool, Sqlite};
 
+use super::*;
 use crate::dnssec_record::DnssecRecordFilter;
-use crate::error::DatabaseError;
 use crate::record::RecordFilter;
 use crate::schema::sqlite;
-use crate::sqlite::{dnssec_record, record, role, zone};
 use crate::zone::ZoneFilter;
 
 /// Owner names text matching gets wrong: `evil\.sub` is one label (RFC 1035,

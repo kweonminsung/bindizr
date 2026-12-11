@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bindizr_db::error::DatabaseError;
-use bindizr_db::system::{self, JobState};
+use bindizr_db::system::JobState;
 use bindizr_db::{Db, LockLevel};
 use tokio::sync::{Mutex, MutexGuard};
 use tokio::time;
@@ -15,15 +15,15 @@ use crate::error::ServiceError;
 use crate::{Transaction, transaction};
 
 /// Read the current state before sampling the clock, so lock waits cannot age the reading.
-pub(crate) async fn read_state_tx(
+pub(crate) async fn find_state_tx(
     tx: &mut Transaction<'_>,
     name: &str,
     lock: LockLevel,
 ) -> Result<Option<(JobState, i64)>, DatabaseError> {
-    let Some(state) = system::get_tx(tx, name, lock).await? else {
+    let Some(state) = bindizr_db::system::get_by_name_tx(tx, name, lock).await? else {
         return Ok(None);
     };
-    Ok(Some((state, system::now_tx(tx).await?)))
+    Ok(Some((state, bindizr_db::system::now_tx(tx).await?)))
 }
 
 /// Calculate a lease deadline in database clock seconds.
@@ -60,11 +60,11 @@ impl Lease {
             return Ok(None);
         }
         let mut tx = db.begin().await?;
-        let (mut state, now) = match read_state_tx(&mut tx, name, LockLevel::Exclusive).await? {
+        let (mut state, now) = match find_state_tx(&mut tx, name, LockLevel::Exclusive).await? {
             Some(current) => current,
             None => {
-                system::create_tx(&mut tx, name).await?;
-                read_state_tx(&mut tx, name, LockLevel::Exclusive)
+                bindizr_db::system::create_tx(&mut tx, name).await?;
+                find_state_tx(&mut tx, name, LockLevel::Exclusive)
                     .await?
                     .ok_or_else(|| ServiceError::internal("scheduler job state is missing"))?
             }
@@ -80,7 +80,7 @@ impl Lease {
                 .ok_or_else(|| ServiceError::internal("system job serial is exhausted"))?;
             state.started_at = now;
             state.expires_at = expires_at(now, duration);
-            system::update_tx(&mut tx, name, &state).await?;
+            bindizr_db::system::update_tx(&mut tx, name, &state).await?;
             Some(Self {
                 name,
                 state,
@@ -101,7 +101,7 @@ impl Lease {
 
     /// Verify ownership while holding the job row against replacement until commit.
     async fn check_tx(self, tx: &mut Transaction<'_>) -> Result<bool, DatabaseError> {
-        Ok(read_state_tx(tx, self.name, LockLevel::Shared)
+        Ok(find_state_tx(tx, self.name, LockLevel::Shared)
             .await?
             .is_some_and(|(state, now)| self.is_active(&state, now)))
     }
@@ -123,14 +123,14 @@ impl Lease {
         }
 
         // No replica could claim the job while this transaction held the writer.
-        let Some((mut state, now)) = read_state_tx(tx, self.name, LockLevel::Exclusive)
+        let Some((mut state, now)) = find_state_tx(tx, self.name, LockLevel::Exclusive)
             .await?
             .filter(|(state, _)| state.serial == self.state.serial)
         else {
             return Ok(false);
         };
         state.expires_at = expires_at(now, self.duration);
-        system::update_tx(tx, self.name, &state).await?;
+        bindizr_db::system::update_tx(tx, self.name, &state).await?;
         Ok(true)
     }
 
@@ -169,10 +169,10 @@ impl Lease {
         apply: impl FnOnce(&mut JobState, i64),
     ) -> Result<bool, DatabaseError> {
         let mut tx = db.begin().await?;
-        let active = match read_state_tx(&mut tx, self.name, LockLevel::Exclusive).await? {
+        let active = match find_state_tx(&mut tx, self.name, LockLevel::Exclusive).await? {
             Some((mut state, now)) if self.is_active(&state, now) => {
                 apply(&mut state, now);
-                system::update_tx(&mut tx, self.name, &state).await?;
+                bindizr_db::system::update_tx(&mut tx, self.name, &state).await?;
                 true
             }
             _ => false,

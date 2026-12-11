@@ -231,7 +231,7 @@ pub async fn apply(
             zone::validate_record_changes_tx(&mut tx, &plan.zone, &[], &[]).await?;
 
             if soa_changed {
-                zone::record_soa_replacement_tx(&mut tx, &zone, &plan.zone).await?;
+                zone::save_soa_replacement_changes_tx(&mut tx, &zone, &plan.zone).await?;
             }
 
             let updated_zone = zone::update_tx(&mut tx, plan.zone).await?;

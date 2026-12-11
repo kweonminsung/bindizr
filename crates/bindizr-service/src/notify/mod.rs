@@ -76,9 +76,7 @@ impl From<SendError> for ServiceError {
 /// Announce each selected zone to all enabled secondaries.
 async fn dispatch(cx: &Arc<Context>, zones: Zones<'_>) -> Result<(), SendError> {
     let zone_names = match zones {
-        Zones::One(zone_name) => {
-            return Ok(send_zone(cx, zone_name).await?);
-        }
+        Zones::One(zone_name) => return Ok(send_zone(cx, zone_name).await?),
         Zones::Many(zone_names) => zone_names,
     };
     let mut failures = Vec::new();

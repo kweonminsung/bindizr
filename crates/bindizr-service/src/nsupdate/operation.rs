@@ -166,7 +166,7 @@ pub(super) async fn apply_record_operation_tx(
 
                 record::delete_with_changes_tx(tx, new_serial, &retimed).await?;
 
-                let renewed: Vec<Record> = retimed
+                let renewed_records: Vec<Record> = retimed
                     .into_iter()
                     .map(|record| Record {
                         id: RecordId::UNWRITTEN,
@@ -176,7 +176,8 @@ pub(super) async fn apply_record_operation_tx(
                     })
                     .collect();
 
-                let updated = record::create_with_changes_tx(tx, new_serial, &renewed).await?;
+                let updated =
+                    record::create_with_changes_tx(tx, new_serial, &renewed_records).await?;
                 mutations.extend(updated.into_iter().map(RecordMutation::Updated));
             }
 
@@ -254,7 +255,7 @@ async fn delete_matching_tx(
             .filter(|record| record.record_type == RecordType::Ns)
             .count()
     });
-    let mut matched: Vec<Record> = records_at_name
+    let mut matched_records: Vec<Record> = records_at_name
         .into_iter()
         .filter(|record| record.matches(record_type, value, priority))
         .collect();
@@ -264,14 +265,14 @@ async fn delete_matching_tx(
     if let Some(ns_total) = ns_total {
         match value {
             Some(_) if ns_total <= 1 => {
-                matched.retain(|record| record.record_type != RecordType::Ns);
+                matched_records.retain(|record| record.record_type != RecordType::Ns);
             }
             Some(_) => {}
-            None => matched.retain(|record| record.record_type != RecordType::Ns),
+            None => matched_records.retain(|record| record.record_type != RecordType::Ns),
         }
     }
 
-    record::delete_with_changes_tx(tx, new_serial, &matched).await?;
+    record::delete_with_changes_tx(tx, new_serial, &matched_records).await?;
 
-    Ok(matched)
+    Ok(matched_records)
 }

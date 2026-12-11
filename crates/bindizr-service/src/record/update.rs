@@ -229,7 +229,7 @@ async fn update_locked(
                 caller.authorize_zone_visible(&zone)?;
 
                 // Count only what the caller may read or update.
-                let mut matched: Vec<Record> =
+                let mut matched_records: Vec<Record> =
                     bindizr_db::record::list_by_name_tx(&mut tx, zone.id, owner)
                         .await?
                         .into_iter()
@@ -243,8 +243,8 @@ async fn update_locked(
                         })
                         .collect();
 
-                match matched.len() {
-                    1 => (zone, matched.remove(0), caller),
+                match matched_records.len() {
+                    1 => (zone, matched_records.remove(0), caller),
                     0 => return Err(ServiceError::record_not_found_at_name(&zone.name, owner)),
                     matches => {
                         return Err(ServiceError::record_name_ambiguous(

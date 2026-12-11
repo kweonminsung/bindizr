@@ -20,8 +20,8 @@ fn primary_name_preserves_root_and_literal_dot() {
 fn zone_name_preserves_escaped_whitespace() {
     for byte in [9u8, 10, 11, 12, 13, 32] {
         let input = format!(" tail\\{} \t", char::from(byte));
-        let expected = ZoneName::parse(&format!("tail\\{byte:03}")).unwrap();
-        assert_eq!(normalize_name(&input).unwrap(), expected);
+        let expected_zone_name = ZoneName::parse(&format!("tail\\{byte:03}")).unwrap();
+        assert_eq!(normalize_name(&input).unwrap(), expected_zone_name);
     }
 
     assert_eq!(

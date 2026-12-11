@@ -126,7 +126,7 @@ pub(crate) async fn send_for_check<'a>(
         .await)
 }
 
-/// An unusable stored key fails the whole round before any target receives a request.
+/// Find the signing key, failing before any send if the stored key is unusable.
 async fn find_signing_key(
     cx: &Context,
     secondary: &Secondary,

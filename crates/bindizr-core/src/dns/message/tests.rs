@@ -665,30 +665,31 @@ fn edns_query_returns_opt() {
 
     assert_eq!(ede.code(), ExtendedErrorCode::PROHIBITED);
 
-    let doubled =
+    let duplicate_opt_query =
         ParsedQuery::parse(&build_question(Rtype::SOA, &[0, 0]), Keepalive::None).unwrap();
 
-    assert_eq!(doubled.edns, Edns::Malformed);
-    let response = doubled
-        .build_signed_error_response(doubled.format_error().unwrap(), None, None)
+    assert_eq!(duplicate_opt_query.edns, Edns::Malformed);
+    let response = duplicate_opt_query
+        .build_signed_error_response(duplicate_opt_query.format_error().unwrap(), None, None)
         .unwrap();
     let response = Message::from_octets(response.as_slice()).unwrap();
 
     assert_eq!(response.header().rcode(), Rcode::FORMERR);
     assert!(response.opt().is_some());
 
-    let newer = ParsedQuery::parse(&build_question(Rtype::SOA, &[1]), Keepalive::None).unwrap();
+    let newer_edns_query =
+        ParsedQuery::parse(&build_question(Rtype::SOA, &[1]), Keepalive::None).unwrap();
 
     assert_eq!(
-        newer.edns,
+        newer_edns_query.edns,
         Edns::Present {
             udp_payload_size: 4096,
             version: 1,
             dnssec_ok: false,
         }
     );
-    let response = newer
-        .build_signed_error_response(newer.format_error().unwrap(), None, None)
+    let response = newer_edns_query
+        .build_signed_error_response(newer_edns_query.format_error().unwrap(), None, None)
         .unwrap();
     let response = Message::from_octets(response.as_slice()).unwrap();
     let opt = response.opt().unwrap();
@@ -789,12 +790,12 @@ fn response_encoding_preserves_question_class() {
 /// (RFC 7828, Section 3.3.2).
 #[test]
 fn tcp_response_advertises_idle_timeout() {
-    let tcp = ParsedQuery::parse(
+    let tcp_query = ParsedQuery::parse(
         &build_question(Rtype::SOA, &[0]),
         Keepalive::IdleTimeout(Duration::from_secs(30)),
     )
     .unwrap();
-    let response = tcp
+    let response = tcp_query
         .build_signed_error_response(Rcode::REFUSED.into(), None, None)
         .unwrap();
     let message = Message::from_octets(response.as_slice()).unwrap();
@@ -802,8 +803,8 @@ fn tcp_response_advertises_idle_timeout() {
 
     assert_eq!(keepalive.timeout().map(u16::from), Some(300));
 
-    let udp = ParsedQuery::parse(&build_question(Rtype::SOA, &[0]), Keepalive::None).unwrap();
-    let response = udp
+    let udp_query = ParsedQuery::parse(&build_question(Rtype::SOA, &[0]), Keepalive::None).unwrap();
+    let response = udp_query
         .build_signed_error_response(Rcode::REFUSED.into(), None, None)
         .unwrap();
     let message = Message::from_octets(response.as_slice()).unwrap();
@@ -877,12 +878,12 @@ fn response_limits_follow_transport_and_edns() {
             Some(advertised),
         );
         let query_data = additional.finish();
-        let udp = ParsedQuery::parse(&query_data, Keepalive::None).unwrap();
-        let stream =
+        let udp_query = ParsedQuery::parse(&query_data, Keepalive::None).unwrap();
+        let stream_query =
             ParsedQuery::parse(&query_data, Keepalive::IdleTimeout(Duration::ZERO)).unwrap();
 
-        assert_eq!(udp.response_limit(), limit);
-        assert_eq!(stream.response_limit(), ResponseLimit::STREAM);
+        assert_eq!(udp_query.response_limit(), limit);
+        assert_eq!(stream_query.response_limit(), ResponseLimit::STREAM);
     }
 
     assert!(ResponseLimit::STREAM.validate_len(65535).is_ok());
@@ -910,17 +911,18 @@ fn oversized_response_does_not_advance_the_signer() {
     let client = ClientTransaction::request(key.clone(), &mut additional, Time48::now()).unwrap();
     let query_data = additional.finish();
     let mut signer: TransferSigner = tsig::verify_tsig(&query_data, key).unwrap().into();
-    let udp = ParsedQuery::parse(&query_data, Keepalive::None).unwrap();
+    let udp_query = ParsedQuery::parse(&query_data, Keepalive::None).unwrap();
 
     assert!(matches!(
-        udp.build_signed_error_response(OptRcode::REFUSED, None, Some(&mut signer)),
+        udp_query.build_signed_error_response(OptRcode::REFUSED, None, Some(&mut signer)),
         Err(EncodeMessageError::TooLarge {
             len: 520,
             max_len: 512
         })
     ));
-    let stream = ParsedQuery::parse(&query_data, Keepalive::IdleTimeout(Duration::ZERO)).unwrap();
-    let response = stream
+    let stream_query =
+        ParsedQuery::parse(&query_data, Keepalive::IdleTimeout(Duration::ZERO)).unwrap();
+    let response = stream_query
         .build_signed_error_response(OptRcode::REFUSED, None, Some(&mut signer))
         .unwrap();
     client

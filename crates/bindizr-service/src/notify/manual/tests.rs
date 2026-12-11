@@ -6,8 +6,8 @@ use bindizr_core::dns::message::{Keepalive, Opcode, OptRcode, ParsedQuery};
 use bindizr_core::dns::{CatalogZone, Serial};
 use bindizr_core::metrics::Metrics;
 use bindizr_core::model::sync::{SecondaryStatus, SyncNotifyResult, SyncObservation};
-use bindizr_db::system::{self, JobState};
-use bindizr_db::{Db, sync_log};
+use bindizr_db::Db;
+use bindizr_db::system::JobState;
 use chrono::Utc;
 use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, watch};
@@ -18,7 +18,7 @@ use crate::error::ErrorCode;
 use crate::types::{
     CreateSecondaryRequest, CreateZoneRequest, Run, SyncLogFilter, UpdateZoneRequest,
 };
-use crate::{secondary, transaction, zone};
+use crate::{secondary, sync, transaction, zone};
 
 /// Set up an isolated database and a short timeout for loopback NOTIFY tests.
 async fn context() -> Arc<Context> {
@@ -72,9 +72,9 @@ async fn refresh_catalog(cx: &Context) -> CatalogZone {
         .0
 }
 
-/// A secondary filter requires a zone for the incident used by manual retries.
+/// Verify that targeting a secondary requires the zone of the incident to retry.
 #[tokio::test]
-async fn secondary_filter_requires_a_zone() {
+async fn targeted_notify_requires_a_named_zone() {
     let cx = context().await;
     let error = send(
         &cx,
@@ -91,7 +91,7 @@ async fn secondary_filter_requires_a_zone() {
     assert_eq!(error.code(), ErrorCode::InvalidInput);
 }
 
-/// Record the selected secondary's reply and preserve the zone's serial.
+/// Verify that targeted NOTIFY saves the selected secondary's reply and preserves the serial.
 #[tokio::test]
 async fn targeted_notify_records_the_selected_secondary_reply() {
     let cx = context().await;
@@ -124,8 +124,10 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
 
     let secondary = secondary::lookup_by_name(&cx, "selected").await.unwrap();
     let mut tx = cx.db().begin().await.unwrap();
-    system::create_tx(&mut tx, "sync").await.unwrap();
-    let completed_at = system::now_tx(&mut tx).await.unwrap();
+    bindizr_db::system::create_tx(&mut tx, "sync")
+        .await
+        .unwrap();
+    let completed_at = bindizr_db::system::now_tx(&mut tx).await.unwrap();
     let round = JobState {
         serial: 1,
         started_at: completed_at,
@@ -133,26 +135,28 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
         last_completed_serial: 1,
         ..JobState::default()
     };
-    system::update_tx(&mut tx, "sync", &round).await.unwrap();
-    let at = Utc::now();
+    bindizr_db::system::update_tx(&mut tx, "sync", &round)
+        .await
+        .unwrap();
+    let checked_at = Utc::now();
     let observation = SyncObservation {
         round_serial: round.serial,
-        checked_at: at,
+        checked_at,
         status: SecondaryStatus::Lagging,
         expected_serial: zone.serial,
         visible_serial: Some(Serial::from(u32::from(zone.serial).wrapping_sub(1))),
         error: None,
-        first_abnormal_at: Some(at),
+        first_abnormal_at: Some(checked_at),
         consecutive_failures: 0,
     };
-    sync_log::create_tx(
+    bindizr_db::sync_log::create_tx(
         &mut tx,
         zone.id,
         secondary.id,
         &zone.name,
-        at,
+        checked_at,
         &observation,
-        Some(at),
+        Some(checked_at),
     )
     .await
     .unwrap();
@@ -163,15 +167,15 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
         (OptRcode::NOTIMP, SyncNotifyResult::Failed),
     ] {
         let receive = async {
-            let mut data = [0; 4096];
-            let (len, peer) = selected.recv_from(&mut data).await.unwrap();
-            let query = ParsedQuery::parse(&data[..len], Keepalive::None).unwrap();
+            let mut buffer = [0; 4096];
+            let (len, peer) = selected.recv_from(&mut buffer).await.unwrap();
+            let query = ParsedQuery::parse(&buffer[..len], Keepalive::None).unwrap();
             assert_eq!(query.opcode, Opcode::NOTIFY);
             assert_eq!(query.zone_name, zone_name.as_str());
-            let reply = query
+            let response = query
                 .build_signed_error_response(rcode, None, None)
                 .unwrap();
-            selected.send_to(&reply, peer).await.unwrap();
+            selected.send_to(&response, peer).await.unwrap();
         };
         let (_, sent) = time::timeout(Duration::from_secs(4), async {
             tokio::join!(receive, send(&cx, &caller, target, NotifySerial::Keep))
@@ -180,7 +184,7 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
         .unwrap();
         let accepted = outcome == SyncNotifyResult::Accepted;
         assert_eq!(sent.is_ok(), accepted, "{rcode}: {sent:?}");
-        let logs = crate::sync::list(&cx, &caller, &SyncLogFilter::default())
+        let logs = sync::list(&cx, &caller, &SyncLogFilter::default())
             .await
             .unwrap();
         let log = &logs.items[0];

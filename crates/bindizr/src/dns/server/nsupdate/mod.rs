@@ -29,7 +29,7 @@ use crate::dns::stream::ResponseWriter;
 use crate::dns::udp::{ReplyTarget, UdpSocket};
 
 /// Apply an nsupdate received over TCP and send its response.
-pub(crate) async fn handle_tcp_nsupdate(
+pub(crate) async fn handle_stream_nsupdate(
     dns_cx: &DnsContext,
     writer: &ResponseWriter,
     client_addr: SocketAddr,

@@ -621,7 +621,7 @@ async fn access_log_excludes_rejected_input_values() {
     assert_eq!(app.read_zone_serial(zone_name).await, serial);
 }
 
-/// Verify the catalog and activity log expose committed changes from HTTP and the daemon socket.
+/// Verify that the catalog and activity log expose committed changes from HTTP and the daemon socket.
 #[tokio::test]
 #[serial_test::serial(bindizr_e2e)]
 async fn activity_log_lists_committed_operations_from_api_and_socket() {
@@ -778,7 +778,7 @@ async fn activity_log_lists_committed_operations_from_api_and_socket() {
     );
 }
 
-/// Verify the sync log query and local CLI on a fresh daemon.
+/// Verify that the sync log validates requests on a fresh daemon and can be read by the local CLI.
 #[tokio::test]
 #[serial_test::serial(bindizr_e2e)]
 async fn sync_log_validates_query_and_requires_log_read() {

@@ -58,12 +58,12 @@ impl Delegation<'_> {
     pub(crate) fn confirm_rollover(
         &self,
         zone_name: &ZoneName,
-        awaiting: &[DnssecKeyId],
+        awaiting_key_ids: &[DnssecKeyId],
     ) -> Result<Option<Ttl>, ServiceError> {
         let (unsupported, missing): (Vec<_>, Vec<_>) = self
             .keys
             .iter()
-            .filter(|entry| awaiting.contains(&entry.key.id) && !entry.published)
+            .filter(|entry| awaiting_key_ids.contains(&entry.key.id) && !entry.published)
             .partition(|entry| entry.digest_unsupported);
         if !unsupported.is_empty() {
             let tags: Vec<_> = unsupported.iter().map(|entry| entry.key.key_tag).collect();

@@ -103,7 +103,7 @@ impl ZoneChangeSet {
         }
 
         // Keep request order separately from membership, which changes when an add cancels a delete.
-        let mut deletes = Vec::new();
+        let mut records_to_delete = Vec::new();
         let mut deleted_record_ids = HashSet::new();
 
         for record_set in &operations.deletes {
@@ -112,14 +112,14 @@ impl ZoneChangeSet {
 
                 for record in existing_by_key.get(&key).into_iter().flatten() {
                     if deleted_record_ids.insert(record.id) {
-                        deletes.push(*record);
+                        records_to_delete.push(*record);
                     }
                 }
             }
         }
 
-        let mut creates: Vec<Record> = Vec::new();
-        let mut created: HashSet<(RecordKey, Ttl)> = HashSet::new();
+        let mut records_to_create: Vec<Record> = Vec::new();
+        let mut new_record_keys: HashSet<(RecordKey, Ttl)> = HashSet::new();
 
         for record_set in &operations.adds {
             let ttl = record_set.ttl.unwrap_or(zone.default_ttl);
@@ -147,11 +147,11 @@ impl ZoneChangeSet {
                 {
                     continue;
                 }
-                if !created.insert((key, ttl)) {
+                if !new_record_keys.insert((key, ttl)) {
                     continue;
                 }
 
-                creates.push(Record {
+                records_to_create.push(Record {
                     id: RecordId::UNWRITTEN,
                     name: record_set.name.clone(),
                     record_type: record_set.record_type,
@@ -172,7 +172,7 @@ impl ZoneChangeSet {
                 .filter(|record| !deleted_record_ids.contains(&record.id)),
         );
 
-        for record in &creates {
+        for record in &records_to_create {
             constraints.validate(
                 &record.name,
                 record.record_type,
@@ -183,13 +183,16 @@ impl ZoneChangeSet {
             constraints.insert(record);
         }
 
-        let deletes: Vec<Record> = deletes
+        let records_to_delete: Vec<Record> = records_to_delete
             .into_iter()
             .filter(|record| deleted_record_ids.contains(&record.id))
             .cloned()
             .collect();
 
-        Ok(Self { deletes, creates })
+        Ok(Self {
+            deletes: records_to_delete,
+            creates: records_to_create,
+        })
     }
 }
 

@@ -20,13 +20,13 @@ from runners import b02_bulk_import
 
 def _http_response(status=200, data=None, message=""):
     """Build an aiohttp-style response context for adapter tests."""
-    request = AsyncMock()
-    request.__aenter__.return_value = Mock(
+    response_context = AsyncMock()
+    response_context.__aenter__.return_value = Mock(
         status=status,
         json=AsyncMock(return_value=data),
         text=AsyncMock(return_value=message),
     )
-    return request
+    return response_context
 
 
 class HttpAdapterTests(IsolatedAsyncioTestCase):
@@ -39,7 +39,7 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
         return adapter
 
     async def test_adapters_share_compose_port_overrides(self):
-        """Keep all benchmark clients on the ports published by their project."""
+        """Verify that benchmark clients use the ports published by their project."""
         cases = (
             ("bindizr", "BINDIZR_DNS_HOST_PORT", "BINDIZR_API_HOST_PORT"),
             ("bind9_native", "NATIVE_DNS_HOST_PORT", None),
@@ -50,13 +50,13 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
             ("powerdns", "PDNS_DNS_HOST_PORT", "PDNS_API_HOST_PORT"),
             ("technitium", "TECHNITIUM_DNS_HOST_PORT", "TECHNITIUM_API_HOST_PORT"),
         )
-        started = subprocess.CompletedProcess([], 0)
+        compose_result = subprocess.CompletedProcess([], 0)
         for system, dns_var, api_var in cases:
             ports = {dns_var: "21553"}
             if api_var:
                 ports[api_var] = "22800"
             with self.subTest(system=system), patch.dict(os.environ, ports), \
-                    patch.object(docker.process, "run", return_value=started) as compose:
+                    patch.object(docker.process, "run", return_value=compose_result) as compose_run:
                 adapter = registry.build_adapter(system, {}, "bench-custom-port")
                 try:
                     await adapter.compose.up()
@@ -64,25 +64,25 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
                     if api_var:
                         self.assertEqual(urlsplit(adapter.base).port, 22800)
                     for variable, port in ports.items():
-                        self.assertEqual(compose.call_args.kwargs["env"][variable], port)
+                        self.assertEqual(compose_run.call_args.kwargs["env"][variable], port)
                 finally:
                     await adapter.compose.down()
 
     async def test_coredns_readiness_queries_its_published_port(self):
-        """CoreDNS uses the configured endpoint for its startup SOA query."""
-        reply = subprocess.CompletedProcess([], 0, b"ns.example. admin.example. 42 1 1 1 1\n")
+        """Verify that CoreDNS uses the published port for its startup SOA query."""
+        dig_result = subprocess.CompletedProcess([], 0, b"ns.example. admin.example. 42 1 1 1 1\n")
         with patch.dict(os.environ, {"COREDNS_DNS_HOST_PORT": "21559"}), \
-                patch.object(docker.process, "run", return_value=reply) as dig:
+                patch.object(docker.process, "run", return_value=dig_result) as dig_run:
             adapter = registry.build_adapter("coredns", {}, "bench-custom-port")
             self.assertEqual(await adapter._query_soa_serial(), 42)
-        self.assertEqual(dig.call_args.args[:4], ("dig", "@127.0.0.1", "-p", "21559"))
+        self.assertEqual(dig_run.call_args.args[:4], ("dig", "@127.0.0.1", "-p", "21559"))
 
     async def test_technitium_get_matches_exact_record_data(self):
-        """Check the five generated record types against the server's rData fields."""
+        """Verify that Technitium lookups match the stored data for each record type."""
         adapter = self.adapter("technitium")
 
         def records(entries):
-            """Wrap a list of resource records as returned by Technitium."""
+            """Wrap records in Technitium's response format."""
             return _http_response(data={"status": "ok", "response": {"records": entries}})
 
         for record_type, value, matching, different in (
@@ -113,7 +113,7 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
                 self.assertFalse(await adapter.get_record(self.zone_name, handle))
 
     async def test_technitium_zone_setup_and_cleanup_check_api_status(self):
-        """Reject setup failures and allow only the requested zone's absence during cleanup."""
+        """Verify that Technitium reports setup failures and tolerates a missing zone during cleanup."""
         adapter = self.adapter("technitium")
         refused = _http_response(data={"status": "error", "errorMessage": "Access was denied."})
         adapter.session.get.return_value = refused
@@ -138,7 +138,7 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
             await adapter.delete_zone(self.zone_name)
 
     async def test_technitium_record_delete_distinguishes_absence_from_failure(self):
-        """Return False for a missing record and surface other API errors."""
+        """Verify that Technitium returns false for a missing record and reports other API errors."""
         adapter = self.adapter("technitium")
         handle = "mail.bench.example||A||192.0.2.1||"
         adapter.session.get.return_value = _http_response(data={
@@ -152,7 +152,7 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
             await adapter.delete_record(self.zone_name, handle)
 
     async def test_zone_cleanup_surfaces_bindizr_and_powerdns_failures(self):
-        """Only a successful deletion or a missing zone permits the next benchmark round."""
+        """Verify that Bindizr and PowerDNS surface zone deletion failures."""
         for key, status, not_found in (("bindizr", 200, {"code": "ZONE_NOT_FOUND"}),
                                        ("powerdns", 204, None)):
             with self.subTest(adapter=key):
@@ -172,25 +172,25 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError, "delete_zone 404: unexpected"):
             await adapter.delete_zone(self.zone_name)
 
-    async def test_powerdns_get_matches_exact_rrset(self):
-        """Respect the RRset handle when the API returns different owners or types."""
+    async def test_powerdns_get_matches_exact_name_and_type(self):
+        """Verify that PowerDNS lookups require a populated record set with the requested name and type."""
         adapter = self.adapter("powerdns")
         name = "mail.bench.example."
         handle = f"{name}|A"
-        rrset = {"name": name.upper(), "type": "A", "records": [{"content": "192.0.2.1"}]}
+        record_set = {"name": name.upper(), "type": "A", "records": [{"content": "192.0.2.1"}]}
         adapter.session.get.return_value = _http_response(data={"rrsets": [
-            {**rrset, "name": "other.bench.example."},
-            {**rrset, "type": "AAAA"},
-            {**rrset, "records": []},
+            {**record_set, "name": "other.bench.example."},
+            {**record_set, "type": "AAAA"},
+            {**record_set, "records": []},
         ]})
         self.assertFalse(await adapter.get_record(self.zone_name, handle))
-        adapter.session.get.return_value = _http_response(data={"rrsets": [rrset]})
+        adapter.session.get.return_value = _http_response(data={"rrsets": [record_set]})
         self.assertTrue(await adapter.get_record(self.zone_name, handle))
         self.assertEqual(adapter.session.get.call_args.kwargs["params"],
                          {"rrset_name": name, "rrset_type": "A"})
 
     async def test_powerdns_zone_setup_distinguishes_conflicts_from_invalid_requests(self):
-        """Allow an existing zone and fail on a rejected creation."""
+        """Verify that PowerDNS accepts an existing zone and reports rejected creation."""
         adapter = self.adapter("powerdns")
         adapter.session.post.return_value = _http_response(status=409)
         await adapter.create_zone(self.zone_name)

@@ -101,15 +101,17 @@ class PowerDnsAdapter(DnsAdapter):
 
     async def _patch(self, zone_name: str, name: str, record_type: str, changetype: str,
                      record: dict | None) -> bool:
-        """Submit a record-group change through the PowerDNS API."""
+        """Submit a change for one record name and type through the PowerDNS API."""
         fqdn_zone_name = zonefile.with_trailing_dot(zone_name)
-        rrset = {"name": self._fqdn(zone_name, name), "type": record_type, "changetype": changetype}
+        record_set = {"name": self._fqdn(zone_name, name), "type": record_type, "changetype": changetype}
 
         if changetype == "REPLACE":
-            rrset["ttl"] = record.get("ttl", 3600)
-            rrset["records"] = [{"content": _content(record), "disabled": False}]
+            record_set["ttl"] = record.get("ttl", 3600)
+            record_set["records"] = [{"content": _content(record), "disabled": False}]
 
-        async with self.session.patch(self.base + f"/zones/{fqdn_zone_name}", json={"rrsets": [rrset]}) as response:
+        async with self.session.patch(
+            self.base + f"/zones/{fqdn_zone_name}", json={"rrsets": [record_set]},
+        ) as response:
             await response.read()
             return response.status in (200, 204)
 
@@ -125,7 +127,7 @@ class PowerDnsAdapter(DnsAdapter):
         batch = 500
 
         for start in range(0, len(records), batch):
-            rrsets = [{
+            record_sets = [{
                 "name": self._fqdn(zone_name, record["name"]),
                 "type": record["type"],
                 "ttl": record.get("ttl", 3600),
@@ -134,7 +136,7 @@ class PowerDnsAdapter(DnsAdapter):
             } for record in records[start:start + batch]]
 
             async with self.session.patch(self.base + f"/zones/{fqdn_zone_name}",
-                                          json={"rrsets": rrsets}) as response:
+                                          json={"rrsets": record_sets}) as response:
                 if response.status not in (200, 204):
                     raise RuntimeError(f"bulk PATCH {response.status}: {await response.text()}")
 
@@ -150,10 +152,10 @@ class PowerDnsAdapter(DnsAdapter):
                 raise RuntimeError(f"get_record {response.status}: {await response.text()}")
             data = await response.json()
             return any(
-                rrset["name"].rstrip(".").lower() == fqdn.rstrip(".").lower()
-                and rrset["type"].upper() == record_type.upper()
-                and rrset["records"]
-                for rrset in data["rrsets"]
+                record_set["name"].rstrip(".").lower() == fqdn.rstrip(".").lower()
+                and record_set["type"].upper() == record_type.upper()
+                and record_set["records"]
+                for record_set in data["rrsets"]
             )
 
     async def update_record(self, zone_name: str, handle: str, record: dict) -> bool:

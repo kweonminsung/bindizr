@@ -116,7 +116,7 @@ fn initial_signing_emits_key_record_sets_nsec_chain_and_rrsigs() {
 
     assert_eq!(rrsigs.len(), 8);
     let apex = OwnerName::apex();
-    let www = OwnerName::parse_in_zone("www", &zone.name).unwrap();
+    let www_owner = OwnerName::parse_in_zone("www", &zone.name).unwrap();
 
     assert_eq!(
         rrsigs_covering(&diff.added, &apex, i32::from(Rtype::SOA.to_int())).len(),
@@ -145,7 +145,7 @@ fn initial_signing_emits_key_record_sets_nsec_chain_and_rrsigs() {
         1
     );
     assert_eq!(
-        rrsigs_covering(&diff.added, &www, i32::from(Rtype::A.to_int())).len(),
+        rrsigs_covering(&diff.added, &www_owner, i32::from(Rtype::A.to_int())).len(),
         1
     );
     assert!(rrsigs.iter().all(|record| record.expires_at.is_some()));
@@ -345,31 +345,46 @@ fn signing_leaves_delegation_ns_and_glue_unsigned() {
         pass: SigningPass::Refresh,
     });
 
-    let sub = OwnerName::parse_in_zone("sub", &zone.name).unwrap();
-    let glue = OwnerName::parse_in_zone("ns.sub", &zone.name).unwrap();
+    let delegation_owner = OwnerName::parse_in_zone("sub", &zone.name).unwrap();
+    let glue_owner = OwnerName::parse_in_zone("ns.sub", &zone.name).unwrap();
 
     // RFC 4035, Section 2.2: delegation NS and glue, including A at the cut,
     // are unsigned. NSEC covers the delegation point, not glue.
-    assert!(rrsigs_covering(&diff.added, &sub, i32::from(Rtype::NS.to_int())).is_empty());
-    assert!(rrsigs_covering(&diff.added, &sub, i32::from(Rtype::A.to_int())).is_empty());
-    assert!(rrsigs_covering(&diff.added, &glue, i32::from(Rtype::A.to_int())).is_empty());
+    assert!(
+        rrsigs_covering(
+            &diff.added,
+            &delegation_owner,
+            i32::from(Rtype::NS.to_int())
+        )
+        .is_empty()
+    );
+    assert!(
+        rrsigs_covering(&diff.added, &delegation_owner, i32::from(Rtype::A.to_int())).is_empty()
+    );
+    assert!(rrsigs_covering(&diff.added, &glue_owner, i32::from(Rtype::A.to_int())).is_empty());
 
     // The DS record set at the cut is the parent's authoritative data (RFC 4035,
     // Section 2.4), unlike the NS beside it.
     assert_eq!(
-        rrsigs_covering(&diff.added, &sub, i32::from(Rtype::DS.to_int())).len(),
+        rrsigs_covering(
+            &diff.added,
+            &delegation_owner,
+            i32::from(Rtype::DS.to_int())
+        )
+        .len(),
         1
     );
     assert!(
         !diff
             .added
             .iter()
-            .any(|record| record.record_type == DnssecRecordType::Nsec && record.name == glue)
+            .any(|record| record.record_type == DnssecRecordType::Nsec && record.name == glue_owner)
     );
     assert!(
         diff.added
             .iter()
-            .any(|record| record.record_type == DnssecRecordType::Nsec && record.name == sub)
+            .any(|record| record.record_type == DnssecRecordType::Nsec
+                && record.name == delegation_owner)
     );
 }
 
@@ -392,8 +407,8 @@ fn signing_excludes_ds_below_an_existing_delegation() {
         test_record("deep.sub", RecordType::Ns, "ns.deep.sub.example.com", 3600),
         test_record("deep.sub", RecordType::Ds, &digest, 3600),
     ];
-    let delegation = OwnerName::parse_in_zone("sub", &zone.name).unwrap();
-    let below_cut = OwnerName::parse_in_zone("deep.sub", &zone.name).unwrap();
+    let delegation_owner = OwnerName::parse_in_zone("sub", &zone.name).unwrap();
+    let descendant_owner = OwnerName::parse_in_zone("deep.sub", &zone.name).unwrap();
 
     for denial in [DnssecDenial::Nsec, DnssecDenial::Nsec3] {
         let diff = compute(ComputeArgs {
@@ -409,14 +424,29 @@ fn signing_excludes_ds_below_an_existing_delegation() {
         });
 
         assert_eq!(
-            rrsigs_covering(&diff.added, &delegation, i32::from(Rtype::DS.to_int())).len(),
+            rrsigs_covering(
+                &diff.added,
+                &delegation_owner,
+                i32::from(Rtype::DS.to_int())
+            )
+            .len(),
             1
         );
         assert!(
-            rrsigs_covering(&diff.added, &below_cut, i32::from(Rtype::DS.to_int())).is_empty(),
+            rrsigs_covering(
+                &diff.added,
+                &descendant_owner,
+                i32::from(Rtype::DS.to_int())
+            )
+            .is_empty(),
             "{denial:?}"
         );
-        assert!(!diff.added.iter().any(|record| record.name == below_cut));
+        assert!(
+            !diff
+                .added
+                .iter()
+                .any(|record| record.name == descendant_owner)
+        );
     }
 }
 
@@ -448,8 +478,8 @@ fn mixed_ttl_record_set_signs_at_the_minimum() {
         pass: SigningPass::Refresh,
     });
 
-    let www = OwnerName::parse_in_zone("www", &zone.name).unwrap();
-    let rrsig = rrsigs_covering(&diff.added, &www, i32::from(Rtype::A.to_int()));
+    let www_owner = OwnerName::parse_in_zone("www", &zone.name).unwrap();
+    let rrsig = rrsigs_covering(&diff.added, &www_owner, i32::from(Rtype::A.to_int()));
 
     assert_eq!(rrsig.len(), 1);
     assert_eq!(rrsig[0].ttl, Ttl::from_secs(300));

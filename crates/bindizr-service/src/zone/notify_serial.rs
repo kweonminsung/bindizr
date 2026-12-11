@@ -33,7 +33,7 @@ pub(crate) async fn bump_serial_for_notify(
             serial: new_serial,
             ..zone.clone()
         };
-        zone::record_soa_replacement_tx(&mut tx, &zone, &bumped).await?;
+        zone::save_soa_replacement_changes_tx(&mut tx, &zone, &bumped).await?;
 
         // The SOA rdata carries the serial, so its signature must follow
         // every bump — forced ones included.

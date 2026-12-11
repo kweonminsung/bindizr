@@ -20,7 +20,7 @@ cd "$(dirname "$0")"
 PYTHON="${PYTHON:-python3}"
 ARGS=()
 SYSTEMS=""
-BENCHES=""
+BENCHMARKS=""
 
 # Print benchmark usage information and exit.
 print_usage() {
@@ -30,29 +30,61 @@ print_usage() {
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    -b|--benchmarks) BENCHES="$2"; shift 2 ;;
-    -s|--systems)    SYSTEMS="$2"; shift 2 ;;
-    --ci)            export BENCH_CI=1; shift ;;
-    --list)          "$PYTHON" orchestrator.py --list; exit 0 ;;
-    -h|--help)       print_usage ;;
-    *)               echo "unknown arg: $1" >&2; exit 2 ;;
+    -b|--benchmarks)
+      BENCHMARKS="$2"
+      shift 2
+      ;;
+    -s|--systems)
+      SYSTEMS="$2"
+      shift 2
+      ;;
+    --ci)
+      export BENCH_CI=1
+      shift
+      ;;
+    --list)
+      "$PYTHON" orchestrator.py --list
+      exit 0
+      ;;
+    -h|--help)
+      print_usage
+      ;;
+    *)
+      echo "unknown arg: $1" >&2
+      exit 2
+      ;;
   esac
 done
 
 # --- preflight ---------------------------------------------------------------
-command -v docker >/dev/null || { echo "ERROR: docker not found" >&2; exit 1; }
-docker info >/dev/null 2>&1 || { echo "ERROR: docker daemon not reachable" >&2; exit 1; }
-command -v dig >/dev/null || { echo "ERROR: dig (dnsutils) not found" >&2; exit 1; }
+if ! command -v docker >/dev/null; then
+  echo "ERROR: docker not found" >&2
+  exit 1
+fi
+if ! docker info >/dev/null 2>&1; then
+  echo "ERROR: docker daemon not reachable" >&2
+  exit 1
+fi
+if ! command -v dig >/dev/null; then
+  echo "ERROR: dig (dnsutils) not found" >&2
+  exit 1
+fi
 if ! command -v nsupdate >/dev/null; then
   echo "WARN: nsupdate not found; the bind9_nsupdate system will be skipped" >&2
   export BENCH_DISABLE_SYSTEMS="${BENCH_DISABLE_SYSTEMS:+$BENCH_DISABLE_SYSTEMS,}bind9_nsupdate"
 fi
-"$PYTHON" -c "import aiohttp, yaml, matplotlib" 2>/dev/null || {
-  echo "ERROR: missing Python deps. Run: pip install -r requirements.txt" >&2; exit 1; }
+if ! "$PYTHON" -c "import aiohttp, yaml, matplotlib" 2>/dev/null; then
+  echo "ERROR: missing Python deps. Run: pip install -r requirements.txt" >&2
+  exit 1
+fi
 
 # --- run ---------------------------------------------------------------------
-[[ -n "$BENCHES" ]] && ARGS+=(-b ${BENCHES//,/ })
-[[ -n "$SYSTEMS" ]] && ARGS+=(-s ${SYSTEMS//,/ })
+if [[ -n "$BENCHMARKS" ]]; then
+  ARGS+=(-b ${BENCHMARKS//,/ })
+fi
+if [[ -n "$SYSTEMS" ]]; then
+  ARGS+=(-s ${SYSTEMS//,/ })
+fi
 
 echo ">>> starting benchmark run"
 # Deliver signals to the process that owns setup and teardown.

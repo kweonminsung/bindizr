@@ -4,8 +4,8 @@ use super::*;
 use crate::dns_client::ResolveAddressError;
 
 /// Construct a probe at a specific serial without opening a network socket.
-fn answer(visible: Option<u32>) -> Result<Serial, ProbeSoaError> {
-    visible
+fn probe_answer(visible_serial: Option<u32>) -> Result<Serial, ProbeSoaError> {
+    visible_serial
         .map(Serial::from)
         .ok_or_else(|| ProbeSoaError::Resolve(Arc::new(ResolveAddressError::NoAddresses).into()))
 }
@@ -26,7 +26,7 @@ fn job_state(
     }
 }
 
-/// Three unanswered probes confirm an outage even when each round takes
+/// Verify that three unanswered probes confirm an outage even when each round takes
 /// three seconds and the idle interval is one second.
 #[test]
 fn observation_confirms_failures_across_slow_rounds() {
@@ -42,7 +42,7 @@ fn observation_confirms_failures_across_slow_rounds() {
         let state = job_state(number, started_at, number - 1, started_at - 1);
         let round = Round::from_state(state, config.interval_secs);
         let now = DateTime::from_timestamp(started_at + 3, 0).unwrap();
-        let sample = observation(answer(None), serial, previous.as_ref(), now, round);
+        let sample = build_observation(probe_answer(None), serial, previous.as_ref(), now, round);
         assert_eq!(sample.consecutive_failures, number);
         assert_eq!(
             is_persistent(&sample, sample.first_abnormal_at.unwrap(), &config),
@@ -52,14 +52,14 @@ fn observation_confirms_failures_across_slow_rounds() {
     }
 }
 
-/// A gap in rounds or in this target's observations breaks a failure streak.
+/// Verify that a gap in rounds or observations breaks a failure streak.
 #[test]
 fn observation_resets_pending_failures_after_a_gap() {
     let start = 1_800_000_000;
     let serial = Serial::from(42);
     let round = Round::from_state(job_state(1, start, 0, 0), 1);
     let checked_at = DateTime::from_timestamp(start + 3, 0).unwrap();
-    let failed = observation(answer(None), serial, None, checked_at, round);
+    let failed = build_observation(probe_answer(None), serial, None, checked_at, round);
 
     for state in [
         job_state(2, start + 7, 1, start + 3), // The idle gap exceeds the allowed wait.
@@ -68,7 +68,7 @@ fn observation_resets_pending_failures_after_a_gap() {
     ] {
         let round = Round::from_state(state, 1);
         let now = DateTime::from_timestamp(state.started_at + 3, 0).unwrap();
-        let sample = observation(answer(None), serial, Some(&failed), now, round);
+        let sample = build_observation(probe_answer(None), serial, Some(&failed), now, round);
         assert_eq!(sample.consecutive_failures, 1, "{state:?}");
         assert_eq!(sample.first_abnormal_at, Some(now));
     }
@@ -86,14 +86,14 @@ fn observation_preserves_the_grace_period_when_the_primary_serial_changes() {
         serial: 1,
         previous_serial: None,
     };
-    let mut state = observation(answer(Some(41)), Serial::from(42), None, now, first);
+    let mut state = build_observation(probe_answer(Some(41)), Serial::from(42), None, now, first);
     for i in 1..=2 {
         let round = Round {
             serial: i + 1,
             previous_serial: Some(i),
         };
-        state = observation(
-            answer(Some(41)),
+        state = build_observation(
+            probe_answer(Some(41)),
             Serial::from(43),
             Some(&state),
             now + TimeDelta::minutes(i),
@@ -106,8 +106,8 @@ fn observation_preserves_the_grace_period_when_the_primary_serial_changes() {
         serial: 4,
         previous_serial: Some(3),
     };
-    let matched = observation(
-        answer(Some(43)),
+    let matched = build_observation(
+        probe_answer(Some(43)),
         Serial::from(43),
         Some(&state),
         now + TimeDelta::minutes(3),

@@ -192,7 +192,7 @@ async fn promote_zsks_by_zone_id_tx(
     };
 
     let now = Utc::now();
-    let due: Vec<DnssecKeyId> = signed
+    let due_key_ids: Vec<DnssecKeyId> = signed
         .keys
         .iter()
         .filter(|key| {
@@ -203,13 +203,14 @@ async fn promote_zsks_by_zone_id_tx(
         .map(|key| key.id)
         .collect();
 
-    if due.is_empty() {
+    if due_key_ids.is_empty() {
         return Ok(None);
     }
 
     // ZSKs carry no DS at the parent, so nothing outside the zone gates them.
     signed.keys =
-        dnssec::promote_published_keys_tx(tx, &signed.zone, signed.keys, &due, None).await?;
+        dnssec::promote_published_keys_tx(tx, &signed.zone, signed.keys, &due_key_ids, None)
+            .await?;
 
     let origin = ChangeOrigin::system();
     let serial = dnssec::resign_zone_tx(tx, &signed, SigningPass::Refresh, &origin).await?;

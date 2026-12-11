@@ -163,12 +163,12 @@ pub fn extract_member_zones(
     }
 
     // Different member IDs must not provision the same zone twice.
-    let mut members: Vec<ZoneName> = member_nodes.into_values().collect();
+    let mut member_zone_names: Vec<ZoneName> = member_nodes.into_values().collect();
 
-    for member in &members {
-        if !listed.insert(member) {
+    for member_zone_name in &member_zone_names {
+        if !listed.insert(member_zone_name) {
             return Err(ExtractMemberZonesError::MemberRepeated {
-                name: member.to_string(),
+                name: member_zone_name.to_string(),
             });
         }
     }
@@ -179,9 +179,9 @@ pub fn extract_member_zones(
         return Err(ExtractMemberZonesError::MissingApexNs);
     }
 
-    members.sort();
+    member_zone_names.sort();
 
-    Ok(members)
+    Ok(member_zone_names)
 }
 
 #[cfg(test)]

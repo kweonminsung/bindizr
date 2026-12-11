@@ -368,17 +368,25 @@ fn owner_name_to_fqdn_resolves_within_its_zone() {
 /// Verify that owner name is same or under compares labels.
 #[test]
 fn owner_name_is_same_or_under_compares_labels() {
-    let sub = OwnerName::from_row("sub").unwrap();
+    let sub_owner = OwnerName::from_row("sub").unwrap();
 
-    assert!(OwnerName::from_row("a.sub").unwrap().is_same_or_under(&sub));
-    assert!(sub.is_same_or_under(&sub));
-    assert!(!OwnerName::from_row("xsub").unwrap().is_same_or_under(&sub));
+    assert!(
+        OwnerName::from_row("a.sub")
+            .unwrap()
+            .is_same_or_under(&sub_owner)
+    );
+    assert!(sub_owner.is_same_or_under(&sub_owner));
+    assert!(
+        !OwnerName::from_row("xsub")
+            .unwrap()
+            .is_same_or_under(&sub_owner)
+    );
 
     // `a\.sub` is the single label `a.sub`, so it is not under `sub`.
     assert!(
         !OwnerName::from_row(r"a\.sub")
             .unwrap()
-            .is_same_or_under(&sub)
+            .is_same_or_under(&sub_owner)
     );
 }
 

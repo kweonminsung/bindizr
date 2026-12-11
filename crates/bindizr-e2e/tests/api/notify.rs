@@ -285,7 +285,7 @@ async fn notify_supports_one_or_all_zones_with_optional_serial_bump() {
     );
 }
 
-/// Require a named zone and an open lagging incident for a targeted NOTIFY.
+/// Verify that targeted NOTIFY requires a named zone and an open lagging incident.
 #[tokio::test]
 #[serial_test::serial(bindizr_e2e)]
 async fn notify_validates_the_secondary_scope() {

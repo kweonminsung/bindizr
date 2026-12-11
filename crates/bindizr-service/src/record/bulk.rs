@@ -128,7 +128,7 @@ pub async fn create_bulk(
         timings.build_index_ms = time::elapsed_ms(started);
 
         let started = Instant::now();
-        let mut to_insert = Vec::with_capacity(prepared.len());
+        let mut records_to_create = Vec::with_capacity(prepared.len());
 
         for (prepared_record, owner) in prepared.iter().zip(owners) {
             let owner = owner?;
@@ -155,12 +155,12 @@ pub async fn create_bulk(
                 created_at: Utc::now(),
             };
             constraints.insert(&record);
-            to_insert.push(record);
+            records_to_create.push(record);
         }
 
         timings.build_records_ms = time::elapsed_ms(started);
 
-        zone::validate_record_changes_tx(&mut tx, &zone, &[], &to_insert).await?;
+        zone::validate_record_changes_tx(&mut tx, &zone, &[], &records_to_create).await?;
 
         let (created_records, diff) = if request.dry_run {
             // `after` = existing plus the inserts, so an insert into an
@@ -171,15 +171,15 @@ pub async fn create_bulk(
                 &zone,
                 existing,
                 &[],
-                to_insert.iter().cloned().map(RecordData::from),
+                records_to_create.iter().cloned().map(RecordData::from),
             );
 
-            (to_insert, diff)
+            (records_to_create, diff)
         } else {
             let started = Instant::now();
 
             let created_records =
-                record::create_with_changes_tx(&mut tx, new_serial, &to_insert).await?;
+                record::create_with_changes_tx(&mut tx, new_serial, &records_to_create).await?;
 
             timings.db_write_ms = time::elapsed_ms(started);
 

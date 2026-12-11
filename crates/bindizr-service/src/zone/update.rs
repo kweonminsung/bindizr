@@ -21,16 +21,13 @@ struct UpdateZoneResult {
 }
 
 /// Store the validated zone snapshot, including the unique-name backstop for renames.
-pub(crate) async fn update_tx(
-    tx: &mut Transaction<'_>,
-    candidate: Zone,
-) -> Result<Zone, ServiceError> {
-    let name = candidate.name.clone();
-    bindizr_db::zone::update_tx(tx, candidate)
+pub(crate) async fn update_tx(tx: &mut Transaction<'_>, zone: Zone) -> Result<Zone, ServiceError> {
+    let zone_name = zone.name.clone();
+    bindizr_db::zone::update_tx(tx, zone)
         .await
         .map_err(|error| {
             if error.is_unique_violation() {
-                ServiceError::zone_conflict(format!("zone with name '{name}' already exists"))
+                ServiceError::zone_conflict(format!("zone with name '{zone_name}' already exists"))
             } else {
                 ServiceError::internal_with_source("failed to update zone", error)
             }
@@ -177,7 +174,7 @@ pub async fn update(
 
         sync::withdraw_on_zone_update_tx(&mut tx, &existing_zone, &candidate).await?;
         let updated_zone = update_tx(&mut tx, candidate).await?;
-        zone::record_soa_replacement_tx(&mut tx, &existing_zone, &updated_zone).await?;
+        zone::save_soa_replacement_changes_tx(&mut tx, &existing_zone, &updated_zone).await?;
         zone::sign_and_save_version_tx(&mut tx, &updated_zone, caller.change_origin()).await?;
 
         activity::save_tx(

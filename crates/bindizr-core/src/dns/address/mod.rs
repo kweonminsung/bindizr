@@ -51,11 +51,11 @@ impl AddressTarget {
             .map_or((value, None), |(host, port)| (host, Some(port)));
         let host = host.strip_suffix('.').unwrap_or(host).to_ascii_lowercase();
         let host_port = match port {
-            None => format!("{host}:{default_port}"),
             Some(port) => match port.parse::<u16>() {
                 Ok(port) => format!("{host}:{port}"),
                 Err(_) => format!("{host}:{port}"),
             },
+            None => format!("{host}:{default_port}"),
         };
 
         // A numeric host can become a socket address after normalization.

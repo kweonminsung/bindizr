@@ -51,7 +51,7 @@ async fn notify_supports_all_zones_and_one_zone() {
     );
 }
 
-/// Require a zone and a preserved serial for targeted NOTIFY.
+/// Verify that targeted NOTIFY requires a zone and preserves its serial.
 #[tokio::test]
 #[serial_test::serial(bindizr_e2e)]
 async fn notify_validates_secondary_selection() {
