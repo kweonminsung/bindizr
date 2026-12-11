@@ -1,14 +1,14 @@
 //! Lifecycle of the shared BIND9 Compose stack.
 
-use std::net::{SocketAddr, TcpStream};
-use std::path::PathBuf;
+use std::fs::{File, OpenOptions};
+use std::net::IpAddr;
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
-use std::thread;
 use std::time::{Duration, Instant};
+use std::{env, io, thread};
 
-use reqwest::{Client, StatusCode};
+use reqwest::{Client, StatusCode, Url};
 use serde_json::{Value, json};
+use tokio::sync::OnceCell;
 use tokio::time;
 
 use crate::common;
@@ -20,8 +20,8 @@ const COMPOSE_FILE: &str = "docker-compose.yml";
 /// The override compose file for ARM hosts.
 const ARM_COMPOSE_FILE: &str = "docker-compose.arm.yml";
 
-/// The Compose project name the stack runs under.
-const COMPOSE_PROJECT_NAME: &str = "bindizr-e2e-dns";
+/// The disposable Compose project reset by the test harness.
+const COMPOSE_PROJECT_NAME: &str = "bindizr-e2e-dns-tests";
 
 /// The compose bindizr's HTTP API as the host reaches it.
 const COMPOSE_API_BASE_URL: &str = "http://127.0.0.1:8000";
@@ -44,18 +44,22 @@ const COMPOSE_XOT_KEY: &str = "xot-key";
 /// The secret of `COMPOSE_XOT_KEY`, as bind9-1's named.conf spells it.
 const COMPOSE_XOT_SECRET: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
-/// The stack shared by every test of the run, started on first use.
-static COMPOSE_STACK: OnceLock<ComposeStack> = OnceLock::new();
+/// The initialized stack shared by every test of this run.
+static COMPOSE_STACK: OnceCell<ComposeStack> = OnceCell::const_new();
 
 impl TestApp {
     /// Start a test application using the Docker Compose services.
     pub(crate) async fn start_compose() -> Self {
         common::install_crypto_provider();
-        let compose_stack = COMPOSE_STACK.get_or_init(ComposeStack::start);
-        let client = Client::new();
-
-        wait_for_compose_api(&client).await;
-        register_compose_secondaries(&client).await;
+        let client = common::loopback_client();
+        let compose_stack = COMPOSE_STACK
+            .get_or_init(|| async {
+                let stack = ComposeStack::start();
+                wait_for_compose_api(&client).await;
+                register_compose_secondaries(&client).await;
+                stack
+            })
+            .await;
 
         Self {
             runtime: TestRuntime::Compose(compose_stack),
@@ -71,41 +75,23 @@ impl TestApp {
     }
 }
 
-/// Register the stack's BIND9 services as secondaries, and the key bind9-1
-/// signs with; the stack is reused across tests, so what exists is left alone.
+/// Register the BIND9 secondaries and their transfer key in the fresh database.
 async fn register_compose_secondaries(client: &Client) {
     for name in COMPOSE_SECONDARY_SERVICES {
-        if probe_api_resource(client, &format!("/secondaries/{name}")).await {
-            continue;
-        }
-
         post(
             client,
             "/secondaries",
             json!({ "name": name, "address": format!("{name}:53") }),
-            &[StatusCode::CREATED],
         )
         .await;
     }
 
-    // RFC 9103, Section 7.5: over TLS the key is required beside the
-    // address, in a role that may transfer all zones.
-    if probe_api_resource(client, &format!("/tsig-keys/{COMPOSE_XOT_KEY}")).await {
-        return;
-    }
-
-    post(
-        client,
-        "/roles",
-        json!({ "name": "secondaries" }),
-        &[StatusCode::CREATED, StatusCode::CONFLICT],
-    )
-    .await;
+    // RFC 9103, Section 7.5: the key signs XoT transfers in a role covering all zones.
+    post(client, "/roles", json!({ "name": "secondaries" })).await;
     post(
         client,
         "/roles/secondaries/grants",
         json!({ "actions": ["zone:transfer"] }),
-        &[StatusCode::CREATED],
     )
     .await;
     post(
@@ -114,63 +100,49 @@ async fn register_compose_secondaries(client: &Client) {
         json!({
             "name": COMPOSE_XOT_KEY,
             "secret": COMPOSE_XOT_SECRET,
-            "role_name": "secondaries"
+            "role_name": "secondaries",
         }),
-        &[StatusCode::CREATED],
     )
     .await;
 }
 
-/// Return whether the compose API serves `path`.
-async fn probe_api_resource(client: &Client, path: &str) -> bool {
-    client
-        .get(format!("{COMPOSE_API_BASE_URL}{path}"))
-        .send()
-        .await
-        .unwrap_or_else(|error| panic!("GET {path}: {error}"))
-        .status()
-        == StatusCode::OK
-}
-
-/// POST `request` to the compose API, accepting one of `allowed` statuses.
-async fn post(client: &Client, path: &str, request: Value, allowed: &[StatusCode]) {
+/// Create a resource in the fixture API.
+async fn post(client: &Client, path: &str, request: Value) {
     let response = client
         .post(format!("{COMPOSE_API_BASE_URL}{path}"))
         .json(&request)
+        .timeout(Duration::from_secs(5))
         .send()
         .await
         .unwrap_or_else(|error| panic!("POST {path}: {error}"));
-
-    assert!(
-        allowed.contains(&response.status()),
-        "POST {path} answered {}",
-        response.status()
-    );
+    assert_eq!(response.status(), StatusCode::CREATED, "POST {path}");
 }
 
 /// The Docker Compose project hosting bindizr and its BIND9 secondaries for
 /// the DNS-verified run.
 #[derive(Debug)]
 pub(crate) struct ComposeStack {
-    project_name: String,
-    compose_dir: PathBuf,
+    docker_context: String,
+    _run_lock: File,
 }
 
 impl ComposeStack {
-    /// Start the Compose stack used by the test harness.
+    /// Start from empty volumes in the project reserved for these tests.
     fn start() -> Self {
         let stack = Self {
-            project_name: COMPOSE_PROJECT_NAME.to_string(),
-            compose_dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")),
+            docker_context: loopback_context(),
+            _run_lock: lock_compose_run().expect("could not lock the Compose DNS test project"),
         };
 
-        if is_compose_stack_reachable() {
-            eprintln!("Reusing the running Docker Compose DNS E2E stack...");
-        } else {
-            eprintln!("Starting Docker Compose DNS E2E stack...");
-            stack.run_compose(&["up", "-d", "--build", "bindizr", "bind9-1", "bind9-2"]);
-            stack.run_compose(&["ps"]);
-        }
+        stack.run_compose(&["down", "--volumes"]);
+        stack.run_compose(&[
+            "up",
+            "-d",
+            "--build",
+            "bindizr",
+            COMPOSE_SECONDARY_SERVICES[0],
+            COMPOSE_SECONDARY_SERVICES[1],
+        ]);
 
         stack
     }
@@ -185,13 +157,14 @@ impl ComposeStack {
     /// Build a Docker Compose command for the test project.
     fn compose_command(&self) -> Command {
         let mut command = Command::new("docker");
-        command.arg("compose").arg("-p").arg(&self.project_name);
+        command.env("DOCKER_CONTEXT", &self.docker_context);
+        command.args(["compose", "-p", COMPOSE_PROJECT_NAME]);
 
         for file in compose_files() {
             command.arg("-f").arg(file);
         }
 
-        command.current_dir(&self.compose_dir);
+        command.current_dir(env!("CARGO_MANIFEST_DIR"));
 
         command
     }
@@ -199,8 +172,7 @@ impl ComposeStack {
     /// Run a Compose command and assert that it succeeds.
     fn run_compose(&self, args: &[&str]) {
         eprintln!(
-            "Running: docker compose -p {} -f {} {}",
-            self.project_name,
+            "Running: docker compose -p {COMPOSE_PROJECT_NAME} -f {} {}",
             compose_files().join(" -f "),
             args.join(" ")
         );
@@ -243,16 +215,68 @@ impl ComposeStack {
     }
 }
 
-/// Return whether the expected Compose service ports are reachable.
-fn is_compose_stack_reachable() -> bool {
-    [8000, SECONDARY_PORTS[0], SECONDARY_PORTS[1]]
-        .into_iter()
-        .all(|port| {
-            TcpStream::connect_timeout(
-                &SocketAddr::from(([127, 0, 0, 1], port)),
-                Duration::from_millis(250),
-            )
-            .is_ok()
+/// Hold the project lock until the test process exits.
+fn lock_compose_run() -> io::Result<File> {
+    let path = env::temp_dir().join(format!("{COMPOSE_PROJECT_NAME}.lock"));
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    lock.try_lock()?;
+    Ok(lock)
+}
+
+/// Pin the local Docker context for the lifetime of the fixture.
+fn loopback_context() -> String {
+    let current = Command::new("docker")
+        .args(["context", "show"])
+        .stdin(Stdio::null())
+        .output()
+        .expect("failed to read the Docker context");
+    assert!(
+        current.status.success(),
+        "could not read the Docker context"
+    );
+    let context = String::from_utf8(current.stdout).expect("Docker context name is not UTF-8");
+    let context = context.trim();
+    assert!(!context.is_empty(), "Docker context name is empty");
+
+    let endpoint = Command::new("docker")
+        .env("DOCKER_CONTEXT", context)
+        .args([
+            "context",
+            "inspect",
+            "--format",
+            "{{.Endpoints.docker.Host}}",
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .expect("failed to inspect the Docker context");
+    assert!(
+        endpoint.status.success(),
+        "could not inspect the Docker context"
+    );
+    let address = String::from_utf8_lossy(&endpoint.stdout);
+    assert!(
+        is_loopback_engine(address.trim()),
+        "BIND9 E2E uses loopback ports. Select a local Docker engine."
+    );
+    context.to_string()
+}
+
+/// A local Unix socket or a TCP endpoint on the loopback interface.
+fn is_loopback_engine(address: &str) -> bool {
+    address.starts_with("unix:///")
+        || Url::parse(address).is_ok_and(|url| {
+            url.scheme() == "tcp"
+                && url.host_str().is_some_and(|host| {
+                    host.eq_ignore_ascii_case("localhost")
+                        || host
+                            .trim_matches(['[', ']'])
+                            .parse::<IpAddr>()
+                            .is_ok_and(|ip| ip.is_loopback())
+                })
         })
 }
 
@@ -270,24 +294,44 @@ fn compose_files() -> Vec<&'static str> {
 async fn wait_for_compose_api(client: &Client) {
     eprintln!("Waiting for bindizr API at {COMPOSE_API_BASE_URL}...");
 
-    for attempt in 1..=120 {
-        // The probe route sits outside authentication and the access log.
-        if let Ok(response) = client
-            .get(format!("{COMPOSE_API_BASE_URL}/health"))
-            .send()
-            .await
-            && response.status() == StatusCode::OK
-        {
-            eprintln!("bindizr API is ready.");
-            return;
+    let ready = async {
+        loop {
+            // The probe route sits outside authentication and the access log.
+            if let Ok(response) = client
+                .get(format!("{COMPOSE_API_BASE_URL}/health"))
+                .timeout(Duration::from_secs(5))
+                .send()
+                .await
+                && response.status() == StatusCode::OK
+            {
+                return;
+            }
+            time::sleep(Duration::from_secs(1)).await;
         }
+    };
+    time::timeout(Duration::from_secs(120), ready)
+        .await
+        .unwrap_or_else(|_| panic!("bindizr API did not become ready at {COMPOSE_API_BASE_URL}"));
+    eprintln!("bindizr API is ready.");
+}
 
-        if attempt % 10 == 0 {
-            eprintln!("Still waiting for bindizr API... {attempt}s elapsed");
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The fixed endpoints belong to the engine that publishes host loopback ports.
+    #[test]
+    fn compose_requires_a_local_engine() {
+        for endpoint in [
+            "unix:///var/run/docker.sock",
+            "tcp://127.0.0.1:2375",
+            "tcp://[::1]:2375",
+            "tcp://localhost:2375",
+        ] {
+            assert!(is_loopback_engine(endpoint), "{endpoint}");
         }
-
-        time::sleep(Duration::from_secs(1)).await;
+        for endpoint in ["tcp://192.0.2.4:2375", "ssh://host.example", ""] {
+            assert!(!is_loopback_engine(endpoint), "{endpoint}");
+        }
     }
-
-    panic!("bindizr API did not become ready at {COMPOSE_API_BASE_URL}");
 }

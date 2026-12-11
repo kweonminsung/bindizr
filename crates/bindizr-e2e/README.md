@@ -39,6 +39,7 @@ multi-arch `ubuntu/bind9` image so the secondaries run natively instead of under
 BINDIZR_E2E_VERIFY_DNS=true BINDIZR_E2E_ARM=true cargo test -p bindizr-e2e
 ```
 
-The harness leaves the stack running and reuses it on later runs without rebuilding, so run
-`docker compose -p bindizr-e2e-dns down -v` after changing Bindizr code and when switching between
-the ARM and default stacks.
+The Compose fixtures use IPv4 loopback ports and the local Docker context selected at startup.
+Each run resets the dedicated `bindizr-e2e-dns-tests` project and its volumes, then builds and
+starts one clean stack for all Compose tests in that run. The stack stays available for inspection
+until the next run resets it.
