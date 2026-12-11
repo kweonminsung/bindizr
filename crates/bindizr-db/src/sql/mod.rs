@@ -72,22 +72,25 @@ pub(crate) fn name_like_types_sql() -> String {
 
 /// Return a partial-match term, trimmed; stored names carry no trailing root
 /// dot.
-pub(crate) fn partial_term(value: &str) -> String {
-    value.trim().trim_end_matches('.').to_string()
+pub(crate) fn partial_term(value: &str) -> &str {
+    value.trim().trim_end_matches('.')
 }
 
-/// Wrap the [`partial_term`] for a contains-match, `None` when nothing remains.
+/// Wrap the trimmed term for a contains-match, escaping the SQL LIKE wildcards.
 pub(crate) fn like_pattern(value: Option<&str>) -> Option<String> {
-    value
-        .map(partial_term)
-        .filter(|term| !term.is_empty())
-        .map(|term| format!("%{}%", escape_like(&term)))
-}
+    let term = partial_term(value?);
+    if term.is_empty() {
+        return None;
+    }
 
-/// Escape the LIKE wildcards for an `ESCAPE '\\'` clause; `%`, `_`, and
-/// `\` all occur in names and rdata.
-fn escape_like(term: &str) -> String {
-    term.replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_")
+    let mut pattern = String::with_capacity(term.len() + 2);
+    pattern.push('%');
+    for character in term.chars() {
+        if matches!(character, '\\' | '%' | '_') {
+            pattern.push('\\');
+        }
+        pattern.push(character);
+    }
+    pattern.push('%');
+    Some(pattern)
 }

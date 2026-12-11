@@ -29,9 +29,6 @@ const COMPOSE_API_BASE_URL: &str = "http://127.0.0.1:8000";
 /// The switch that adds the ARM override compose file.
 const ARM_STACK_ENV: &str = "BINDIZR_E2E_ARM";
 
-/// The host ports of the BIND9 secondaries' DNS listeners.
-const SECONDARY_PORTS: [u16; 2] = [1053, 1054];
-
 /// The BIND9 services of the compose file, by the names the daemon reaches them at.
 const COMPOSE_SECONDARY_SERVICES: [&str; 2] = ["bind9-1", "bind9-2"];
 
@@ -68,7 +65,6 @@ impl TestApp {
             dns_port: None,
             dns_tls_port: None,
             tls_cert: None,
-            dns_secondary_ports: SECONDARY_PORTS.to_vec(),
             namespace: common::test_namespace(),
             auth_token: None,
         }
@@ -160,7 +156,7 @@ impl ComposeStack {
         command.env("DOCKER_CONTEXT", &self.docker_context);
         command.args(["compose", "-p", COMPOSE_PROJECT_NAME]);
 
-        for file in compose_files() {
+        for &file in compose_files() {
             command.arg("-f").arg(file);
         }
 
@@ -269,11 +265,11 @@ fn is_loopback_engine(address: &str) -> bool {
 
 /// List the compose files; the ARM override swaps the amd64-only ISC bind9
 /// image for a multi-arch one.
-fn compose_files() -> Vec<&'static str> {
+fn compose_files() -> &'static [&'static str] {
     if common::read_env_flag(ARM_STACK_ENV) {
-        vec![COMPOSE_FILE, ARM_COMPOSE_FILE]
+        &[COMPOSE_FILE, ARM_COMPOSE_FILE]
     } else {
-        vec![COMPOSE_FILE]
+        &[COMPOSE_FILE]
     }
 }
 

@@ -144,11 +144,12 @@ pub fn is_address_target(value: &str) -> bool {
         .strip_prefix('[')
         .and_then(|value| value.split_once(']'))
     {
-        return ip.parse::<IpAddr>().is_ok() && (rest.is_empty() || has_explicit_port(value));
+        return ip.parse::<IpAddr>().is_ok()
+            && (rest.is_empty() || rest.strip_prefix(':').is_some_and(is_valid_port));
     }
 
     match value.rsplit_once(':') {
-        Some((host, _)) => has_explicit_port(value) && is_hostname(host),
+        Some((host, port)) => is_valid_port(port) && is_hostname(host),
         None => is_hostname(value),
     }
 }
@@ -170,21 +171,6 @@ fn is_hostname(value: &str) -> bool {
                 && !label.starts_with('-')
                 && !label.ends_with('-')
         })
-}
-
-/// Return whether an address target includes a valid explicit port.
-fn has_explicit_port(value: &str) -> bool {
-    if let Some((_, rest)) = value
-        .strip_prefix('[')
-        .and_then(|value| value.split_once(']'))
-    {
-        return rest.strip_prefix(':').is_some_and(is_valid_port);
-    }
-
-    match value.rsplit_once(':') {
-        Some((host, port)) if !host.is_empty() && !host.contains(':') => is_valid_port(port),
-        _ => false,
-    }
 }
 
 /// Return whether text represents a nonzero 16-bit port.

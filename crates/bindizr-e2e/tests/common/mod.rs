@@ -29,6 +29,9 @@ const PAGE_LIMIT: u32 = 1000;
 /// The switch that runs the suite against the Docker Compose DNS stack.
 const DNS_VERIFICATION_ENV: &str = "BINDIZR_E2E_VERIFY_DNS";
 
+/// The published DNS listener ports for the Compose BIND9 secondaries.
+const COMPOSE_SECONDARY_PORTS: [u16; 2] = [1053, 1054];
+
 /// The next test's sequence number within this run.
 static TEST_SEQUENCE: AtomicUsize = AtomicUsize::new(0);
 
@@ -58,7 +61,6 @@ pub(crate) struct TestApp {
     dns_tls_port: Option<u16>,
     /// The self-signed certificate this run's TLS listeners present.
     tls_cert: Option<CertificateDer<'static>>,
-    dns_secondary_ports: Vec<u16>,
     namespace: String,
     auth_token: Option<String>,
 }
@@ -221,12 +223,15 @@ impl TestApp {
 
     /// Return whether this test application includes DNS secondaries.
     pub(crate) fn has_dns_secondaries(&self) -> bool {
-        !self.dns_secondary_ports.is_empty()
+        !self.dns_secondary_ports().is_empty()
     }
 
     /// Return the ports of the compose stack's BIND9 secondaries; empty in local mode.
     pub(crate) fn dns_secondary_ports(&self) -> &[u16] {
-        &self.dns_secondary_ports
+        match &self.runtime {
+            TestRuntime::Compose(_) => &COMPOSE_SECONDARY_PORTS,
+            TestRuntime::Local { .. } => &[],
+        }
     }
 
     /// Poll `/logs/access?{query}` until a row `matches`, returning it. The

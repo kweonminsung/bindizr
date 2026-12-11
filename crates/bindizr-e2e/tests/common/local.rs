@@ -74,7 +74,6 @@ impl TestApp {
                         dns_port: Some(dns_port),
                         dns_tls_port,
                         tls_cert: tls_cert.clone(),
-                        dns_secondary_ports: Vec::new(),
                         namespace: common::test_namespace(),
                         auth_token: None,
                     };

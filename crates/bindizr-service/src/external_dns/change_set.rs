@@ -2,7 +2,6 @@
 //! the request, collecting each zone's operations, and computing what each
 //! zone must change.
 
-use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use bindizr_core::dns::Ttl;
@@ -103,18 +102,17 @@ impl ZoneChangeSet {
                 .push(record);
         }
 
-        // A cancelled delete leaves a hole, so a later add sees its row as surviving.
-        let mut deletes: Vec<Option<Record>> = Vec::new();
-        let mut delete_slots: HashMap<RecordId, usize> = HashMap::new();
+        // Keep request order separately from membership, which changes when an add cancels a delete.
+        let mut deletes = Vec::new();
+        let mut deleted_record_ids = HashSet::new();
 
         for record_set in &operations.deletes {
             for value in &record_set.values {
                 let key = RecordKey::new(&record_set.name, record_set.record_type, value, None);
 
                 for record in existing_by_key.get(&key).into_iter().flatten() {
-                    if let Entry::Vacant(slot) = delete_slots.entry(record.id) {
-                        slot.insert(deletes.len());
-                        deletes.push(Some((*record).clone()));
+                    if deleted_record_ids.insert(record.id) {
+                        deletes.push(*record);
                     }
                 }
             }
@@ -132,12 +130,11 @@ impl ZoneChangeSet {
 
                 // An unchanged update cancels its own delete instead of rewriting
                 // the row. TTL-sensitive, so a TTL-only update is still a change.
-                if let Some(slot) = records
+                if let Some(record) = records
                     .iter()
-                    .filter(|record| record.ttl == ttl)
-                    .find_map(|record| delete_slots.remove(&record.id))
+                    .find(|record| record.ttl == ttl && deleted_record_ids.contains(&record.id))
                 {
-                    deletes[slot] = None;
+                    deleted_record_ids.remove(&record.id);
                     continue;
                 }
 
@@ -146,7 +143,7 @@ impl ZoneChangeSet {
                 // would otherwise reject the create as a conflict.
                 if records
                     .iter()
-                    .any(|record| !delete_slots.contains_key(&record.id))
+                    .any(|record| !deleted_record_ids.contains(&record.id))
                 {
                     continue;
                 }
@@ -167,12 +164,8 @@ impl ZoneChangeSet {
             }
         }
 
-        let deletes: Vec<Record> = deletes.into_iter().flatten().collect();
-
         // Validate each insert against the post-delete state plus earlier inserts,
         // so CNAME exclusivity and record set TTL rules see the state they will land in.
-        let deleted_record_ids: HashSet<RecordId> =
-            deletes.iter().map(|record| record.id).collect();
         let mut constraints = record::RecordConstraintIndex::new(
             existing_records
                 .iter()
@@ -189,6 +182,12 @@ impl ZoneChangeSet {
             )?;
             constraints.insert(record);
         }
+
+        let deletes: Vec<Record> = deletes
+            .into_iter()
+            .filter(|record| deleted_record_ids.contains(&record.id))
+            .cloned()
+            .collect();
 
         Ok(Self { deletes, creates })
     }

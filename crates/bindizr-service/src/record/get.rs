@@ -79,7 +79,7 @@ pub async fn list_by_filter_with_zone(
         zone::lookup_by_name(cx, zone_name).await?;
     }
 
-    let name = build_record_name_filter(filter.name.clone(), zone_name.as_ref());
+    let name = build_record_name_filter(filter.name.as_deref(), zone_name.as_ref());
     let type_filter = parse_type_filter(filter.record_type.as_deref(), view)?;
 
     // A derived row's rdata is wire bytes, so no `LIKE` reaches it; asking
@@ -212,9 +212,9 @@ pub async fn get(
 }
 
 /// Normalize a name filter for stored-owner and FQDN comparisons.
-fn build_record_name_filter(name: Option<String>, zone_name: Option<&ZoneName>) -> Option<String> {
+fn build_record_name_filter(name: Option<&str>, zone_name: Option<&ZoneName>) -> Option<String> {
     name.and_then(|name| {
-        let trimmed = name::trim_presentation_name(&name);
+        let trimmed = name::trim_presentation_name(name);
 
         // An empty value is no filter. Left to fall through it would spell the
         // apex, which rows hold as the empty string, and match every apex row.

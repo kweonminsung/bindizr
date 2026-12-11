@@ -34,45 +34,35 @@ impl<'a> ImportPlan<'a> {
         existing_records: &[Record],
         desired: &'a [DesiredRecord],
     ) -> Self {
-        let existing_keys: Vec<RecordKey> =
-            existing_records.iter().map(Record::match_key).collect();
-        let mut existing_by_key: HashMap<&RecordKey, Vec<&Record>> =
-            HashMap::with_capacity(existing_records.len());
-
-        for (record, key) in existing_records.iter().zip(&existing_keys) {
-            existing_by_key.entry(key).or_default().push(record);
-        }
-
         let desired_keys: Vec<RecordKey> = desired
             .iter()
             .map(|desired_record| desired_record.data.match_key())
             .collect();
-        let desired_key_set: HashSet<&RecordKey> = desired_keys.iter().collect();
+        let mut matches_by_key: HashMap<&RecordKey, Vec<&Record>> =
+            desired_keys.iter().map(|key| (key, Vec::new())).collect();
 
         // Upsert only touches the names and types the file speaks about.
-        let desired_set_keys: HashSet<(&OwnerName, RecordType)> = desired
-            .iter()
-            .map(|desired_record| (&desired_record.data.name, desired_record.data.record_type))
-            .collect();
-
-        let deletes: Vec<Record> = match mode {
-            ImportMode::Append => Vec::new(),
-            ImportMode::Replace => existing_records
+        let desired_set_keys: HashSet<(&OwnerName, RecordType)> = if mode == ImportMode::Upsert {
+            desired
                 .iter()
-                .zip(&existing_keys)
-                .filter(|(_, key)| !desired_key_set.contains(key))
-                .map(|(existing_record, _)| existing_record.clone())
-                .collect(),
-            ImportMode::Upsert => existing_records
-                .iter()
-                .zip(&existing_keys)
-                .filter(|(existing_record, key)| {
-                    desired_set_keys.contains(&(&existing_record.name, existing_record.record_type))
-                        && !desired_key_set.contains(key)
-                })
-                .map(|(existing_record, _)| existing_record.clone())
-                .collect(),
+                .map(|desired_record| (&desired_record.data.name, desired_record.data.record_type))
+                .collect()
+        } else {
+            HashSet::new()
         };
+        let mut deletes = Vec::new();
+
+        for record in existing_records {
+            let key = record.match_key();
+
+            if let Some(existing) = matches_by_key.get_mut(&key) {
+                existing.push(record);
+            } else if mode == ImportMode::Replace
+                || desired_set_keys.contains(&(&record.name, record.record_type))
+            {
+                deletes.push(record.clone());
+            }
+        }
 
         // Append leaves what it finds, so a TTL it disagrees with stays.
         let reconcile_ttl = matches!(mode, ImportMode::Upsert | ImportMode::Replace);
@@ -84,21 +74,25 @@ impl<'a> ImportPlan<'a> {
 
         for (desired_record, key) in desired.iter().zip(&desired_keys) {
             let desired_ttl = desired_record.data.ttl;
-            let mut present = false;
-            let mut stale = false;
+            let existing = &matches_by_key[key];
+            if existing.is_empty() {
+                adds.push(desired_record);
+                continue;
+            }
+            let previous_deletes = ttl_deletes.len();
 
-            for existing_record in existing_by_key.get(key).into_iter().flatten() {
-                present = true;
-                // Store the old and new TTL as DEL+ADD so IXFR can replay it.
-                if reconcile_ttl && existing_record.ttl != desired_ttl {
-                    ttl_deletes.push((*existing_record).clone());
-                    stale = true;
-                }
+            // Store the old and new TTL as DEL+ADD so IXFR can replay it.
+            if reconcile_ttl {
+                ttl_deletes.extend(
+                    existing
+                        .iter()
+                        .copied()
+                        .filter(|record| record.ttl != desired_ttl)
+                        .cloned(),
+                );
             }
 
-            if !present {
-                adds.push(desired_record);
-            } else if stale {
+            if ttl_deletes.len() > previous_deletes {
                 updated += 1;
                 adds.push(desired_record);
             } else {
