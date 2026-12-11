@@ -229,37 +229,27 @@ fn lock_compose_run() -> io::Result<File> {
 
 /// Pin the local Docker context for the lifetime of the fixture.
 fn loopback_context() -> String {
-    let current = Command::new("docker")
-        .args(["context", "show"])
-        .stdin(Stdio::null())
-        .output()
-        .expect("failed to read the Docker context");
-    assert!(
-        current.status.success(),
-        "could not read the Docker context"
-    );
-    let context = String::from_utf8(current.stdout).expect("Docker context name is not UTF-8");
-    let context = context.trim();
-    assert!(!context.is_empty(), "Docker context name is empty");
-
-    let endpoint = Command::new("docker")
-        .env("DOCKER_CONTEXT", context)
+    let output = Command::new("docker")
         .args([
             "context",
             "inspect",
             "--format",
-            "{{.Endpoints.docker.Host}}",
+            "{{.Name}} {{.Endpoints.docker.Host}}",
         ])
         .stdin(Stdio::null())
         .output()
         .expect("failed to inspect the Docker context");
     assert!(
-        endpoint.status.success(),
+        output.status.success(),
         "could not inspect the Docker context"
     );
-    let address = String::from_utf8_lossy(&endpoint.stdout);
+    let state = String::from_utf8(output.stdout).expect("Docker context is not UTF-8");
+    let (context, address) = state
+        .trim()
+        .split_once(' ')
+        .expect("Docker context name and endpoint are missing");
     assert!(
-        is_loopback_engine(address.trim()),
+        is_loopback_engine(address),
         "BIND9 E2E uses loopback ports. Select a local Docker engine."
     );
     context.to_string()
