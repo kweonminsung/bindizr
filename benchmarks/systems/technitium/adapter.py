@@ -16,8 +16,6 @@ from lib import docker
 
 HERE = Path(__file__).resolve().parent
 
-API_PORT = 15380
-DNS_PORT = 15355
 SEP = "||"
 
 
@@ -29,10 +27,12 @@ class TechnitiumAdapter(DnsAdapter):
     def __init__(self, config: dict, project: str):
         """Initialize the adapter with its benchmark configuration and project."""
         super().__init__(config, project)
-        self.base = f"http://localhost:{API_PORT}/api"
         self.token: str | None = None
         self.session: aiohttp.ClientSession | None = None
         self.compose = docker.Compose(HERE / "compose.yml", project)
+        api_port = self.compose.configure_host_port("TECHNITIUM_API_HOST_PORT", 15380)
+        self._dns_port = self.compose.configure_host_port("TECHNITIUM_DNS_HOST_PORT", 15355)
+        self.base = f"http://localhost:{api_port}/api"
 
     async def setup(self) -> None:
         """Start the benchmark system and wait for it to become ready."""
@@ -217,4 +217,4 @@ class TechnitiumAdapter(DnsAdapter):
 
     def dns_endpoint(self) -> Endpoint:
         """Return the DNS endpoint that serves the managed zone."""
-        return Endpoint("127.0.0.1", DNS_PORT)
+        return Endpoint("127.0.0.1", self._dns_port)

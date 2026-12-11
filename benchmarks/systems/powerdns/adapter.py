@@ -14,8 +14,6 @@ from lib import docker, zonefile
 
 HERE = Path(__file__).resolve().parent
 
-API_PORT = 18081
-DNS_PORT = 15354
 API_KEY = "benchkey"
 
 # PowerDNS 4.9 stalls above roughly ten API connections; queue client-side to avoid measuring SYN retries.
@@ -40,10 +38,12 @@ class PowerDnsAdapter(DnsAdapter):
     def __init__(self, config: dict, project: str):
         """Initialize the adapter with its benchmark configuration and project."""
         super().__init__(config, project)
-        self.base = f"http://localhost:{API_PORT}/api/v1/servers/localhost"
         self.headers = {"X-API-Key": API_KEY}
         self.session: aiohttp.ClientSession | None = None
         self.compose = docker.Compose(HERE / "compose.yml", project)
+        api_port = self.compose.configure_host_port("PDNS_API_HOST_PORT", 18081)
+        self._dns_port = self.compose.configure_host_port("PDNS_DNS_HOST_PORT", 15354)
+        self.base = f"http://localhost:{api_port}/api/v1/servers/localhost"
 
     async def setup(self) -> None:
         """Start the benchmark system and wait for it to become ready."""
@@ -170,4 +170,4 @@ class PowerDnsAdapter(DnsAdapter):
 
     def dns_endpoint(self) -> Endpoint:
         """Return the DNS endpoint that serves the managed zone."""
-        return Endpoint("127.0.0.1", DNS_PORT)
+        return Endpoint("127.0.0.1", self._dns_port)

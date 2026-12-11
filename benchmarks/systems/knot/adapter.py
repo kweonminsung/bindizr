@@ -13,7 +13,6 @@ from adapters.nsupdate import NsupdateAdapter
 from lib import docker, process, zonefile
 
 HERE = Path(__file__).resolve().parent
-DNS_PORT = 15360
 ZONE = "bench.example"
 SERVER = "127.0.0.1"
 
@@ -29,8 +28,10 @@ class KnotAdapter(NsupdateAdapter):
 
     def __init__(self, config: dict, project: str):
         """Initialize the adapter with its benchmark configuration and project."""
-        super().__init__(config, project, Endpoint(SERVER, DNS_PORT), ZONE)
-        self.compose = docker.Compose(HERE / "compose.yml", project)
+        compose = docker.Compose(HERE / "compose.yml", project)
+        dns_port = compose.configure_host_port("KNOT_DNS_HOST_PORT", 15360)
+        super().__init__(config, project, Endpoint(SERVER, dns_port), ZONE)
+        self.compose = compose
         self.container_id: str | None = None
 
     async def setup(self) -> None:

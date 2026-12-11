@@ -60,6 +60,14 @@ class Compose:
             cmd += ["-f", str(file)]
         return cmd + ["-p", self.project]
 
+    def configure_host_port(self, variable: str, default: int) -> int:
+        """Supply one fixed port to Compose and return it to the client's adapter."""
+        port = int(self._env.get(variable) or default)
+        if not 1 <= port <= 65535:
+            raise ValueError(f"{variable} must be a port from 1 to 65535")
+        self._env[variable] = str(port)
+        return port
+
     async def up(self, *services: str, wait: bool = True) -> None:
         """Start the requested Compose services and optionally wait for readiness."""
         # --build so a system built from this repository is measured as it

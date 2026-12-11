@@ -11,7 +11,6 @@ from adapters.bind9_zonefile import Bind9ZoneFileAdapter
 from lib import docker
 
 HERE = Path(__file__).resolve().parent
-DNS_PORT = 15357
 ZONE = "bench.example"
 SERVER = "127.0.0.1"
 ZONE_PATH = "/var/cache/bind/bench.example.zone"
@@ -25,5 +24,7 @@ class Bind9RndcAdapter(Bind9ZoneFileAdapter):
 
     def __init__(self, config: dict, project: str):
         """Initialize the adapter with its benchmark configuration and project."""
-        super().__init__(config, project, Endpoint(SERVER, DNS_PORT), ZONE, ZONE_PATH)
-        self.compose = docker.Compose(HERE / "compose.yml", project)
+        compose = docker.Compose(HERE / "compose.yml", project)
+        dns_port = compose.configure_host_port("RNDC_DNS_HOST_PORT", 15357)
+        super().__init__(config, project, Endpoint(SERVER, dns_port), ZONE, ZONE_PATH)
+        self.compose = compose
