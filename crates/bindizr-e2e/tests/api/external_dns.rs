@@ -1,14 +1,12 @@
 use std::collections::HashSet;
-use std::process::{Child, Command, Stdio};
-use std::time::Duration;
+use std::net::SocketAddr;
+use std::process::Command;
 
-use reqwest::{Client, Method, StatusCode, header};
+use reqwest::{Method, StatusCode, header};
 use serde_json::{Value, json};
-use tokio::time;
 
 use crate::api::common::RECORD_ACTIONS;
-use crate::common;
-use crate::common::{TestApp, TestAppOptions};
+use crate::common::{TestApp, TestAppOptions, TestProcess, loopback_client};
 
 /// The ExternalDNS webhook media type, versioned.
 const MEDIA_TYPE: &str = "application/external.dns.webhook+json;version=1";
@@ -16,7 +14,7 @@ const MEDIA_TYPE: &str = "application/external.dns.webhook+json;version=1";
 /// A spawned bindizr-external-dns adapter process, killed on drop.
 #[derive(Debug)]
 struct ExternalDnsAdapter {
-    child: Child,
+    _process: TestProcess,
     pub(crate) base_url: String,
     /// The second listener, which serves `/healthz` and `/metrics`.
     pub(crate) health_url: String,
@@ -26,60 +24,48 @@ impl ExternalDnsAdapter {
     /// Spawn the adapter binary against `bindizr_url` on ephemeral localhost
     /// ports and wait until its webhook listener answers.
     async fn spawn(bindizr_url: &str, token: &str) -> Self {
-        let webhook_port = common::reserve_tcp_port();
-        let health_port = common::reserve_tcp_port();
-
         let mut command = Command::new(env!("CARGO_BIN_EXE_bindizr-e2e-external-dns"));
         command
             .arg("--bindizr-url")
             .arg(bindizr_url)
-            .arg("--listen-addr")
-            .arg(format!("127.0.0.1:{webhook_port}"))
-            .arg("--health-listen-addr")
-            .arg(format!("127.0.0.1:{health_port}"))
-            .arg("--log-level")
-            .arg("error")
+            .args(["--listen-addr", "127.0.0.1:0"])
+            .args(["--health-listen-addr", "127.0.0.1:0"])
+            .args(["--log-level", "info"])
             .arg("--token")
             .arg(token);
 
-        let mut child = command
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
+        let mut adapter = TestProcess::spawn(&mut command).expect("start bindizr-external-dns");
+        let (webhook, health) = adapter
+            .wait_for_startup(|adapter| listener_addresses(&adapter.diagnostics().ok()?))
+            .await
+            .unwrap_or_else(|error| panic!("bindizr-external-dns startup failed: {error}"));
 
-        let base_url = format!("http://127.0.0.1:{webhook_port}");
-        let health_url = format!("http://127.0.0.1:{health_port}");
-        let client = Client::new();
-
-        for _ in 0..100 {
-            if let Some(status) = child.try_wait().unwrap() {
-                panic!("bindizr-external-dns exited before it was ready: {status}");
-            }
-
-            // Any HTTP response means the webhook listener is up.
-            if client.get(&base_url).send().await.is_ok() {
-                return Self {
-                    child,
-                    base_url,
-                    health_url,
-                };
-            }
-
-            time::sleep(Duration::from_millis(100)).await;
+        Self {
+            _process: adapter,
+            base_url: format!("http://{webhook}"),
+            health_url: format!("http://{health}"),
         }
-
-        panic!("bindizr-external-dns did not become ready");
     }
 }
 
-impl Drop for ExternalDnsAdapter {
-    /// Stop the external-dns adapter process when the test fixture is dropped.
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
+/// Read the listener addresses announced by the fixture's own process.
+fn listener_addresses(log: &str) -> Option<(SocketAddr, SocketAddr)> {
+    let webhook = log.lines().find_map(|line| {
+        line.split_once("ExternalDNS webhook listening on http://")?
+            .1
+            .split_once(' ')?
+            .0
+            .parse()
+            .ok()
+    })?;
+    let health = log.lines().find_map(|line| {
+        line.split_once("Health endpoint listening on http://")?
+            .1
+            .strip_suffix("/healthz")?
+            .parse()
+            .ok()
+    })?;
+    Some((webhook, health))
 }
 
 /// Grant the test token access to a zone.
@@ -685,7 +671,7 @@ async fn adapter_serves_webhook_protocol_with_scoped_token() {
     grant_zone(&app, &zone_name, &scoped_name).await;
 
     // Without a token, the provider API itself rejects the request.
-    let unauthenticated = Client::new()
+    let unauthenticated = loopback_client()
         .get(format!("{}/external-dns/domains", app.base_url()))
         .send()
         .await
@@ -695,7 +681,7 @@ async fn adapter_serves_webhook_protocol_with_scoped_token() {
 
     let adapter = ExternalDnsAdapter::spawn(app.base_url(), &scoped_token).await;
 
-    let client = Client::new();
+    let client = loopback_client();
 
     // Negotiation: exact media type and the granted zones as DomainFilter.
     let response = client

@@ -5,7 +5,10 @@
 zone-transfer scenarios, XoT included, under `tests/xfr`. Shared process/database initialization and
 cross-cutting checks live under `tests/common`.
 
-The integration tests use a temporary SQLite database by default and do not require Docker:
+The integration tests use a temporary SQLite database by default and do not require Docker.
+Locally spawned fixtures use the test's configuration, with Bindizr settings from the
+parent environment removed before launch. The harness and its locally spawned fixtures
+connect to loopback listeners directly, even when the host configures an HTTP proxy.
 
 ```sh
 cargo test -p bindizr-e2e

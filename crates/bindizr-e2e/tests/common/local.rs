@@ -4,15 +4,14 @@
 use std::fs;
 use std::net::{TcpListener, UdpSocket};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::time::Duration;
+use std::process::{Command, Stdio};
 
-use reqwest::{Certificate, Client, StatusCode};
+use reqwest::{Certificate, Client};
 use rustls::pki_types::CertificateDer;
-use tokio::time;
+use serde_json::Value;
 
 use crate::common;
-use crate::common::{TestApp, TestAppOptions, TestRuntime};
+use crate::common::{TestApp, TestAppOptions, TestProcess, TestRuntime};
 
 /// The config file a local daemon is started from, in its temp directory.
 const CONFIG_FILE_NAME: &str = "bindizr.conf.toml";
@@ -31,7 +30,7 @@ impl TestApp {
             (options.tls || options.dns_tls).then(|| write_test_certificate(temp_dir.path()));
         let (scheme, client) = match (&tls_cert, options.tls) {
             (Some(cert), true) => ("https", tls_client(cert)),
-            _ => ("http", Client::new()),
+            _ => ("http", common::loopback_client()),
         };
 
         // A reserved port is released before the daemon binds it, so another
@@ -51,22 +50,25 @@ impl TestApp {
                 &options,
             );
 
-            let mut child = Command::new(env!("CARGO_BIN_EXE_bindizr-e2e-server"))
-                .arg("start")
-                .arg("-c")
-                .arg(&config_path)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::piped())
-                .spawn()
-                .expect("failed to start bindizr binary");
+            let mut daemon = TestProcess::spawn(
+                Command::new(env!("CARGO_BIN_EXE_bindizr-e2e-server"))
+                    .args(["start", "-c"])
+                    .arg(&config_path),
+            )
+            .expect("failed to start bindizr binary");
 
             let base_url = format!("{scheme}://127.0.0.1:{api_port}");
 
-            match wait_for_api(&client, &base_url, &mut child).await {
+            match daemon
+                .wait_for_startup(|daemon| daemon_ready(daemon.id(), &base_url))
+                .await
+            {
                 Ok(()) => {
                     return Self {
-                        runtime: TestRuntime::Local { temp_dir, child },
+                        runtime: TestRuntime::Local {
+                            _process: daemon,
+                            temp_dir,
+                        },
                         client,
                         base_url,
                         dns_port: Some(dns_port),
@@ -115,7 +117,7 @@ fn write_test_certificate(dir: &Path) -> CertificateDer<'static> {
 
 /// Build an HTTP client that trusts the test TLS certificate.
 fn tls_client(cert: &CertificateDer<'static>) -> Client {
-    Client::builder()
+    common::loopback_client_builder()
         .add_root_certificate(Certificate::from_der(cert).expect("parse the test certificate"))
         .build()
         .expect("build the TLS client")
@@ -211,45 +213,21 @@ level = "error"
     fs::write(config_path, config).expect("failed to write bindizr config");
 }
 
-/// Poll `/health` until the daemon answers; a failure carries the daemon's
-/// stderr, the only place a daemon that dies before listening says why.
-async fn wait_for_api(client: &Client, base_url: &str, child: &mut Child) -> Result<(), String> {
-    use std::io::Read;
-
-    // /health sits outside the auth layer, so readiness ignores
-    // authentication_required.
-    let health_url = format!("{base_url}/health");
-    let mut attempts = 0;
-
-    let failure = loop {
-        if let Some(status) = child.try_wait().expect("failed to check child status") {
-            break format!("bindizr exited before API was ready: {status}");
-        }
-
-        if let Ok(response) = client.get(&health_url).send().await
-            && response.status() == StatusCode::OK
-        {
-            return Ok(());
-        }
-
-        attempts += 1;
-
-        if attempts == 100 {
-            let _ = child.kill();
-            let _ = child.wait();
-            break "bindizr API did not become ready".to_string();
-        }
-
-        time::sleep(Duration::from_millis(100)).await;
-    };
-
-    let mut stderr = String::new();
-
-    if let Some(mut pipe) = child.stderr.take() {
-        let _ = pipe.read_to_string(&mut stderr);
+/// Confirm that the child owns the ready daemon and its expected API listener.
+fn daemon_ready(pid: u32, base_url: &str) -> Option<()> {
+    let output = Command::new(env!("CARGO_BIN_EXE_bindizr-e2e-server"))
+        .args(["status", "--output", "json"])
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
     }
-
-    Err(format!("{failure}\n{stderr}"))
+    let status: Value = serde_json::from_slice(&output.stdout).ok()?;
+    (status["pid"].as_u64() == Some(u64::from(pid))
+        && status["started_at_ms"].is_u64()
+        && status["api_url"].as_str() == Some(base_url))
+    .then_some(())
 }
 
 impl TestApp {

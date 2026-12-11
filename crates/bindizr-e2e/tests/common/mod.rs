@@ -2,19 +2,21 @@ mod assertions;
 mod compose;
 pub(crate) mod dns;
 mod local;
+mod process;
 mod verify;
 
+use std::env;
 use std::env::VarError;
 use std::net::TcpListener;
-use std::process::{Child, Command, Output, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use std::{env, process};
 
 pub(crate) use assertions::{assert_cli_failure_contains, assert_cli_success};
 use compose::ComposeStack;
-use reqwest::{Client, Method, StatusCode};
+pub(crate) use process::TestProcess;
+use reqwest::{Client, ClientBuilder, Method, StatusCode};
 use rustls::ClientConfig;
 use rustls::pki_types::CertificateDer;
 use serde_json::{Value, json};
@@ -32,6 +34,18 @@ static TEST_SEQUENCE: AtomicUsize = AtomicUsize::new(0);
 
 /// This run's identifier, shared by every test namespace it generates.
 static RUN_ID: OnceLock<String> = OnceLock::new();
+
+/// Build a client for the test harness's loopback HTTP and HTTPS listeners.
+pub(crate) fn loopback_client() -> Client {
+    loopback_client_builder()
+        .build()
+        .expect("build the loopback HTTP client")
+}
+
+/// Use direct connections even when the host configures an HTTP proxy.
+pub(crate) fn loopback_client_builder() -> ClientBuilder {
+    Client::builder().no_proxy()
+}
 
 /// One bindizr under test, reached over its HTTP API and CLI, plus the DNS ports it serves.
 #[derive(Debug)]
@@ -94,7 +108,10 @@ impl Default for TestAppOptions {
 /// Where the daemon under test runs: a process this test spawned, or the shared Compose stack.
 #[derive(Debug)]
 enum TestRuntime {
-    Local { temp_dir: TempDir, child: Child },
+    Local {
+        _process: TestProcess,
+        temp_dir: TempDir,
+    },
     Compose(&'static ComposeStack),
 }
 
@@ -507,23 +524,13 @@ impl TestApp {
     }
 }
 
-impl Drop for TestApp {
-    /// Stop the test daemon and release its temporary files.
-    fn drop(&mut self) {
-        if let TestRuntime::Local { child, .. } = &mut self.runtime {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-    }
-}
-
 /// Generate an isolated namespace for a test application.
 fn test_namespace() -> String {
     let run_id = RUN_ID.get_or_init(|| {
         let elapsed = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .expect("system clock is before the Unix epoch");
-        format!("e2e-{}-{}", elapsed.as_millis(), process::id())
+        format!("e2e-{}-{}", elapsed.as_millis(), std::process::id())
     });
     let sequence = TEST_SEQUENCE.fetch_add(1, Ordering::Relaxed);
 
