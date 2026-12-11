@@ -1,9 +1,9 @@
-//! IXFR response selection and journal validation (RFC 1995).
+//! IXFR response selection and record change validation (RFC 1995).
 
 use bindizr_core::dns::Serial;
 use bindizr_core::dns::name::ZoneName;
 use bindizr_core::model::zone::Zone;
-use bindizr_core::model::zone_change::ZoneChange;
+use bindizr_core::model::zone_record_change::ZoneRecordChange;
 use bindizr_core::model::zone_version::ZoneVersion;
 use thiserror::Error;
 
@@ -18,9 +18,9 @@ use crate::{Context, transaction};
 pub enum IxfrPlan {
     /// Equal or newer client serials need only the current SOA.
     SoaOnly,
-    /// Complete journal steps and their bounding SOA versions.
+    /// Complete change steps and their bounding SOA versions.
     Changes {
-        changes: Vec<ZoneChange>,
+        changes: Vec<ZoneRecordChange>,
         versions: Vec<ZoneVersion>,
     },
     /// Nothing incremental, or a delta with a gap: a full transfer answers.
@@ -54,7 +54,7 @@ pub async fn authorize_ixfr_plan_by_name(
         } else {
             // RFC 1995, Section 2 permits a full transfer when IXFR is no
             // smaller; rows are counted before any history is loaded.
-            let change_count = bindizr_db::zone_change::count_between_serials_tx(
+            let change_count = bindizr_db::zone_record_change::count_between_serials_tx(
                 &mut tx,
                 zone.id,
                 client_serial,
@@ -67,7 +67,7 @@ pub async fn authorize_ixfr_plan_by_name(
             if change_count >= record_count {
                 IxfrPlan::Full
             } else {
-                let changes = bindizr_db::zone_change::list_between_serials_tx(
+                let changes = bindizr_db::zone_record_change::list_between_serials_tx(
                     &mut tx,
                     zone.id,
                     client_serial,
@@ -86,18 +86,18 @@ pub async fn authorize_ixfr_plan_by_name(
                     )
                     .await?;
 
-                    let mut journal_serials: Vec<Serial> =
+                    let mut change_serials: Vec<Serial> =
                         changes.iter().map(|change| change.serial).collect();
-                    journal_serials
+                    change_serials
                         .sort_unstable_by_key(|serial| serial.distance_from(client_serial));
-                    journal_serials.dedup();
+                    change_serials.dedup();
                     let version_serials: Vec<Serial> =
                         versions.iter().map(|version| version.serial).collect();
 
                     match validate_delta(
                         client_serial,
                         current_serial,
-                        &journal_serials,
+                        &change_serials,
                         &version_serials,
                     ) {
                         Ok(()) => IxfrPlan::Changes { changes, versions },
@@ -120,14 +120,16 @@ pub async fn authorize_ixfr_plan_by_name(
     transaction::finish_tx(tx, result, "failed to load the transfer delta").await
 }
 
-/// A gap between journal steps and the zone's saved versions.
+/// A gap between record changes and the zone's saved versions.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 enum ValidateDeltaError {
-    #[error("journal ends at serial {last} but the zone is at {current}")]
-    JournalEnds { last: Serial, current: Serial },
-    #[error("journal covers serials {journal:?} but the versions after {client} are {steps:?}")]
+    #[error("record changes end at serial {last} but the zone is at {current}")]
+    ChangesEndEarly { last: Serial, current: Serial },
+    #[error(
+        "record changes cover serials {change_serials:?} but the versions after {client} are {steps:?}"
+    )]
     StepsDiffer {
-        journal: Vec<Serial>,
+        change_serials: Vec<Serial>,
         client: Serial,
         steps: Vec<Serial>,
     },
@@ -135,17 +137,17 @@ enum ValidateDeltaError {
     NoClientVersion { client: Serial },
 }
 
-/// Check journal coverage and bounding SOAs; `journal_serials` is sorted and unique.
+/// Check record change coverage and bounding SOAs; `change_serials` is sorted and unique.
 fn validate_delta(
     client_serial: Serial,
     current_serial: Serial,
-    journal_serials: &[Serial],
+    change_serials: &[Serial],
     version_serials: &[Serial],
 ) -> Result<(), ValidateDeltaError> {
-    if let Some(&last) = journal_serials.last()
+    if let Some(&last) = change_serials.last()
         && last != current_serial
     {
-        return Err(ValidateDeltaError::JournalEnds {
+        return Err(ValidateDeltaError::ChangesEndEarly {
             last,
             current: current_serial,
         });
@@ -158,9 +160,9 @@ fn validate_delta(
         .collect();
     steps.sort_unstable_by_key(|serial| serial.distance_from(client_serial));
 
-    if journal_serials != steps {
+    if change_serials != steps {
         return Err(ValidateDeltaError::StepsDiffer {
-            journal: journal_serials.to_vec(),
+            change_serials: change_serials.to_vec(),
             client: client_serial,
             steps,
         });
@@ -214,9 +216,9 @@ mod tests {
         );
     }
 
-    /// Verify that a journal short of the current serial falls back.
+    /// Verify that changes ending before the current serial falls back.
     #[test]
-    fn ixfr_delta_falls_back_when_journal_misses_current_serial() {
+    fn ixfr_delta_falls_back_when_changes_miss_current_serial() {
         // Incomplete history must not advance the secondary past its content.
         assert!(
             validate_delta(
@@ -244,7 +246,7 @@ mod tests {
         );
     }
 
-    /// Verify that a missing journal step refuses IXFR and identifies the gap.
+    /// Verify that a missing change step refuses IXFR and identifies the gap.
     #[test]
     fn ixfr_delta_reports_missing_step() {
         // The version proves serial 11 occurred; omitting its changes would corrupt the replay.
@@ -256,7 +258,7 @@ mod tests {
                 &serials(&[10, 11, 12]),
             ),
             Err(ValidateDeltaError::StepsDiffer {
-                journal: serials(&[12]),
+                change_serials: serials(&[12]),
                 client: Serial::from(10),
                 steps: serials(&[11, 12]),
             })

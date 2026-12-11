@@ -1,0 +1,320 @@
+use bindizr_core::dns::Serial;
+use bindizr_core::dns::name::ZoneName;
+use bindizr_core::model::secondary::SecondaryId;
+use bindizr_core::model::sync::{
+    SyncLog, SyncLogId, SyncLogState, SyncNotifyResult, SyncObservation,
+};
+use bindizr_core::model::zone::ZoneId;
+use chrono::{DateTime, Utc};
+use sqlx::{MySql, Pool, QueryBuilder, Transaction};
+
+use crate::error::DatabaseError;
+use crate::mysql::query;
+use crate::sql;
+use crate::sync_log::{ActiveObservation, SyncLogFilter};
+
+/// Select the same visible logs for both the count and the page.
+fn logs_query(
+    select: &'static str,
+    filter: &SyncLogFilter,
+) -> Result<QueryBuilder<MySql>, DatabaseError> {
+    let from = " FROM sync_log l
+         JOIN secondaries s ON s.id = l.secondary_id
+         WHERE l.opened_at IS NOT NULL";
+    let mut query = query::with_time_window(
+        &format!("{select}{from}"),
+        "l.opened_at",
+        filter.since,
+        filter.until,
+    )?;
+    if let Some(role_id) = filter.scope_role_id {
+        query
+            .push(
+                " AND EXISTS (
+                SELECT 1 FROM role_grants g
+                WHERE (g.zone_id IS NULL OR g.zone_id = l.zone_id)
+                  AND FIND_IN_SET('zone:read', g.actions) > 0
+                  AND g.role_id = ",
+            )
+            .push_bind(role_id)
+            .push(")");
+    }
+    if let Some(value) = &filter.zone_name {
+        query.push(" AND l.zone_name = ").push_bind(value);
+    }
+    if let Some(value) = &filter.secondary_name {
+        query.push(" AND s.name = ").push_bind(value);
+    }
+    if let Some(state) = filter.state {
+        query.push(match state {
+            SyncLogState::Open => " AND l.closed_at IS NULL",
+            SyncLogState::Closed => " AND l.closed_at IS NOT NULL",
+        });
+    }
+    Ok(query)
+}
+
+/// Read the pending or confirmed observation under the target locks.
+pub(crate) async fn get_active_tx(
+    tx: &mut Transaction<'_, MySql>,
+    zone_id: ZoneId,
+    secondary_id: SecondaryId,
+) -> Result<Option<ActiveObservation>, DatabaseError> {
+    Ok(sqlx::query_as(
+        r#"
+        SELECT id, opened_at, round_serial, checked_at, status, expected_serial, visible_serial,
+            error, first_abnormal_at, consecutive_failures
+        FROM sync_log
+        WHERE zone_id = ? AND secondary_id = ? AND closed_at IS NULL
+        FOR UPDATE
+        "#,
+    )
+    .bind(zone_id)
+    .bind(secondary_id)
+    .fetch_optional(&mut **tx)
+    .await?)
+}
+
+/// Start tracking an abnormal observation, optionally confirming it immediately.
+pub(crate) async fn create_tx(
+    tx: &mut Transaction<'_, MySql>,
+    zone_id: ZoneId,
+    secondary_id: SecondaryId,
+    zone_name: &ZoneName,
+    first: DateTime<Utc>,
+    observation: &SyncObservation,
+    opened_at: Option<DateTime<Utc>>,
+) -> Result<(), DatabaseError> {
+    sqlx::query(
+        r#"
+        INSERT INTO sync_log (zone_id, secondary_id, zone_name, first_observed_at, first_abnormal_at,
+            round_serial, checked_at, opened_at, status, expected_serial, visible_serial, error,
+            consecutive_failures)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        "#,
+    )
+    .bind(zone_id)
+    .bind(secondary_id)
+    .bind(zone_name)
+    .bind(first)
+    .bind(first)
+    .bind(observation.round_serial)
+    .bind(observation.checked_at)
+    .bind(opened_at)
+    .bind(observation.status.as_str())
+    .bind(observation.expected_serial)
+    .bind(observation.visible_serial)
+    .bind(&observation.error)
+    .bind(observation.consecutive_failures)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Advance an uninterrupted observation, promoting a candidate in place.
+pub(crate) async fn update_tx(
+    tx: &mut Transaction<'_, MySql>,
+    sync_log_id: SyncLogId,
+    observation: &SyncObservation,
+    opened_at: Option<DateTime<Utc>>,
+) -> Result<(), DatabaseError> {
+    sqlx::query(
+        r#"
+        UPDATE sync_log
+        SET first_observed_at = CASE WHEN opened_at IS NULL THEN ? ELSE first_observed_at END,
+            opened_at = COALESCE(opened_at, ?),
+            first_abnormal_at = ?, round_serial = ?, checked_at = ?, consecutive_failures = ?,
+            status = ?, expected_serial = ?, visible_serial = ?, error = ?
+        WHERE id = ? AND closed_at IS NULL
+        "#,
+    )
+    .bind(observation.first_abnormal_at)
+    .bind(opened_at)
+    .bind(observation.first_abnormal_at)
+    .bind(observation.round_serial)
+    .bind(observation.checked_at)
+    .bind(observation.consecutive_failures)
+    .bind(observation.status.as_str())
+    .bind(observation.expected_serial)
+    .bind(observation.visible_serial)
+    .bind(&observation.error)
+    .bind(sync_log_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Discard a candidate when the target recovers before confirmation.
+pub(crate) async fn delete_candidate_tx(
+    tx: &mut Transaction<'_, MySql>,
+    sync_log_id: SyncLogId,
+) -> Result<(), DatabaseError> {
+    sqlx::query("DELETE FROM sync_log WHERE id = ? AND opened_at IS NULL")
+        .bind(sync_log_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+/// Close the incident after a matching authoritative SOA response.
+pub(crate) async fn update_recovery_tx(
+    tx: &mut Transaction<'_, MySql>,
+    sync_log_id: SyncLogId,
+    now: DateTime<Utc>,
+    serial: Serial,
+) -> Result<(), DatabaseError> {
+    sqlx::query(
+        r#"
+        UPDATE sync_log
+        SET closed_at = ?, close_reason = 'recovered', recovered_serial = ?
+        WHERE id = ? AND closed_at IS NULL AND opened_at IS NOT NULL
+        "#,
+    )
+    .bind(now)
+    .bind(serial)
+    .bind(sync_log_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Close ongoing incidents when a monitored target changes.
+pub(crate) async fn update_closure_by_zone_id_tx(
+    tx: &mut Transaction<'_, MySql>,
+    zone_id: ZoneId,
+    now: DateTime<Utc>,
+) -> Result<(), DatabaseError> {
+    sqlx::query("DELETE FROM sync_log WHERE zone_id = ? AND opened_at IS NULL")
+        .bind(zone_id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query(
+        r#"
+        UPDATE sync_log
+        SET closed_at = ?, close_reason = 'withdrawn'
+        WHERE zone_id = ? AND closed_at IS NULL AND opened_at IS NOT NULL
+        "#,
+    )
+    .bind(now)
+    .bind(zone_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Close ongoing incidents when a monitored target changes.
+pub(crate) async fn update_closure_by_secondary_id_tx(
+    tx: &mut Transaction<'_, MySql>,
+    secondary_id: SecondaryId,
+    now: DateTime<Utc>,
+) -> Result<(), DatabaseError> {
+    sqlx::query("DELETE FROM sync_log WHERE secondary_id = ? AND opened_at IS NULL")
+        .bind(secondary_id)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query(
+        r#"
+        UPDATE sync_log
+        SET closed_at = ?, close_reason = 'withdrawn'
+        WHERE secondary_id = ? AND closed_at IS NULL AND opened_at IS NOT NULL
+        "#,
+    )
+    .bind(now)
+    .bind(secondary_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Reserve a NOTIFY attempt before sending any packets.
+pub(crate) async fn update_notify_attempt_tx(
+    tx: &mut Transaction<'_, MySql>,
+    sync_log_id: SyncLogId,
+    at: DateTime<Utc>,
+) -> Result<bool, DatabaseError> {
+    let saved = sqlx::query(
+        r#"
+        UPDATE sync_log
+        SET notified_at = ?, notify_result = 'pending', notify_error = NULL
+        WHERE id = ? AND closed_at IS NULL AND opened_at IS NOT NULL
+        "#,
+    )
+    .bind(at)
+    .bind(sync_log_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(saved.rows_affected() == 1)
+}
+
+/// Record only the result of the most recently reserved attempt.
+pub(crate) async fn update_notify_result(
+    pool: &Pool<MySql>,
+    sync_log_id: SyncLogId,
+    at: DateTime<Utc>,
+    result: SyncNotifyResult,
+    error: Option<&str>,
+) -> Result<(), DatabaseError> {
+    sqlx::query(
+        r#"UPDATE sync_log SET notify_result = ?, notify_error = ? WHERE id = ? AND notified_at = ?"#,
+    )
+    .bind(result.as_str())
+    .bind(error)
+    .bind(sync_log_id)
+    .bind(at)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Remove only closed incidents older than the cutoff.
+pub(crate) async fn prune_older_than_tx(
+    tx: &mut Transaction<'_, MySql>,
+    cutoff: DateTime<Utc>,
+) -> Result<u64, DatabaseError> {
+    Ok(sqlx::query(r#"DELETE FROM sync_log WHERE closed_at < ?"#)
+        .bind(cutoff)
+        .execute(&mut **tx)
+        .await?
+        .rows_affected())
+}
+
+/// List the selected page with its secondary names.
+pub(crate) async fn list_by_filter_with_secondary(
+    pool: &Pool<MySql>,
+    filter: &SyncLogFilter,
+) -> Result<Vec<SyncLog>, DatabaseError> {
+    let mut query = logs_query(
+        "SELECT l.id, l.zone_name, s.name AS secondary_name, l.first_observed_at, l.opened_at,
+             l.status, l.expected_serial, l.visible_serial, l.error, l.notified_at, l.notify_result, l.notify_error,
+             l.closed_at, l.close_reason, l.recovered_serial",
+        filter,
+    )?;
+    query
+        .push(" ORDER BY l.opened_at DESC, l.id DESC LIMIT ")
+        .push_bind(sql::limit(filter.limit))
+        .push(" OFFSET ")
+        .push_bind(sql::offset(filter.offset));
+    let items = query.build_query_as().fetch_all(pool).await?;
+    Ok(items)
+}
+
+/// Count matching incidents within the caller’s readable zones.
+pub(crate) async fn count_by_filter(
+    pool: &Pool<MySql>,
+    filter: &SyncLogFilter,
+) -> Result<u64, DatabaseError> {
+    let count = logs_query("SELECT COUNT(*)", filter)?
+        .build_query_scalar::<i64>()
+        .fetch_one(pool)
+        .await?;
+    Ok(count as u64)
+}
+
+/// Count ongoing synchronization incidents.
+pub(crate) async fn count_open(pool: &Pool<MySql>) -> Result<i64, DatabaseError> {
+    Ok(sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sync_log WHERE closed_at IS NULL AND opened_at IS NOT NULL",
+    )
+    .fetch_one(pool)
+    .await?)
+}

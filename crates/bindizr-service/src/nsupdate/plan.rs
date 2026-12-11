@@ -1,4 +1,4 @@
-//! Resolve ordered SOA replacements before journaling records at the final serial.
+//! Resolve ordered SOA replacements before storing record changes at the final serial.
 
 use bindizr_core::dns::name::OwnerName;
 use bindizr_core::dns::record::{SoaMailbox, SoaRecordValue};
@@ -21,7 +21,7 @@ pub(crate) enum UpdateOperation {
     },
 }
 
-/// All changes in a request share the resulting SOA and journal serial.
+/// All changes in a request share the resulting SOA serial.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct UpdatePlan {
     pub(crate) zone: Zone,

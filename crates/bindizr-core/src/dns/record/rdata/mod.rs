@@ -82,7 +82,7 @@ impl Rdata {
     }
 }
 
-/// The row form (`dnssec_records.rdata`, `zone_journal.record_rdata`) is the
+/// The row form (`dnssec_records.rdata`, `zone_record_changes.record_rdata`) is the
 /// wire bytes themselves, in a binary column.
 impl<DB: sqlx::Database> sqlx::Type<DB> for Rdata
 where
@@ -124,7 +124,7 @@ where
 }
 
 impl Rdata {
-    /// Encode record or journal columns as wire RDATA.
+    /// Encode record or record change columns as wire RDATA.
     /// TXT remains opaque bytes for canonical record-set ordering.
     pub(crate) fn from_columns(
         record_type: RecordType,

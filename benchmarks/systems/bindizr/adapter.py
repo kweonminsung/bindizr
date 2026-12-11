@@ -34,7 +34,7 @@ class BindizrAdapter(DnsAdapter):
     import_chunk = 5000
 
     def __init__(self, config: dict, project: str, db_type: str | None = None,
-                 notify_after_update: bool = True,
+                 register_secondary: bool = True,
                  notify_batch_ms: int | None = None,
                  transfer_cache: bool | None = None,
                  log_level: str | None = None):
@@ -51,7 +51,7 @@ class BindizrAdapter(DnsAdapter):
         elif db_type == "postgresql":
             self.resource_services.append("postgres")
 
-        self.notify_after_update = notify_after_update
+        self.register_secondary = register_secondary
         # None => Bindizr's own defaults (0 / true); see compose.yml.
         self.notify_batch_ms = notify_batch_ms if notify_batch_ms is not None else int(
             os.environ.get("BENCH_BINDIZR_NOTIFY_BATCH_MS", "0"))
@@ -66,13 +66,13 @@ class BindizrAdapter(DnsAdapter):
         self.import_chunk = int(os.environ.get("BENCH_BINDIZR_IMPORT_CHUNK", str(self.import_chunk)))
         self.base = f"http://localhost:{API_PORT}"
         self.session: aiohttp.ClientSession | None = None
-        env = {"BINDIZR_DB_TYPE": db_type,
-               "BINDIZR_NOTIFY_BATCH_MS": str(self.notify_batch_ms),
-               "BINDIZR_LOG_LEVEL": self.log_level}
+        env = {"BINDIZR_DATABASE_TYPE": db_type,
+               "BINDIZR_DNS_NOTIFY_BATCH_MS": str(self.notify_batch_ms),
+               "BINDIZR_LOGGING_LEVEL": self.log_level}
 
         # A zero record budget is how the transfer cache is turned off.
         if not self.transfer_cache:
-            env["BINDIZR_TRANSFER_CACHE_MAX_RECORDS"] = "0"
+            env["BINDIZR_DNS_TRANSFER_CACHE_MAX_RECORDS"] = "0"
 
         profiles = []
 
@@ -104,7 +104,7 @@ class BindizrAdapter(DnsAdapter):
         await self._wait_api()
 
         # Write-throughput runs omit secondary registration to suppress NOTIFY.
-        if self.notify_after_update:
+        if self.register_secondary:
             await self._register_secondary()
 
     async def _register_secondary(self) -> None:

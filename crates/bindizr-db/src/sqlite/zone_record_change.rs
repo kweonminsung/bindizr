@@ -1,22 +1,24 @@
 use bindizr_core::dns::Serial;
 use bindizr_core::model::zone::ZoneId;
-use bindizr_core::model::zone_change::ZoneChange;
+use bindizr_core::model::zone_record_change::ZoneRecordChange;
 use chrono::{DateTime, Utc};
-use sqlx::{AssertSqlSafe, MySql, Transaction};
+use sqlx::{AssertSqlSafe, Sqlite, Transaction};
 
 use crate::error::DatabaseError;
 use crate::sql;
 
-/// Insert many zone changes in one statement (chunked). Ids are not returned.
+/// Insert record changes in batches without returning their IDs.
 pub(crate) async fn create_many_tx(
-    tx: &mut Transaction<'_, MySql>,
-    changes: &[ZoneChange],
+    tx: &mut Transaction<'_, Sqlite>,
+    changes: &[ZoneRecordChange],
 ) -> Result<(), DatabaseError> {
-    const CHUNK: usize = 500;
+    // One change row per record, so size it like the record insert:
+    // 11 binds per row, leaving room under SQLite's 32766 bind-variable limit.
+    const CHUNK: usize = 400;
     const ROW: &str = "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     for chunk in changes.chunks(CHUNK) {
-        let mut sql = "INSERT INTO zone_journal (zone_id, serial, operation, record_name, record_type, record_value, record_rdata, record_ttl, record_priority, derived, created_at) VALUES ".to_string();
+        let mut sql = "INSERT INTO zone_record_changes (zone_id, serial, operation, record_name, record_type, record_value, record_rdata, record_ttl, record_priority, derived, created_at) VALUES ".to_string();
 
         for i in 0..chunk.len() {
             if i > 0 {
@@ -52,7 +54,7 @@ pub(crate) async fn create_many_tx(
 /// Count the rows `list_between_serials_tx` would return, so a caller can weigh
 /// the delta before loading it.
 pub(crate) async fn count_between_serials_tx(
-    tx: &mut Transaction<'_, MySql>,
+    tx: &mut Transaction<'_, Sqlite>,
     zone_id: ZoneId,
     from_serial: Serial,
     to_serial: Serial,
@@ -60,7 +62,7 @@ pub(crate) async fn count_between_serials_tx(
     let count = sqlx::query_scalar::<_, i64>(
         r#"
         SELECT COUNT(*)
-        FROM zone_journal
+        FROM zone_record_changes
         WHERE zone_id = ? AND ((serial > ? AND serial <= ?) OR (? > ? AND (serial > ? OR serial <= ?)))
         "#,
     )
@@ -77,18 +79,18 @@ pub(crate) async fn count_between_serials_tx(
     Ok(count as u64)
 }
 
-/// List journal entries in `(from_serial, to_serial]` consistently with
+/// List record changes in `(from_serial, to_serial]` consistently with
 /// mutations in the current transaction.
 pub(crate) async fn list_between_serials_tx(
-    tx: &mut Transaction<'_, MySql>,
+    tx: &mut Transaction<'_, Sqlite>,
     zone_id: ZoneId,
     from_serial: Serial,
     to_serial: Serial,
-) -> Result<Vec<ZoneChange>, DatabaseError> {
-    let changes = sqlx::query_as::<_, ZoneChange>(
+) -> Result<Vec<ZoneRecordChange>, DatabaseError> {
+    let changes = sqlx::query_as::<_, ZoneRecordChange>(
         r#"
         SELECT zone_id, serial, operation, record_name, record_type, record_value, record_rdata, record_ttl, record_priority
-        FROM zone_journal
+        FROM zone_record_changes
         WHERE zone_id = ? AND ((serial > ? AND serial <= ?) OR (? > ? AND (serial > ? OR serial <= ?)))
         ORDER BY id
         "#,
@@ -109,21 +111,19 @@ pub(crate) async fn list_between_serials_tx(
 /// Prune expired whole serials, retaining a contiguous IXFR chain. Older
 /// requests use AXFR; return the deleted row count.
 pub(crate) async fn prune_by_zone_id_older_than_tx(
-    tx: &mut Transaction<'_, MySql>,
+    tx: &mut Transaction<'_, Sqlite>,
     zone_id: ZoneId,
     cutoff: DateTime<Utc>,
 ) -> Result<u64, DatabaseError> {
     // Delete whole serials only, so the remaining IXFR steps stay complete.
-    // MySQL requires a derived table when DELETE reads its own table.
+    // SQLite sorts sqlx's RFC 3339 timestamp text chronologically.
     let result = sqlx::query(
         r#"
-        DELETE FROM zone_journal
+        DELETE FROM zone_record_changes
         WHERE zone_id = ?
           AND serial IN (
-              SELECT serial FROM (
-                  SELECT serial FROM zone_journal WHERE zone_id = ?
-                  GROUP BY serial HAVING MAX(created_at) < ?
-              ) boundary
+              SELECT serial FROM zone_record_changes WHERE zone_id = ?
+              GROUP BY serial HAVING MAX(created_at) < ?
           )
         "#,
     )
@@ -138,13 +138,13 @@ pub(crate) async fn prune_by_zone_id_older_than_tx(
 
 /// Prune history outside the unambiguous RFC 1982 half-range behind the current serial.
 pub(crate) async fn prune_by_zone_id_outside_serial_window_tx(
-    tx: &mut Transaction<'_, MySql>,
+    tx: &mut Transaction<'_, Sqlite>,
     zone_id: ZoneId,
     current: Serial,
 ) -> Result<u64, DatabaseError> {
     let predicate = sql::zone_history::outside_serial_window_sql("?");
     let result = sqlx::query(AssertSqlSafe(format!(
-        "DELETE FROM zone_journal WHERE zone_id = ? AND {predicate}"
+        "DELETE FROM zone_record_changes WHERE zone_id = ? AND {predicate}"
     )))
     .bind(zone_id)
     .bind(current)

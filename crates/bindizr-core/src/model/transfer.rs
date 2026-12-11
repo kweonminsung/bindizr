@@ -169,8 +169,8 @@ pub struct TransferLog {
     /// Plain TCP or TLS; a transfer never completes over UDP.
     #[sqlx(try_from = "String")]
     pub transport: DnsTransport,
-    /// Whether the answer was a delta; an IXFR the journal could not serve
-    /// went out as the whole zone.
+    /// Whether the answer was a delta. An IXFR request with insufficient
+    /// change history receives the full zone.
     pub incremental: bool,
     /// The serial the answer reached; absent when nothing was transferred.
     pub serial: Option<Serial>,

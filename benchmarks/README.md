@@ -118,18 +118,12 @@ before the run returns; their drain time is included in the measured elapsed tim
   reproducible across machines and no system can burst to the whole host.
   Override with `BENCH_CPU_LIMIT` / `BENCH_MEM_LIMIT`. The load generator runs on
   the host (unlimited), as is standard — the *server* is what's constrained.
-- **notify_after_update split.** Bindizr's write path can either (a) just persist
-  to the DB — the adapter registers no secondary, so a write notifies nobody —
-  or (b) additionally send a NOTIFY to the registered secondary inline on the
-  write path; the secondary then pulls the AXFR/IXFR asynchronously.
-  Management-plane benchmarks (B1 CRUD, B2 bulk, B7 database) run with
-  `notify_after_update=false` to isolate raw write throughput; propagation /
-  AXFR / IXFR / large-zone / query / resource benchmarks (B3–B6, B8, B9) run
-  with it **on** because they require the secondary to receive updates;
-  `BENCH_BINDIZR_NOTIFY=true|false` overrides this for all but B7. (TTL is
-  fixed at 3600 and not varied
-  — the query benchmarks hit authoritative servers directly, so resolver-cache
-  TTL effects don't apply.)
+- **Secondary registration.** B1, B2, and B7 omit registration to measure
+  database writes without sending NOTIFY. B3–B6, B8, and B9 register a
+  secondary that pulls changes over AXFR or IXFR. Set
+  `BENCH_BINDIZR_REGISTER_SECONDARY=true|false` to override registration for
+  all but B7. Query benchmarks hit authoritative servers directly with a
+  fixed record TTL of 3600 seconds.
 - **Repeatable & averaged.** A full run repeats every measurement **5 times**
   (`repeats` in `config/settings.yaml`; `--ci` uses `repeats_ci: 1`, override with
   `BENCH_REPEATS=N`). The report averages numeric metrics per system/backend,
@@ -148,12 +142,11 @@ before the run returns; their drain time is included in the measured elapsed tim
 Bulk/import clients choose how many records to send per request
 (`BENCH_BINDIZR_BULK_CHUNK` / `BENCH_BINDIZR_IMPORT_CHUNK`); Bindizr applies
 each request as one transaction + serial bump + NOTIFY. Per-record DB-write cost
-is flat, so a larger batch only amortizes that per-request fixed cost
-(transaction, serial bump, snapshot, JSON decode) — gains flatten past ~5,000
-records/request while peak memory keeps growing, making **~5,000** the
-recommended default. On MySQL the dominant per-request cost is the
-existing-record `SELECT … FOR UPDATE` lookup rather than the insert, so batch
-size matters far less there.
+is flat, so a larger batch amortizes the transaction setup, serial bump, and
+SOA version write. Gains flatten past ~5,000 records/request while peak memory
+keeps growing, making **~5,000** the recommended default. On MySQL the
+existing-record `SELECT … FOR UPDATE` lookup dominates per-request costs,
+so batch size matters far less there.
 
 ## Layout
 
@@ -188,7 +181,7 @@ overrides (for quick runs; `--ci` sets `BENCH_CI=1`):
 | `BENCH_PROP_SAMPLES` | propagation samples |
 | `BENCH_CPU_LIMIT` / `BENCH_MEM_LIMIT` | per-SUT-container caps (default `4` / `4g`) |
 | `BENCH_REPEATS` | repeat each measurement N times and average (default `5`, `--ci` `1`) |
-| `BENCH_BINDIZR_NOTIFY=true\|false` | force NOTIFY on or off for every benchmark but B7 |
+| `BENCH_BINDIZR_REGISTER_SECONDARY=true\|false` | override secondary registration for every benchmark but B7 |
 | `BENCH_DISABLE_SYSTEMS=knot,coredns` | skip systems without editing the matrix |
 | `BENCH_DB_BULK_SIZES=10000,100000` | per-backend bulk-import sizes (Benchmark 7) |
 | `BENCH_BINDIZR_LOG_LEVEL=debug` | surface Bindizr's per-stage timing lines (`event=record_bulk_create_timing` / `event=zone_import_timing`) in the container logs |

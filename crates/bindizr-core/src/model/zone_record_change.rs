@@ -16,14 +16,14 @@ use crate::model::zone::ZoneId;
 /// One IXFR record change; a CHECK constraint requires exactly one of
 /// `record_value` or `record_rdata`, according to `derived`.
 #[derive(Debug, Clone, PartialEq, Eq, FromRow)]
-pub struct ZoneChange {
+pub struct ZoneRecordChange {
     pub zone_id: ZoneId,
     pub serial: Serial,
     #[sqlx(try_from = "String")]
     pub operation: ChangeOperation,
     pub record_name: OwnerName,
     #[sqlx(try_from = "String")]
-    pub record_type: JournalRecordType,
+    pub record_type: ChangeRecordType,
     /// User rows and SOA markers: the record's row-form value.
     pub record_value: Option<String>,
     /// Derived rows: the exact wire RDATA the signer produced — signatures
@@ -33,14 +33,14 @@ pub struct ZoneChange {
     pub record_priority: Option<i32>,
 }
 
-/// A journal operation column holding neither ADD nor DEL.
+/// A record change operation column holding neither ADD nor DEL.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
-#[error("unknown journal operation '{value}'")]
+#[error("unknown record change operation '{value}'")]
 pub struct ParseChangeOperationError {
     pub value: String,
 }
 
-/// What a journal row did to its record.
+/// The operation a change applied to its record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChangeOperation {
     Add,
@@ -109,10 +109,10 @@ where
     }
 }
 
-/// A journal row's record type: the column spans both the user plane
+/// A change row's record type: the column spans both the user plane
 /// (`RecordType`) and the derived DNSSEC plane, stored as one mnemonic text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum JournalRecordType {
+pub enum ChangeRecordType {
     User(RecordType),
     Derived(DnssecRecordType),
     /// Apex SOA transition marker; the SOA itself lives in zone columns and
@@ -120,7 +120,7 @@ pub enum JournalRecordType {
     Soa,
 }
 
-impl JournalRecordType {
+impl ChangeRecordType {
     /// Return whether this is a signer-generated DNSSEC change, served by IXFR
     /// but skipped during rewind and diffs: rollback re-signs the restored
     /// user records.
@@ -138,17 +138,17 @@ impl JournalRecordType {
     }
 }
 
-impl fmt::Display for JournalRecordType {
-    /// Write the journal record type in its display form.
+impl fmt::Display for ChangeRecordType {
+    /// Write the change record type in its display form.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
     }
 }
 
-impl TryFrom<String> for JournalRecordType {
+impl TryFrom<String> for ChangeRecordType {
     type Error = ParseDnssecRecordTypeError;
 
-    /// Validate and convert the stored value into a journal record type.
+    /// Validate and convert the stored record type of a change.
     fn try_from(value: String) -> Result<Self, Self::Error> {
         if value.eq_ignore_ascii_case("SOA") {
             return Ok(Self::Soa);
@@ -161,7 +161,7 @@ impl TryFrom<String> for JournalRecordType {
     }
 }
 
-impl<DB: sqlx::Database> sqlx::Type<DB> for JournalRecordType
+impl<DB: sqlx::Database> sqlx::Type<DB> for ChangeRecordType
 where
     String: sqlx::Type<DB>,
 {
@@ -176,7 +176,7 @@ where
     }
 }
 
-impl<'q, DB: sqlx::Database> sqlx::Encode<'q, DB> for JournalRecordType
+impl<'q, DB: sqlx::Database> sqlx::Encode<'q, DB> for ChangeRecordType
 where
     String: sqlx::Encode<'q, DB>,
 {

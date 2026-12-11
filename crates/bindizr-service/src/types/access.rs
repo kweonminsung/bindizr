@@ -12,9 +12,11 @@ use utoipa::{IntoParams, ToSchema};
 #[into_params(parameter_in = Query)]
 #[serde(deny_unknown_fields)]
 pub struct AccessLogFilter {
-    /// Only requests that arrived here: `api` or `nsupdate`.
+    /// Only requests that arrived here: `api` or `nsupdate`. Values ignore case.
+    #[param(value_type = Option<AccessSource>, inline)]
     pub source: Option<String>,
-    /// Only requests that ended this way: `ok`, `denied`, or `failed`.
+    /// Only requests that ended this way: `ok`, `denied`, or `failed`. Values ignore case.
+    #[param(value_type = Option<AccessResult>, inline)]
     pub result: Option<String>,
     /// Only requests made with the token or TSIG key of this name.
     pub actor_name: Option<String>,

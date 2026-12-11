@@ -33,9 +33,12 @@ mod tests {
 
         let mut expected = spellings.map(str::to_string).to_vec();
         expected.sort();
-        assert_eq!(
-            metrics::tests::metric_labels("bindizr_dnssec_scheduler_runs_total", "result"),
-            expected
-        );
+        for name in [
+            "bindizr_dnssec_scheduler_runs_total",
+            "bindizr_zone_history_scheduler_runs_total",
+            "bindizr_log_scheduler_runs_total",
+        ] {
+            assert_eq!(metrics::tests::metric_labels(name, "result"), expected);
+        }
     }
 }

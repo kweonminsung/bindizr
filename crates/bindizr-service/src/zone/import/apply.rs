@@ -416,12 +416,12 @@ pub(crate) async fn apply_import(
     let config = cx.config();
 
     if created {
-        notify::notify_after_update(cx, &config.dns.catalog_zone_name).await;
+        notify::send_after_commit(cx, &config.dns.catalog_zone_name).await;
     }
 
     // Notify after commit only when the import changed the served zone.
     if changed {
-        notify::notify_after_update(cx, &zone_name).await;
+        notify::send_after_commit(cx, &zone_name).await;
     }
 
     let notify_ms = time::elapsed_ms(started);

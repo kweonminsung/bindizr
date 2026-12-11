@@ -1,15 +1,15 @@
-use bindizr_core::dns::Serial;
-use bindizr_core::dns::name::{OwnerName, ZoneName};
+use bindizr_core::dns::name::ZoneName;
 use bindizr_core::model::activity_log::ActivityOperation;
 use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::zone::Zone;
-use bindizr_core::model::zone_change::{ChangeOperation, JournalRecordType, ZoneChange};
 use bindizr_db::LockLevel;
 
 use crate::authorization::Caller;
 use crate::error::ServiceError;
 use crate::types::{UpdateZoneRequest, WriteZoneResponse, ZoneResponse};
-use crate::{Context, activity, dnssec, notify, record, serial, text, transaction, ttl, zone};
+use crate::{
+    Context, Transaction, activity, notify, record, serial, sync, text, transaction, ttl, zone,
+};
 
 /// Outcome of the transactional part of a zone update.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,34 +20,21 @@ struct UpdateZoneResult {
     catalog_changed: bool,
 }
 
-/// Build the DEL(old)+ADD(new) apex SOA changes for an in-place zone row
-/// update, so IXFR consumers replay the SOA transition.
-pub(crate) fn soa_replacement_changes(
-    old_zone: &Zone,
-    new_zone: &Zone,
-    new_serial: Serial,
-) -> Result<Vec<ZoneChange>, ServiceError> {
-    let change = |operation: ChangeOperation, zone: &Zone| -> Result<ZoneChange, ServiceError> {
-        Ok(ZoneChange {
-            zone_id: old_zone.id,
-            serial: new_serial,
-            operation,
-            record_name: OwnerName::apex(),
-            record_type: JournalRecordType::Soa,
-            // The rname was validated where it entered, so a failure is the row's.
-            record_value: Some(zone.soa_presentation_rdata().map_err(|error| {
-                ServiceError::internal_with_source("failed to encode the SOA mailbox", error)
-            })?),
-            record_rdata: None,
-            record_ttl: zone.default_ttl,
-            record_priority: None,
+/// Store the validated zone snapshot, including the unique-name backstop for renames.
+pub(crate) async fn update_tx(
+    tx: &mut Transaction<'_>,
+    candidate: Zone,
+) -> Result<Zone, ServiceError> {
+    let name = candidate.name.clone();
+    bindizr_db::zone::update_tx(tx, candidate)
+        .await
+        .map_err(|error| {
+            if error.is_unique_violation() {
+                ServiceError::zone_conflict(format!("zone with name '{name}' already exists"))
+            } else {
+                ServiceError::internal_with_source("failed to update zone", error)
+            }
         })
-    };
-
-    Ok(vec![
-        change(ChangeOperation::Delete, old_zone)?,
-        change(ChangeOperation::Add, new_zone)?,
-    ])
 }
 
 /// Update a zone: omitted fields keep the stored zone's value, and the merge
@@ -182,8 +169,6 @@ pub async fn update(
             }
         }
 
-        let new_serial = candidate.serial;
-
         zone::validate_record_changes_tx(&mut tx, &candidate, &[], &[]).await?;
 
         // The change is validated, so a dry run stops here.
@@ -194,34 +179,10 @@ pub async fn update(
             });
         }
 
-        let new_zone_name = candidate.name.clone();
-
-        let updated_zone = bindizr_db::zone::update_tx(&mut tx, candidate)
-            .await
-            .map_err(|error| {
-                // A rename that raced past the pre-check above trips
-                // UNIQUE(name); the backstop reads as the same conflict.
-                if error.is_unique_violation() {
-                    ServiceError::zone_conflict(format!(
-                        "zone with name '{new_zone_name}' already exists"
-                    ))
-                } else {
-                    ServiceError::internal_with_source("failed to update zone", error)
-                }
-            })?;
-
-        // Journal the SOA and signature changes under the zone update's serial,
-        // then save the version that future IXFR and rollback reads will use.
-        let changes = soa_replacement_changes(&existing_zone, &updated_zone, new_serial)?;
-
-        bindizr_db::zone_change::create_many_tx(&mut tx, &changes)
-            .await
-            .map_err(|error| {
-                ServiceError::internal_with_source("failed to create zone change", error)
-            })?;
-
-        dnssec::sign_zone_tx(&mut tx, &updated_zone, new_serial).await?;
-        zone::save_version_tx(&mut tx, &updated_zone, new_serial, caller.change_origin()).await?;
+        sync::withdraw_on_zone_update_tx(&mut tx, &existing_zone, &candidate).await?;
+        let updated_zone = update_tx(&mut tx, candidate).await?;
+        zone::record_soa_replacement_tx(&mut tx, &existing_zone, &updated_zone).await?;
+        zone::sign_and_save_version_tx(&mut tx, &updated_zone, caller.change_origin()).await?;
 
         activity::save_tx(
             &mut tx,
@@ -255,14 +216,14 @@ pub async fn update(
     // Announce the zone's new serial after its data and version have committed.
     if !request.dry_run {
         cx.metrics().track_serial_bumps(1);
-        notify::notify_after_update(cx, &updated_zone.name).await;
+        notify::send_after_commit(cx, &updated_zone.name).await;
     }
 
     // Renaming or toggling a zone also changes the catalog seen by secondaries.
     let config = cx.config();
 
     if !request.dry_run && catalog_changed {
-        notify::notify_after_update(cx, &config.dns.catalog_zone_name).await;
+        notify::send_after_commit(cx, &config.dns.catalog_zone_name).await;
     }
 
     Ok(WriteZoneResponse {

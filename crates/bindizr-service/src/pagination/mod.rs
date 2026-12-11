@@ -57,7 +57,7 @@ pub(crate) fn parse_setting<T>(value: Option<&str>, default: T) -> Result<T, Ser
 where
     T: FromStr<Err = ParseSortError>,
 {
-    Ok(text::parse_optional(value)?.unwrap_or(default))
+    Ok(text::parse_optional_filter(value)?.unwrap_or(default))
 }
 
 /// Build a page already limited and offset at the query layer; an omitted limit

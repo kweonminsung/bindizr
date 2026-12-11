@@ -18,7 +18,7 @@ use crate::dns::server::ixfr::send::SendIxfrError;
 use crate::dns::server::{DnsContext, axfr};
 use crate::dns::stream::ResponseWriter;
 
-/// Answer an IXFR request using journal changes or an AXFR fallback.
+/// Answer an IXFR request using recorded changes or an AXFR fallback.
 pub(crate) async fn handle_ixfr(
     dns_cx: &DnsContext,
     writer: &ResponseWriter,

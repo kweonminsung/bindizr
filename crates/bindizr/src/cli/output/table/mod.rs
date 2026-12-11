@@ -16,7 +16,7 @@ mod zone;
 pub(crate) use dnssec::{DnssecKeyRow, DnssecPolicyRow};
 pub(crate) use history::{RollbackSummaryRow, VersionRecordRow, VersionRow};
 pub(crate) use import::{ImportSummaryRow, ImportZonesRow};
-pub(crate) use logs::{AccessLogRow, ActivityLogRow, TransferLogRow};
+pub(crate) use logs::{AccessLogRow, ActivityLogRow, SyncLogRow, TransferLogRow};
 pub(crate) use record::RecordRow;
 pub(crate) use role::{RoleGrantRow, RoleRow};
 pub(crate) use secondary::{SecondaryRow, SecondaryStatusRow};

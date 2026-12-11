@@ -1,6 +1,6 @@
 use bindizr_core::model::transfer::{TransferLog, TransferLogWithZone};
 use chrono::{DateTime, Utc};
-use sqlx::{MySql, Pool, QueryBuilder};
+use sqlx::{MySql, Pool, QueryBuilder, Transaction};
 
 use crate::error::DatabaseError;
 use crate::mysql::query;
@@ -138,12 +138,10 @@ pub(crate) async fn list_by_client_ips_with_zone_latest_per_zone(
 /// Prune the rows answered before `cutoff`, returning how many. The newest row
 /// of each client address and zone stays whatever its age: it is the last
 /// transfer the status reports read.
-pub(crate) async fn prune_older_than(
-    pool: &Pool<MySql>,
+pub(crate) async fn prune_older_than_tx(
+    tx: &mut Transaction<'_, MySql>,
     cutoff: DateTime<Utc>,
 ) -> Result<u64, DatabaseError> {
-    let mut connection = pool.acquire().await?;
-
     // MySQL requires a derived table when DELETE reads its own table; the
     // window keeps it from being merged back into the statement.
     let result = sqlx::query(
@@ -162,7 +160,7 @@ pub(crate) async fn prune_older_than(
         "#,
     )
     .bind(cutoff)
-    .execute(&mut *connection)
+    .execute(&mut **tx)
     .await?;
 
     Ok(result.rows_affected())

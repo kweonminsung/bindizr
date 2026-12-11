@@ -138,6 +138,83 @@ async fn silent_notify_waits_do_not_delay_commits_or_later_zones() {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
+/// Verify that HTTP and CLI retries reach only the selected lagging secondary.
+#[tokio::test]
+#[serial_test::serial(bindizr_e2e)]
+async fn targeted_notify_preserves_serial_and_records_delivery() {
+    let app = TestApp::start_with_options(TestAppOptions {
+        sync_interval_secs: 1,
+        sync_lag_grace_secs: 0,
+        ..Default::default()
+    })
+    .await;
+    let zone = app.create_test_zone().await;
+    let zone_name = zone["name"].as_str().unwrap();
+    let selected = FakeSecondary::start(None);
+    let other = FakeSecondary::start(None);
+    app.create_secondary("selected", &selected.addr()).await;
+    app.create_secondary("other", &other.addr()).await;
+    let logs_path = format!("/logs/sync?state=open&zone_name={zone_name}");
+    time::timeout(Duration::from_secs(10), async {
+        loop {
+            let (status, body) = app.send_request(Method::GET, &logs_path, None).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            if body["pagination"]["total"] == 2 {
+                break;
+            }
+            time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("both lagging secondaries should have an open incident");
+
+    let (status, body) = app
+        .send_request(
+            Method::POST,
+            &format!("/notify?zone_name={zone_name}&secondary_name=selected"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    app.run_cli_success(
+        &["notify", "--zone", zone_name, "--secondary", "selected"],
+        None,
+    )
+    .await;
+
+    let selected_notifications = selected.received();
+    assert_eq!(
+        selected_notifications
+            .iter()
+            .filter(|entry| entry.zone_name == zone_name)
+            .count(),
+        2
+    );
+    assert!(
+        !other
+            .received()
+            .iter()
+            .any(|entry| entry.zone_name == zone_name)
+    );
+
+    let (status, body) = app.send_request(Method::GET, &logs_path, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for item in body["items"].as_array().unwrap() {
+        assert_eq!(item["expected_serial"], zone["serial"], "{item}");
+        if item["secondary_name"] == "selected" {
+            assert_eq!(item["notify_result"], "accepted", "{item}");
+            assert!(item["notified_at"].is_string(), "{item}");
+        } else {
+            assert!(item["notify_result"].is_null(), "{item}");
+        }
+    }
+    let (status, body) = app
+        .send_request(Method::GET, &format!("/zones/{zone_name}"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["zone"]["serial"], zone["serial"], "{body}");
+}
+
 /// Verify that NOTIFY reaches one or all enabled zones, with optional serial advancement.
 #[tokio::test]
 #[serial_test::serial(bindizr_e2e)]
@@ -147,7 +224,11 @@ async fn notify_supports_one_or_all_zones_with_optional_serial_bump() {
     let zone_name = zone["name"].as_str().unwrap();
 
     let (status, body) = app
-        .send_request(Method::POST, &format!("/zones/{zone_name}/notify"), None)
+        .send_request(
+            Method::POST,
+            &format!("/notify?zone_name={}%2E", zone_name.to_ascii_uppercase()),
+            None,
+        )
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -170,7 +251,7 @@ async fn notify_supports_one_or_all_zones_with_optional_serial_bump() {
     let (status, body) = app
         .send_request(
             Method::POST,
-            &format!("/zones/{zone_name}/notify?bump_serial=true"),
+            &format!("/notify?zone_name={zone_name}&bump_serial=true"),
             None,
         )
         .await;
@@ -190,7 +271,7 @@ async fn notify_supports_one_or_all_zones_with_optional_serial_bump() {
     let (status, body) = app
         .send_request(
             Method::POST,
-            &format!("/zones/{missing_zone_name}/notify"),
+            &format!("/notify?zone_name={missing_zone_name}"),
             None,
         )
         .await;
@@ -202,6 +283,37 @@ async fn notify_supports_one_or_all_zones_with_optional_serial_bump() {
             .unwrap()
             .contains(&format!("zone with name '{missing_zone_name}' not found"))
     );
+}
+
+/// Require a named zone and an open lagging incident for a targeted NOTIFY.
+#[tokio::test]
+#[serial_test::serial(bindizr_e2e)]
+async fn notify_validates_the_secondary_scope() {
+    let app = TestApp::start_local().await;
+    let zone = app.create_test_zone().await;
+    let zone_name = zone["name"].as_str().unwrap();
+    app.create_secondary("ns2", "192.0.2.11").await;
+
+    let selected = format!("/notify?zone_name={zone_name}&secondary_name=ns2");
+    for (path, expected) in [
+        (
+            "/notify?secondary_name=ns2".to_string(),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            format!("{selected}&bump_serial=true"),
+            StatusCode::BAD_REQUEST,
+        ),
+        (format!("{selected}&incident_id=1"), StatusCode::BAD_REQUEST),
+        (selected, StatusCode::BAD_REQUEST),
+        (
+            format!("/notify?zone_name={zone_name}&secondary_name=missing"),
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        let (status, body) = app.send_request(Method::POST, &path, None).await;
+        assert_eq!(status, expected, "{path}: {body}");
+    }
 }
 
 /// Verify that a scoped token cannot notify the virtual catalog zone, which has no database row
@@ -221,7 +333,7 @@ async fn scoped_token_rejects_catalog_zone_notify() {
     app.set_auth_token(scoped_token);
 
     let (status, _) = app
-        .send_request(Method::POST, "/zones/catalog.bindizr/notify", None)
+        .send_request(Method::POST, "/notify?zone_name=catalog.bindizr", None)
         .await;
 
     assert_eq!(status, StatusCode::FORBIDDEN);
@@ -231,7 +343,7 @@ async fn scoped_token_rejects_catalog_zone_notify() {
     let (status, body) = app
         .send_request(
             Method::POST,
-            "/zones/catalog.bindizr/notify?bump_serial=true",
+            "/notify?zone_name=catalog.bindizr&bump_serial=true",
             None,
         )
         .await;
@@ -354,7 +466,11 @@ async fn notify_reports_completion_when_secondary_does_not_implement_notify() {
         socket.send_to(&response, peer).await.unwrap();
     });
     let (status, body) = app
-        .send_request(Method::POST, &format!("/zones/{zone_name}/notify"), None)
+        .send_request(
+            Method::POST,
+            &format!("/notify?zone_name={zone_name}"),
+            None,
+        )
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -420,7 +536,7 @@ async fn notify_skips_disabled_zones() {
     let (status, body) = app
         .send_request(
             Method::POST,
-            &format!("/zones/{zone_name}/notify?bump_serial=true"),
+            &format!("/notify?zone_name={zone_name}&bump_serial=true"),
             None,
         )
         .await;

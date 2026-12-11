@@ -58,7 +58,7 @@ async def main() -> None:
     """Run and print the record-creation sweep across zone sizes."""
     label = sys.argv[1] if len(sys.argv) > 1 else "build"
     adapter = registry.build_adapter("bindizr", {"resources": {"sample_interval_secs": 1}},
-                                     docker.project_name("lz"), notify_after_update=False)
+                                     docker.project_name("lz"), register_secondary=False)
     rows = []
 
     try:

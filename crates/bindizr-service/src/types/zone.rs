@@ -1,7 +1,5 @@
 //! Zone request, patch, filter, and response payloads.
 
-use std::fmt;
-
 use bindizr_core::dns::{Serial, SoaInterval, Ttl};
 use bindizr_core::model::zone::{Zone, ZoneId};
 use chrono::{DateTime, Utc};
@@ -305,43 +303,7 @@ pub struct ExportZoneFileResponse {
     pub zone_file: String,
 }
 
-/// How the serial a secondary serves compares with the one Bindizr serves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SecondaryStatus {
-    InSync,
-    Lagging,
-    Ahead,
-    /// The secondary answered, but serials could not be ordered (unknown or RFC 1982 half-range).
-    Reachable,
-    Unreachable,
-}
-
-impl SecondaryStatus {
-    /// Return the canonical text representation.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::InSync => "in_sync",
-            Self::Lagging => "lagging",
-            Self::Ahead => "ahead",
-            Self::Reachable => "reachable",
-            Self::Unreachable => "unreachable",
-        }
-    }
-}
-
-impl fmt::Display for SecondaryStatus {
-    /// Write the status as a person reads it; serde spells the API form.
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
-            Self::InSync => "in sync",
-            Self::Lagging => "lagging",
-            Self::Ahead => "ahead",
-            Self::Reachable => "reachable",
-            Self::Unreachable => "unreachable",
-        })
-    }
-}
+pub use bindizr_core::model::sync::SecondaryStatus;
 
 /// What one secondary answered when probed for a zone's SOA, classified
 /// against the serial Bindizr serves.

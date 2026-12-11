@@ -25,6 +25,9 @@ use crate::{Context, pagination, text};
 /// every answer behind a long write.
 const QUEUE_CAPACITY: usize = 10000;
 
+/// The method column width shared by the server database schemas.
+const MAX_METHOD_LEN: usize = 16;
+
 /// An access log classification without rejected input or diagnostic text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccessLogErrorCode {
@@ -149,7 +152,7 @@ async fn write(cx: &Context, entry: AccessLogEntry) {
 /// Queue the row of an answered request. `access_log.save = "denied"`
 /// keeps denials alone and `"none"` nothing; a full or closed queue drops the
 /// row and counts it.
-pub fn save(cx: &Context, log: AccessLogEntry) {
+pub fn save(cx: &Context, mut log: AccessLogEntry) {
     let saved = match cx.config().access_log.save {
         SavedRequests::All => true,
         SavedRequests::Denied => log.result == AccessResult::Denied,
@@ -159,6 +162,8 @@ pub fn save(cx: &Context, log: AccessLogEntry) {
         return;
     }
 
+    log.method
+        .truncate(log.method.floor_char_boundary(MAX_METHOD_LEN));
     if !cx.enqueue_access_log(log) {
         cx.metrics().track_access_log_dropped();
     }
@@ -191,8 +196,8 @@ pub async fn list(
 fn normalize_filter(
     filter: &AccessLogFilter,
 ) -> Result<bindizr_db::access_log::AccessLogFilter, ServiceError> {
-    let source = text::parse_optional::<AccessSource>(filter.source.as_deref())?;
-    let result = text::parse_optional::<AccessResult>(filter.result.as_deref())?;
+    let source = text::parse_optional_filter::<AccessSource>(filter.source.as_deref())?;
+    let result = text::parse_optional_filter::<AccessResult>(filter.result.as_deref())?;
     let actor_name = text::trim_optional(filter.actor_name.as_deref()).map(str::to_ascii_lowercase);
     let client_ip =
         text::normalize_ip_address(filter.client_ip.as_deref())?.map(|ip| ip.to_string());

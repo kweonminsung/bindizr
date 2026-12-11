@@ -192,9 +192,21 @@ pub(crate) struct NotifyHandle {
     response: Receiver<Result<(), SendNotifyError>>,
 }
 
+/// Whether the caller requires a positive acknowledgement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NotifyReplyRequirement {
+    /// Treat an authenticated NOTIMP as a completed send.
+    Completion,
+    /// Require NOERROR to record acceptance by the secondary.
+    Acceptance,
+}
+
 impl NotifyHandle {
     /// Wait for the matching authenticated reply or the final transport error.
-    pub(crate) async fn wait(self) -> Result<(), SendNotifyError> {
+    pub(crate) async fn wait(
+        self,
+        requirement: NotifyReplyRequirement,
+    ) -> Result<(), SendNotifyError> {
         let result = self
             .response
             .await
@@ -202,7 +214,15 @@ impl NotifyHandle {
 
         drop(self.target);
 
-        result
+        match (requirement, result) {
+            (
+                NotifyReplyRequirement::Completion,
+                Err(SendNotifyError::Response(ParseResponseError::Rcode {
+                    rcode: OptRcode::NOTIMP,
+                })),
+            ) => Ok(()),
+            (_, result) => result,
+        }
     }
 }
 
@@ -385,18 +405,14 @@ async fn serve(
                 timers.remove(&(request.deadline, id));
 
                 let result = verified.map_err(SendNotifyError::Verify).and_then(|_| {
-                    match query::validate_notify_response(id, &request.qname, response) {
-                        // RFC 1996, Section 3.12: a validated NOTIMP completes the transaction.
-                        Err(ParseResponseError::Rcode {
-                            rcode: OptRcode::NOTIMP,
-                        }) => {
-                            log::warn!(
-                                "Server {server_addr} does not support NOTIFY; transaction complete"
-                            );
-                            Ok(())
-                        }
-                        result => result.map_err(SendNotifyError::Response),
+                    let result = query::validate_notify_response(id, &request.qname, response);
+                    // RFC 1996, Section 3.12: a validated NOTIMP completes the transaction.
+                    if matches!(result, Err(ParseResponseError::Rcode { rcode: OptRcode::NOTIMP })) {
+                        log::warn!(
+                            "Server {server_addr} does not support NOTIFY; transaction complete"
+                        );
                     }
+                    result.map_err(SendNotifyError::Response)
                 });
 
                 let _ = request.reply.send(result);

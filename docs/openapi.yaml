@@ -561,16 +561,27 @@ paths:
       parameters:
       - name: source
         in: query
-        description: 'Only requests that arrived here: `api` or `nsupdate`.'
+        description: 'Only requests that arrived here: `api` or `nsupdate`. Values ignore case.'
         required: false
         schema:
           type: string
+          description: The front end a request arrived at.
+          enum:
+          - api
+          - nsupdate
       - name: result
         in: query
-        description: 'Only requests that ended this way: `ok`, `denied`, or `failed`.'
+        description: 'Only requests that ended this way: `ok`, `denied`, or `failed`. Values ignore case.'
         required: false
         schema:
           type: string
+          description: |-
+            How a request ended: answered, denied by authentication or authorization,
+            or failed for any other reason.
+          enum:
+          - ok
+          - denied
+          - failed
       - name: actor_name
         in: query
         description: Only requests made with the token or TSIG key of this name.
@@ -674,16 +685,62 @@ paths:
           type: string
       - name: operation
         in: query
-        description: A canonical operation name, such as `zone.create`.
+        description: A canonical operation name, such as `zone.create`. Values ignore case.
         required: false
         schema:
           type: string
+          description: A named management operation, independent of transport and result.
+          enum:
+          - zone.create
+          - zone.update
+          - zone.delete
+          - zone.import
+          - zone.notify
+          - zone.rollback
+          - record.create
+          - record.update
+          - record.delete
+          - record.bulk_create
+          - nsupdate.apply
+          - external_dns.apply
+          - role.create
+          - role.delete
+          - role_grant.create
+          - role_grant.delete
+          - token.create
+          - token.delete
+          - tsig_key.create
+          - tsig_key.delete
+          - secondary.create
+          - secondary.update
+          - secondary.delete
+          - secondary.check
+          - secondary.check_enabled
+          - dnssec.update
+          - dnssec.enable
+          - dnssec.disable
+          - dnssec.sign
+          - dnssec.check_ds
+          - dnssec.start_rollover
+          - dnssec.advance_rollover
+          - dnssec.withdraw
+          - dnssec.cancel_withdrawal
+          - dnssec.import_keys
+          - dnssec.maintain
+          - dnssec_policy.create
+          - dnssec_policy.update
+          - dnssec_policy.delete
       - name: result
         in: query
-        description: An activity result, such as `changed`.
+        description: An activity result, such as `changed`. Values ignore case.
         required: false
         schema:
           type: string
+          description: The result of the recorded operation.
+          enum:
+          - changed
+          - succeeded
+          - failed
       - name: name
         in: query
         description: The administrative target or zone name.
@@ -781,6 +838,94 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /logs/sync:
+    get:
+      tags:
+      - Log
+      summary: Read the sync log. Requires log:read and filters by zone:read.
+      operationId: list_sync_logs
+      parameters:
+      - name: zone_name
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: secondary_name
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: state
+        in: query
+        description: Filter by incident state. Values ignore case. Omit to include both open and closed incidents.
+        required: false
+        schema:
+          type: string
+          description: Whether a synchronization incident is ongoing or has ended.
+          enum:
+          - open
+          - closed
+      - name: since
+        in: query
+        description: Only incidents opened at or after this time (RFC 3339).
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: until
+        in: query
+        description: Only incidents opened before this time (RFC 3339).
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: limit
+        in: query
+        description: Maximum results on one page.
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 1000
+          minimum: 1
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      responses:
+        '200':
+          description: Read the sync log. Requires log:read and filters by zone:read.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResponse_SyncLog'
+        '400':
+          description: Invalid filter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Database failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /logs/transfer:
     get:
       tags:
@@ -809,10 +954,17 @@ paths:
           type: string
       - name: result
         in: query
-        description: 'Only transfers that turned out this way: `ok`, `refused`, or `failed`.'
+        description: 'Only transfers that turned out this way: `ok`, `refused`, or `failed`. Values ignore case.'
         required: false
         schema:
           type: string
+          description: |-
+            How a transfer request turned out: answered, refused by the ACL or the
+            key's grant, or allowed and then broken off by a failure.
+          enum:
+          - ok
+          - refused
+          - failed
       - name: since
         in: query
         description: Only transfers recorded at or after this time (RFC 3339).
@@ -896,12 +1048,24 @@ paths:
     post:
       tags:
       - Notify
-      summary: Send DNS NOTIFY messages for all enabled zones
-      operationId: notify_all_zones
+      summary: Send DNS NOTIFY messages
+      operationId: send_notify
       parameters:
+      - name: zone_name
+        in: query
+        description: Zone to announce. Omit to select all enabled zones.
+        required: false
+        schema:
+          type: string
+      - name: secondary_name
+        in: query
+        description: Secondary to notify. Omit to select all enabled secondaries. With a name, supply a zone with a current lagging incident for that secondary.
+        required: false
+        schema:
+          type: string
       - name: bump_serial
         in: query
-        description: Bump the SOA serial before sending NOTIFY.
+        description: Bump the selected zones' SOA serials before sending to all enabled secondaries. Defaults to false.
         required: false
         schema:
           type: boolean
@@ -925,7 +1089,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: The caller's role does not permit this
+          description: The caller's role does not permit 'zone:update' there; notifying the catalog zone or every enabled zone needs it in all zones
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Zone or secondary not found
           content:
             application/json:
               schema:
@@ -4028,62 +4198,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /zones/{name}/notify:
-    post:
-      tags:
-      - Notify
-      summary: Send DNS NOTIFY messages for a zone
-      operationId: notify_zone
-      parameters:
-      - name: name
-        in: path
-        description: The name of the DNS zone to notify secondaries about.
-        required: true
-        schema:
-          type: string
-      - name: bump_serial
-        in: query
-        description: Bump the SOA serial before sending NOTIFY.
-        required: false
-        schema:
-          type: boolean
-      responses:
-        '200':
-          description: DNS NOTIFY sent successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MessageResponse'
-        '400':
-          description: Bad request, invalid input
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          description: The caller's role does not permit 'zone:update' there; notifying the catalog zone or every enabled zone needs it in all zones
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Zone not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Internal server error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /zones/{name}/status:
     get:
       tags:
@@ -4168,7 +4282,7 @@ paths:
           minimum: 0
       - name: include_signer_only_versions
         in: query
-        description: Include past serials with only derived DNSSEC changes. By default these are hidden; the current serial and serials without journal entries remain visible.
+        description: Include past serials with only derived DNSSEC changes. By default these are hidden; the current serial and serials without recorded changes remain visible.
         required: false
         schema:
           type: boolean
@@ -4287,7 +4401,7 @@ paths:
       tags:
       - Zone
       summary: Get the zone state captured at a version serial
-      description: Returns the version's SOA fields together with the zone's records at that serial, reconstructed from the journal.
+      description: Returns the version's SOA fields together with the zone's records at that serial, reconstructed from the record change history.
       operationId: get_zone_version
       parameters:
       - name: name
@@ -4514,7 +4628,7 @@ components:
         - `secondary:manage` — register, change, check and remove secondaries; all zones only
         - `access:manage` — manage roles, API tokens and TSIG keys; all zones only,
           and equivalent to admin since its holder can grant itself anything
-        - `log:read` — read the activity, access and transfer logs and the operation catalog; all zones only
+        - `log:read` — read the activity, access, transfer and sync logs and the operation catalog; all zones only
       enum:
       - zone:read
       - zone:create
@@ -5026,6 +5140,7 @@ components:
         key_layout:
           $ref: '#/components/schemas/DnssecKeyLayout'
           description: One combined signing key (`csk`, the default) or separate KSK/ZSK keys (`split`).
+          default: csk
         name:
           type: string
           example: strict
@@ -6570,6 +6685,82 @@ components:
                 example: notify-key
         pagination:
           $ref: '#/components/schemas/PaginationResponse'
+    PaginatedResponse_SyncLog:
+      type: object
+      description: A page of items together with its pagination metadata.
+      required:
+      - items
+      - pagination
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            description: One outage from first abnormal observation to recovery or withdrawal.
+            required:
+            - id
+            - zone_name
+            - secondary_name
+            - first_observed_at
+            - opened_at
+            - status
+            - expected_serial
+            properties:
+              close_reason:
+                oneOf:
+                - $ref: '#/components/schemas/SyncCloseReason'
+                - type: 'null'
+              closed_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              error:
+                type:
+                - string
+                - 'null'
+              expected_serial:
+                $ref: '#/components/schemas/Serial'
+              first_observed_at:
+                type: string
+                format: date-time
+              id:
+                type: integer
+                format: int64
+              notified_at:
+                type:
+                - string
+                - 'null'
+                format: date-time
+              notify_error:
+                type:
+                - string
+                - 'null'
+                description: Diagnostic from the last failed NOTIFY attempt.
+              notify_result:
+                oneOf:
+                - $ref: '#/components/schemas/SyncNotifyResult'
+                - type: 'null'
+              opened_at:
+                type: string
+                format: date-time
+              recovered_serial:
+                oneOf:
+                - $ref: '#/components/schemas/Serial'
+                  description: The serial actually served by both sides on recovery.
+                - type: 'null'
+              secondary_name:
+                type: string
+              status:
+                $ref: '#/components/schemas/SecondaryStatus'
+              visible_serial:
+                oneOf:
+                - $ref: '#/components/schemas/Serial'
+                - type: 'null'
+              zone_name:
+                type: string
+        pagination:
+          $ref: '#/components/schemas/PaginationResponse'
     PaginatedResponse_TransferLogResponse:
       type: object
       description: A page of items together with its pagination metadata.
@@ -6610,8 +6801,8 @@ components:
               incremental:
                 type: boolean
                 description: |-
-                  Whether the answer was a delta; an IXFR the journal could not serve
-                  went out as the whole zone.
+                  Whether the answer was a delta. An IXFR request with insufficient
+                  change history receives the full zone.
                 example: true
               kind:
                 $ref: '#/components/schemas/TransferKind'
@@ -7272,7 +7463,7 @@ components:
           example: notify-key
     SecondaryStatus:
       type: string
-      description: How the serial a secondary serves compares with the one Bindizr serves.
+      description: How the secondary SOA serial compares with the primary serial.
       enum:
       - in_sync
       - lagging
@@ -7313,6 +7504,13 @@ components:
             maximum: 4294967295
             minimum: 0
           - type: 'null'
+    Serial:
+      type: integer
+      format: int64
+      examples:
+      - 42
+      maximum: 4294967295
+      minimum: 0
     ServedRecordType:
       oneOf:
       - $ref: '#/components/schemas/RecordType'
@@ -7401,6 +7599,84 @@ components:
             omitted for CSK zones.
           example: zsk
       additionalProperties: false
+    SyncCloseReason:
+      type: string
+      description: Why an incident stopped being monitored as open.
+      enum:
+      - recovered
+      - withdrawn
+    SyncLog:
+      type: object
+      description: One outage from first abnormal observation to recovery or withdrawal.
+      required:
+      - id
+      - zone_name
+      - secondary_name
+      - first_observed_at
+      - opened_at
+      - status
+      - expected_serial
+      properties:
+        close_reason:
+          oneOf:
+          - $ref: '#/components/schemas/SyncCloseReason'
+          - type: 'null'
+        closed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        error:
+          type:
+          - string
+          - 'null'
+        expected_serial:
+          $ref: '#/components/schemas/Serial'
+        first_observed_at:
+          type: string
+          format: date-time
+        id:
+          type: integer
+          format: int64
+        notified_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        notify_error:
+          type:
+          - string
+          - 'null'
+          description: Diagnostic from the last failed NOTIFY attempt.
+        notify_result:
+          oneOf:
+          - $ref: '#/components/schemas/SyncNotifyResult'
+          - type: 'null'
+        opened_at:
+          type: string
+          format: date-time
+        recovered_serial:
+          oneOf:
+          - $ref: '#/components/schemas/Serial'
+            description: The serial actually served by both sides on recovery.
+          - type: 'null'
+        secondary_name:
+          type: string
+        status:
+          $ref: '#/components/schemas/SecondaryStatus'
+        visible_serial:
+          oneOf:
+          - $ref: '#/components/schemas/Serial'
+          - type: 'null'
+        zone_name:
+          type: string
+    SyncNotifyResult:
+      type: string
+      description: The outcome of the latest explicit re-notification.
+      enum:
+      - pending
+      - accepted
+      - failed
     TransferKind:
       type: string
       description: Which transfer a client asked for.
@@ -7438,8 +7714,8 @@ components:
         incremental:
           type: boolean
           description: |-
-            Whether the answer was a delta; an IXFR the journal could not serve
-            went out as the whole zone.
+            Whether the answer was a delta. An IXFR request with insufficient
+            change history receives the full zone.
           example: true
         kind:
           $ref: '#/components/schemas/TransferKind'
@@ -7748,7 +8024,7 @@ components:
     VersionRecordResponse:
       type: object
       description: |-
-        A record rewound from the zone's journal, named as the record
+        A record rewound from the zone's change history, named as the record
         listing names it; unlike stored records it has no database id.
       required:
       - name

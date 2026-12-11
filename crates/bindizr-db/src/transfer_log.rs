@@ -7,7 +7,8 @@ use chrono::{DateTime, Utc};
 
 use crate::error::DatabaseError;
 use crate::sql::{SortOrder, TransferLogSortField};
-use crate::{Backend, Db, mysql, postgres, sqlite};
+use crate::tx::TransactionKind;
+use crate::{Backend, Db, Transaction, mysql, postgres, sqlite};
 
 /// Which transfer log rows a listing selects and how they are ordered;
 /// paging rides along.
@@ -101,10 +102,15 @@ pub async fn list_by_client_ips_with_zone_latest_per_zone(
 /// Prune the rows answered before `cutoff`, returning how many. The newest row
 /// of each client address and zone stays whatever its age: it is the last
 /// transfer the status reports read.
-pub async fn prune_older_than(db: &Db, cutoff: DateTime<Utc>) -> Result<u64, DatabaseError> {
-    match &db.0 {
-        Backend::MySql(pool) => mysql::transfer_log::prune_older_than(pool, cutoff).await,
-        Backend::Postgres(pool) => postgres::transfer_log::prune_older_than(pool, cutoff).await,
-        Backend::Sqlite(pool) => sqlite::transfer_log::prune_older_than(pool, cutoff).await,
+pub async fn prune_older_than_tx(
+    tx: &mut Transaction<'_>,
+    cutoff: DateTime<Utc>,
+) -> Result<u64, DatabaseError> {
+    match &mut tx.0 {
+        TransactionKind::MySql(tx) => mysql::transfer_log::prune_older_than_tx(tx, cutoff).await,
+        TransactionKind::Postgres(tx) => {
+            postgres::transfer_log::prune_older_than_tx(tx, cutoff).await
+        }
+        TransactionKind::Sqlite(tx) => sqlite::transfer_log::prune_older_than_tx(tx, cutoff).await,
     }
 }

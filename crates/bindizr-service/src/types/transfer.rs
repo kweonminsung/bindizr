@@ -18,7 +18,8 @@ pub struct TransferLogFilter {
     pub client_ip: Option<String>,
     /// Only the transfers of this zone.
     pub zone_name: Option<String>,
-    /// Only transfers that turned out this way: `ok`, `refused`, or `failed`.
+    /// Only transfers that turned out this way: `ok`, `refused`, or `failed`. Values ignore case.
+    #[param(value_type = Option<TransferResult>, inline)]
     pub result: Option<String>,
     /// Only transfers recorded at or after this time (RFC 3339).
     pub since: Option<DateTime<Utc>>,
@@ -48,8 +49,8 @@ pub struct TransferLogResponse {
     /// Plain TCP or TLS (XoT).
     #[schema(example = "tcp")]
     pub transport: DnsTransport,
-    /// Whether the answer was a delta; an IXFR the journal could not serve
-    /// went out as the whole zone.
+    /// Whether the answer was a delta. An IXFR request with insufficient
+    /// change history receives the full zone.
     #[schema(example = true)]
     pub incremental: bool,
     /// The serial the answer reached; absent when nothing was transferred.

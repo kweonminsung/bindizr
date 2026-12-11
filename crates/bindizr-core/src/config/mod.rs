@@ -6,6 +6,7 @@ mod dns;
 mod env_overrides;
 mod history;
 mod logging;
+mod sync_log;
 mod transfer_log;
 
 use std::net::{IpAddr, Ipv4Addr};
@@ -25,6 +26,7 @@ pub use dns::{
 pub use history::HistoryConfig;
 pub use logging::{LogFormat, LogLevel, LoggingConfig};
 use serde::{Deserialize, Serialize};
+pub use sync_log::SyncLogConfig;
 use thiserror::Error;
 pub use transfer_log::{SavedTransfers, TransferLogConfig};
 
@@ -147,6 +149,8 @@ pub struct Config {
     #[serde(default)]
     pub access_log: AccessLogConfig,
     #[serde(default)]
+    pub sync_log: SyncLogConfig,
+    #[serde(default)]
     pub transfer_log: TransferLogConfig,
     #[serde(default)]
     pub logging: LoggingConfig,
@@ -189,6 +193,9 @@ impl Config {
         }
         if self.access_log != next.access_log {
             changed.push("access_log".to_string());
+        }
+        if self.sync_log != next.sync_log {
+            changed.push("sync_log".to_string());
         }
         if self.transfer_log != next.transfer_log {
             changed.push("transfer_log".to_string());

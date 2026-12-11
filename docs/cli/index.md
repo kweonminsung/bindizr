@@ -19,12 +19,13 @@ no remote mode; use the [HTTP API](../http-api/index.md) for remote access.
 |---|---|---|
 | `start`, `stop`, `restart`, `status`, `doctor`, `config` | The daemon and its configuration | this page |
 | `completion`, `man` | The shell completion scripts and the man page | this page |
-| `zone`, `record` | Zone data: CRUD, import/export, versions, NOTIFY, secondary status | [Zones and Records](zones.md) |
+| `zone`, `record` | Zone data: CRUD, import/export, versions, secondary status | [Zones and Records](zones.md) |
 | `secondary` | The secondary servers: who receives NOTIFY and may pull zones | [Secondaries](secondaries.md) |
+| `notify` | Send NOTIFY for selected zones and secondaries | [Zones and Records](zones.md#export-notify-and-secondary-status) |
 | `role` | Roles and the grants that decide what their tokens and keys may do | [Access Control](access-control.md) |
 | `token` | API tokens, each authenticating into one role | [Access Control](access-control.md#api-tokens) |
 | `tsig-key` | TSIG keys, each authenticating into one role, for nsupdate and transfers | [Access Control](access-control.md#tsig-keys), [nsupdate](nsupdate.md) |
-| `log` | The activity, access, and transfer logs: who changed what, who asked what, and what each client pulled | [Access Control](access-control.md#logs) |
+| `log` | Change history, access requests, zone transfers, and secondary synchronization incidents | [Access Control](access-control.md#logs) |
 | `dnssec` | Each zone's signing state, and the signing-parameter bundles under `dnssec policy` | [DNSSEC](../dnssec/index.md) |
 
 Result commands support `-o json` and `-o yaml` for scripting. Exports,
@@ -49,6 +50,9 @@ bindizr restart
 # secondaries. Exits non-zero when the database does not answer, so a health
 # check can branch on it
 bindizr status
+
+# The structured status includes api_authentication_required
+bindizr status -o json
 
 # Check the installation end to end; without a daemon it checks the database, the
 # listen ports, and BIND's catalog setup itself

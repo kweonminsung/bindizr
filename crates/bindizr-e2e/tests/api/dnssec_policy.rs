@@ -9,6 +9,17 @@ use crate::common::TestApp;
 async fn dnssec_policy_supports_create_read_update_and_delete() {
     let app = TestApp::start().await;
     let policy_name = format!("{}-strict", app.namespace());
+    for field in ["algorithm", "denial", "key_layout"] {
+        let (status, body) = app
+            .send_request(
+                Method::POST,
+                "/dnssec-policies",
+                Some(json!({ "name": policy_name, (field): "unknown" })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{field}: {body}");
+        assert_eq!(body["code"], "INVALID_INPUT", "{field}: {body}");
+    }
 
     let (status, body) = app
         .send_request(

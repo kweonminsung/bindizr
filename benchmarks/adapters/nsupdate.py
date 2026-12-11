@@ -67,7 +67,7 @@ class NsupdateAdapter(DnsAdapter):
 
             self._last_error = (result.stderr or b"").decode(errors="replace").strip()
 
-            # A primary can refuse updates while flushing its journal.
+            # A primary can temporarily refuse updates while persisting changes.
             if attempt < retries:
                 await asyncio.sleep(delay)
                 delay = min(delay * 2, 0.5)

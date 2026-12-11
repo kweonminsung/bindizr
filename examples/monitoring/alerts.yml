@@ -37,8 +37,24 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "The background scheduler pass is failing"
-          description: "Signature renewal, key rollovers, and history pruning all ride on this pass."
+          summary: "Scheduled DNSSEC maintenance failed"
+          description: "Check the daemon logs for signature renewal or key rollover failures."
+
+      - alert: BindizrZoneHistoryPruningFailing
+        expr: increase(bindizr_zone_history_scheduler_runs_total{result!="ok"}[1h]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Scheduled zone history pruning failed"
+          description: "Check the daemon logs for failures pruning record changes or zone versions."
+
+      - alert: BindizrLogPruningFailing
+        expr: increase(bindizr_log_scheduler_runs_total{result!="ok"}[1h]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Scheduled log pruning failed"
+          description: "Check the daemon logs to identify the affected log."
 
       # Secondaries then sit on an old serial until their refresh timer fires.
       - alert: BindizrNotifyFailing
@@ -73,12 +89,31 @@ groups:
       - alert: BindizrTransferCacheThrashing
         # Both sides aggregate to an empty label set, so `and` can pair them.
         expr: |
-          sum(increase(bindizr_zone_cache_evictions_total[15m])) > 0
-            and sum(rate(bindizr_zone_cache_lookups_total{result="hit"}[15m]))
-              / sum(rate(bindizr_zone_cache_lookups_total[15m])) < 0.5
+          sum(increase(bindizr_transfer_cache_evictions_total[15m])) > 0
+            and sum(rate(bindizr_transfer_cache_lookups_total{result="hit"}[15m]))
+              / sum(rate(bindizr_transfer_cache_lookups_total[15m])) < 0.5
         for: 30m
         labels:
           severity: info
         annotations:
           summary: "The transfer cache is evicting with a low hit ratio"
           description: "Raise dns.transfer.cache_max_records, or accept that transfers read the database."
+
+      - alert: BindizrSecondarySyncIncident
+        expr: bindizr_sync_open_incidents > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "A secondary has a persistent synchronization incident"
+          description: "Inspect the open rows with bindizr log sync --state open."
+
+      - alert: BindizrSecondaryMonitorStalled
+        expr: |
+          (time() - bindizr_sync_last_completed_seconds > 3 * bindizr_sync_interval_seconds)
+            and (bindizr_sync_interval_seconds > 0)
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Secondary monitoring has stopped completing rounds"
+          description: "Check database connectivity and the daemon logs for failed secondary monitoring rounds."

@@ -126,7 +126,7 @@ pub(crate) async fn handle_command(subcommand: DnssecPolicyCommand) -> Result<()
                     name,
                     algorithm,
                     denial,
-                    key_layout: key_layout.unwrap_or_default(),
+                    key_layout: key_layout.unwrap_or_default().as_str().to_string(),
                     signature_validity_days,
                     signature_refresh_days,
                     zsk_lifetime_days,

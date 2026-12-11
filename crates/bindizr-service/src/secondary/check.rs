@@ -5,15 +5,17 @@
 use std::iter;
 use std::net::SocketAddr;
 
+use bindizr_core::dns::name::ZoneName;
 use bindizr_core::dns::{Serial, address};
 use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult, ActivityTarget};
 use bindizr_core::model::role_grant::Action;
 
 use crate::authorization::Caller;
+use crate::dns_client::notify::NotifyReplyRequirement;
 use crate::error::ServiceError;
 use crate::secondary::SecondaryTarget;
 use crate::types::{
-    CheckSecondariesResponse, CheckSecondaryResponse, SecondaryStatusResponse,
+    CheckNotifyResponse, CheckSecondariesResponse, CheckSecondaryResponse, SecondaryStatusResponse,
     SecondaryTransferSummaryResponse,
 };
 use crate::{Context, activity, dns_client, notify, probe, secondary};
@@ -56,8 +58,7 @@ pub async fn check(
     let secondary_response = secondary::lookup_response(cx, &target.secondary).await?;
 
     // Last, once every read has succeeded: a failed report must not follow a NOTIFY it hides.
-    let notifies =
-        notify::send_notify_to_targets(cx, &catalog_zone_name, iter::once(&target)).await?;
+    let notifies = check_notifies(cx, &catalog_zone_name, iter::once(&target)).await?;
 
     let response = CheckSecondaryResponse {
         secondary: secondary_response,
@@ -113,7 +114,7 @@ pub async fn check_enabled(
         });
     }
     // Last, once every read has succeeded: a failed report must not follow a NOTIFY it hides.
-    let notifies = notify::send_notify_to_targets(cx, catalog_zone_name, &targets).await?;
+    let notifies = check_notifies(cx, catalog_zone_name, &targets).await?;
 
     let result = if secondaries.iter().all(SecondaryStatusResponse::is_in_sync)
         && notifies.iter().all(|notify| notify.error.is_none())
@@ -136,4 +137,21 @@ pub async fn check_enabled(
         notifies,
         transfers,
     })
+}
+
+/// Report whether each resolved target completed the diagnostic exchange.
+async fn check_notifies<'a>(
+    cx: &Context,
+    zone_name: &ZoneName,
+    targets: impl IntoIterator<Item = &'a SecondaryTarget>,
+) -> Result<Vec<CheckNotifyResponse>, ServiceError> {
+    let outcomes =
+        notify::send_for_check(cx, zone_name, targets, NotifyReplyRequirement::Completion).await?;
+    Ok(outcomes
+        .into_iter()
+        .map(|(address, result)| CheckNotifyResponse {
+            address,
+            error: result.err().map(|error| error.to_string()),
+        })
+        .collect())
 }

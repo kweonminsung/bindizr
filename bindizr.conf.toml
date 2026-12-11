@@ -64,8 +64,8 @@ file_path = "/var/lib/bindizr/bindizr.db"
 # expire = 3600000              # SOA expire
 # minimum_ttl = 86400           # SOA minimum (negative-caching TTL)
 
-[history]                     # Zone versions: diff and rollback, and incremental updates to secondaries
-# max_days = 365              # Days kept; older versions are pruned by the scheduler pass (0 = forever)
+[history]                     # Zone versions and record changes for diff, rollback, and IXFR
+# max_days = 365              # Days kept (0 = forever)
 
 # The logs read with `bindizr log <subject>` and GET /logs/<subject>; [logging] below is Bindizr's own output
 [activity_log]                # Committed DNS and management changes and recorded operation results
@@ -74,6 +74,12 @@ file_path = "/var/lib/bindizr/bindizr.db"
 [access_log]                  # The API requests and nsupdates answered, denied, or failed
 # save = "all"                # all | denied | none; denied keeps 401/403, TSIG rejections and REFUSED alone
 # max_days = 30               # Days kept (0 = forever)
+
+[sync_log]                    # Secondary synchronization failures and recoveries
+# interval_secs = 60          # Seconds from the end of one SOA check round to the next (0 = pause)
+# lag_grace_secs = 300        # Seconds a serial mismatch must persist before it is logged (0 = first mismatch)
+# failure_threshold = 3       # Log an incident after this many consecutive failed SOA checks (minimum 1)
+# max_days = 90               # Days to retain a log entry after it closes (0 = keep indefinitely)
 
 [transfer_log]                # The zone transfers each client was answered
 # save = "all"                # all | unserved | none; unserved keeps refusals and failures alone

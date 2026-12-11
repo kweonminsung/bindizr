@@ -146,7 +146,7 @@ async def run(_adapter, config, context) -> list:
         try:
             # Isolate database write throughput from NOTIFY/XFR cost.
             adapter = registry.build_adapter(system, config, project, db_type=backend,
-                                             notify_after_update=False)
+                                             register_secondary=False)
             print(f"    backend {backend}: setup...", flush=True)
 
             await adapter.setup()

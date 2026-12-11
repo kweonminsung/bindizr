@@ -15,7 +15,7 @@ use crate::access::AccessLogEntry;
 use crate::dns_client::notify::NotifyClient;
 use crate::error::ServiceError;
 use crate::notify;
-use crate::notify::queue::NotifyJob;
+use crate::notify::NotifyJob;
 
 /// Why a reload left the configuration as it was.
 #[derive(Debug, Error)]

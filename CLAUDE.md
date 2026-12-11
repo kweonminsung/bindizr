@@ -126,12 +126,15 @@ when reusing a directory, including removing charts whose data is now absent.
 | `bindizr-e2e` | API/CLI/DNS end-to-end tests. Its binary targets let `env!("CARGO_BIN_EXE_…")` resolve inside the test package. |
 
 Within the service, `zone` owns single-zone and bulk imports, while `record`
-owns record validation and journaled row mutations. Common change provenance
+owns record validation, row mutations, and their recorded changes. Common change provenance
 lives in core's `model::change` and service's `change`, shared by callers,
-activity log rows, and zone versions. The service-root `scheduler` owns periodic work
-and its lifecycle; zone history owns retention transactions, and DNSSEC owns
-signing and key-maintenance transactions. Keep the existing scheduler settings
-and metrics names independent of these internal module paths.
+activity log rows, and zone versions. The service-root `scheduler` owns the
+periodic jobs, their lease timing, and their commit-time ownership check. The
+database's `system` module initializes and locks the shared state for the names
+the scheduler supplies. Zone history owns the pruning steps, DNSSEC owns the
+signing and key changes, and `sync` owns saved observations and incidents. Keep
+the existing scheduler settings and metrics names independent of these internal
+module paths.
 
 ### Modules and backend dispatch
 
@@ -246,8 +249,9 @@ code, including core and db, propagates errors to its caller.
   always requires the CLI's own uid or root. Socket directories must be owned
   by the daemon user or root and writable by their owner alone. Ownership,
   mode, and symlink checks protect the path separately from peer authentication.
-  NOTIFY takes no caller. A transfer or an nsupdate authenticates its TSIG
-  key into a `Caller` (`Caller::authenticate_tsig_key`), or takes
+  `notify::send` authorizes management requests before handing the
+  selected zones and secondaries to DNS delivery. A transfer or an nsupdate
+  authenticates its TSIG key into a `Caller` (`Caller::authenticate_tsig_key`), or takes
   `Caller::unsigned_dns()` where the address ACL or
   `dns.nsupdate.tsig_required = false` admits an unsigned request, so the
   DNS plane passes the gates the API's writes do (`zone:transfer` through
@@ -452,14 +456,15 @@ The transfer log records configured results by `client_ip` and stored
 zone. Unknown zones, the synthesized catalog zone, and an IXFR answered
 with the current SOA alone leave no row. Count UDP refusals in metrics
 because their source addresses can be forged. IXFR, diff, and rollback
-read `zone_journal` and `zone_versions`.
+read `zone_record_changes` and `zone_versions`.
 
-The log service modules carry the subject (`activity`, `access`, `transfer`).
+The log service modules carry the subject (`activity`, `access`, `transfer`, `sync`).
 The storage modules carry the table names (`activity_log`, `access_log`,
-`transfer_log`). Read each log with `GET /logs/<subject>` or
+`transfer_log`, `sync_log`). Read each log with `GET /logs/<subject>` or
 `bindizr log <subject>`. A paged service listing requires `log:read`, an
-all-zones action. Keep the named target, verified actor, result, and selected
-change details such as audited policy timings. Keep raw query strings, bodies,
+all-zones action. Sync incident rows and their pagination count also require
+`zone:read` on the recorded zone. Keep the named target, verified actor, result,
+and selected change details such as audited policy timings. Keep raw query strings, bodies,
 credential material, and record values outside the logs. A classification or
 diagnostic must exclude rejected input and private values.
 
@@ -502,7 +507,7 @@ retains the latest row for each client address and zone.
 
 One locking model covers the service layer; keep new code on it:
 
-- A **zone-data mutation** (records, serial, journal rows, versions) is one transaction
+- A **zone-data mutation** (records, serial, record changes, versions) is one transaction
   that locks the zone row (`zone::lookup_by_name_tx` in the service,
   `bindizr_db::zone::get_by_name_tx` / `get_tx` beneath it, `FOR UPDATE`) **before** any
   record rows — that order is the deadlock rule. Authorization, validation, and conflict
@@ -601,7 +606,7 @@ Reads keep their own transaction contract.
   a rejected sequence rolls back in full.
 - A dry run performs the same input, authorization and state validation as apply,
   then returns before changing managed data or signing. It leaves entity rows,
-  serials, journal, versions, signing state and committed activity unchanged, with
+  serials, record changes, versions, signing state and committed activity unchanged, with
   no successful-write metrics or NOTIFY. Authentication may stamp credential use,
   and access logs and request/failure metrics may record that the request occurred.
   SQL constraints still backstop actual writes; a preview cannot promise that a
@@ -927,14 +932,15 @@ passes the existing zone-write policy and supplies the request's final serial
 and the version commit together at that serial. Serials span 0..=4294967295,
 are stored in signed 64-bit columns and advance modulo 2^32. History older
 than the unambiguous RFC 1982 half-range is retired in that transaction, so
-serial reuse cannot mix journal generations. The transfer cache keys snapshots
+serial reuse keeps only changes from its latest cycle. The transfer cache keys snapshots
 by their immutable version id, since a wire serial can repeat. Zone-policy failures are REFUSED,
 not malformed RDATA.
 
 An equal- or newer-serial IXFR receives only the current SOA from the
-authorized snapshot, independent of journal retention, including for catalogs
-(RFC 1995, Section 2). UDP IXFRs return the current SOA. RFC 1982 determines
-serial order; undefined comparisons and unavailable deltas use AXFR.
+authorized snapshot, regardless of which record changes are stored. The same
+rule applies to catalogs (RFC 1995, Section 2). UDP IXFRs return the current
+SOA. RFC 1982 determines serial order. Undefined comparisons and unavailable
+deltas use AXFR.
 
 ## Rust design
 
@@ -1270,8 +1276,8 @@ Inspect fields, variants, and call sites. A precise noun (`Run`, `DsCheck`,
 | HTTP query extraction | `<Subject>Query` or the operation-specific form above | Front-end extraction, not a shared payload role. |
 | Grouped operation inputs | `*Params`, `*Options` | Use only where a more specific responsibility does not name the group. |
 
-Use a base-form verb followed by the complete subject and suffix: `CreateApiTokenResponse`,
-not `CreatedTokenResponse`; `WriteZoneResponse`, not `ZoneWriteResponse`.
+Use a base-form verb followed by the complete subject and suffix, as in
+`CreateApiTokenResponse` and `WriteZoneResponse`.
 Request/response pairs share their stem (`CreateBulkRecordsRequest` /
 `CreateBulkRecordsResponse`). Protocol qualifiers are part of the subject
 (`AdjustExternalDnsRecordsRequest`). The same order applies to query types
@@ -1322,10 +1328,10 @@ Fixed outcome enums use `*Result` for an attempt (`TransferResult`, `XfrResult`)
 
 Variants state the actual predicate/behavior, not an assumed actor (`UserChanges`),
 unspecified judgment (`Relevant`), or changeable default.
-`VersionFilter::ExcludePastSignerOnly` excludes past versions whose nonempty
-journal contains only derived DNSSEC changes; current versions and versions
-without journal entries remain. `All` includes every stored version. This filter
-is independent of `source` and `actor`.
+`VersionFilter::ExcludePastSignerOnly` excludes past versions whose recorded
+changes are all derived DNSSEC changes. It keeps the current version and
+versions without recorded changes. `All` includes every stored version.
+This filter is independent of `source` and `actor`.
 
 Use the same role in fields, parameters, SQL constants, and selectors:
 `filter: VersionFilter`, `list_by_filter`, `count_by_filter`.
@@ -1381,9 +1387,8 @@ the service needs both, and the `_tx` form alone where it needs the lock
 - `upsert` — insert-or-update; a conditional rule (the catalog serial
   advancing only when the digest changed) lives in the doc comment, not the
   name.
-- `prune` — retention enforcement that may deliberately keep rows the cutoff
-  matches (the newest zone version, serial boundaries) — semantics a literal
-  `delete_*_older_than` would misdescribe.
+- `prune` — removes rows by age according to the entity's policy. The policy
+  can keep the newest zone version or delete record changes by whole serial.
 
 `Db::connect` / `begin` / `begin_read`, `Transaction::commit` / `rollback`,
 and service transaction helpers manage resource lifecycles outside the
@@ -1418,9 +1423,9 @@ probe vocabulary.
   (`record::get_with_zone`); never a filter or semi-join.
 - `_<predicate>` — a comparison or relation filter as `<subject>_<comparison>`
   (`signatures_covering_apex_soa`: the RRSIGs that cover the apex SOA). Serial
-  intervals keep their contracts in doc comments — the journal's
-  `between_serials` is the IXFR half-open `(from, to]`, the versions'
-  `in_serial_range` the closed `[from, to]`.
+  intervals keep their contracts in doc comments. The change rows use
+  `between_serials` for the IXFR half-open `(from, to]`. The versions use
+  `in_serial_range` for the closed `[from, to]`.
 - Projections — a function returning a column rather than entity rows
   names that column: singular for one value, plural for a collection
   (`record::list_names_tx`, `dnssec_record::list_zone_ids_expiring_within_refresh`). `count_<projection>`
@@ -1436,8 +1441,7 @@ subject one of three ways, most specific first:
   (`eligible_at`);
 - the row's own timestamp column, verb-formed: `expiring_within_refresh`
   (`expires_at`, measured from `cutoff` plus the policy's re-sign window);
-- elided for the row's own age: `older_than` (`created_at`) — the `prune`
-  retention form.
+- elided for the row's own age: `older_than` (`created_at`) in `prune` names.
 
 Never spell a raw column name into the predicate (`state_changed_before`):
 it reads as a bare column filter and hides that the state itself is an
@@ -1468,7 +1472,7 @@ equality selector the name must carry as `_by_state`.
   Their authorization follows [Front ends and service flows](#front-ends-and-service-flows) and their contract;
   an optional return does not imply authorization. A domain verb is preferred
   where it says more (`advance_catalog_serial`, `sign_zone_tx`).
-- A record mutation that also writes IXFR journal rows says so in the name:
+- A record mutation that also writes IXFR change rows says so in the name:
   `*_with_changes_tx`. Preconditions (e.g. "caller already validated the
   rows") belong in the doc comment, not the name.
 - A history row — kept so what happened can be read back later — is written
@@ -1784,7 +1788,7 @@ Architectural boundaries take precedence over symmetry: `Context::db`, service
 `*_tx` operations, authorization-internal lookups, third-party representation
 helpers, and test helpers retain their explicitly limited scope. A DTO's
 service-only row assembly or encoding helper is not part of its wire contract.
-`notify::send_notify` is internal orchestration beneath caller-checked entry
+`notify::dispatch` is internal orchestration beneath caller-checked entry
 points; public DNS diagnostic operations are a separate group.
 
 Review visibility by naming the group and checking its boundary. Do not narrow
@@ -1800,7 +1804,7 @@ Use rustfmt's `imports_granularity = "Module"`: one `use` groups items from the
 same module, without mixing paths inside its braces. Prefer importing types and
 traits directly, subject to the collision rules below.
 
-Call a function from another module through that module (`history::prune_by_zone_id`),
+Call a function from another module through that module (`history::prune_by_zone_id_tx`),
 importing the module rather than its individual functions, and retain a longer
 path when short module names collide.
 

@@ -10,9 +10,9 @@ use bindizr_service::types::{
     CreateRecordRequest, CreateRoleGrantRequest, CreateRoleRequest, CreateSecondaryRequest,
     CreateTsigKeyRequest, CreateZoneRequest, DeleteRecordsRequest, DsCheck, EnableDnssecRequest,
     Holddown, ImportDnssecKeysRequest, ImportZoneRequest, ImportZonesRequest, MessageResponse,
-    NotifySerial, PageRequest, RecordFilter, Run, StartDnssecRolloverRequest, TransferLogFilter,
-    TsigKeyFilter, UpdateDnssecPolicyRequest, UpdateDnssecSettingsRequest, UpdateRecordRequest,
-    UpdateSecondaryRequest, UpdateZoneRequest, ZoneFilter, ZoneView,
+    NotifySerial, PageRequest, RecordFilter, Run, StartDnssecRolloverRequest, SyncLogFilter,
+    TransferLogFilter, TsigKeyFilter, UpdateDnssecPolicyRequest, UpdateDnssecSettingsRequest,
+    UpdateRecordRequest, UpdateSecondaryRequest, UpdateZoneRequest, ZoneFilter, ZoneView,
 };
 use serde::{Deserialize, Serialize, Serializer};
 
@@ -40,6 +40,7 @@ pub(crate) enum DaemonCommand {
     DeleteTsigKey {
         name: String,
     },
+    ListSyncLogs(SyncLogFilter),
     ListAccessLogs(AccessLogFilter),
     ListTransferLogs(TransferLogFilter),
     ListActivityLogs(ActivityLogFilter),
@@ -115,11 +116,9 @@ pub(crate) enum DaemonCommand {
     GetZoneStatus {
         name: String,
     },
-    NotifyZone {
-        zone_name: String,
-        serial: NotifySerial,
-    },
-    NotifyAllZones {
+    SendNotify {
+        zone_name: Option<String>,
+        secondary_name: Option<String>,
         serial: NotifySerial,
     },
     ListZoneVersions {
@@ -240,7 +239,7 @@ pub(crate) struct DaemonStatusResponse {
     /// ends are still starting.
     pub(crate) started_at_ms: Option<u64>,
     pub(crate) api_url: String,
-    pub(crate) api_authentication: bool,
+    pub(crate) api_authentication_required: bool,
     pub(crate) dns_addr: String,
     /// The XoT listener, when a certificate is configured.
     pub(crate) dns_tls_addr: Option<String>,
@@ -351,6 +350,14 @@ mod tests {
                     holddown: Holddown::Wait,
                 },
                 "advance_dnssec_rollover",
+            ),
+            (
+                DaemonCommand::SendNotify {
+                    zone_name: Some("example.com".to_string()),
+                    secondary_name: Some("ns2".to_string()),
+                    serial: NotifySerial::Keep,
+                },
+                "send_notify",
             ),
         ] {
             let value = serde_json::to_value(&command).unwrap();

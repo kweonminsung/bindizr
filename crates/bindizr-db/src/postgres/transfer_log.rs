@@ -1,6 +1,6 @@
 use bindizr_core::model::transfer::{TransferLog, TransferLogWithZone, TransferResult};
 use chrono::{DateTime, Utc};
-use sqlx::{AssertSqlSafe, Pool, Postgres};
+use sqlx::{AssertSqlSafe, Pool, Postgres, Transaction};
 
 use crate::error::DatabaseError;
 use crate::sql;
@@ -133,12 +133,10 @@ pub(crate) async fn list_by_client_ips_with_zone_latest_per_zone(
 /// Prune the rows answered before `cutoff`, returning how many. The newest row
 /// of each client address and zone stays whatever its age: it is the last
 /// transfer the status reports read.
-pub(crate) async fn prune_older_than(
-    pool: &Pool<Postgres>,
+pub(crate) async fn prune_older_than_tx(
+    tx: &mut Transaction<'_, Postgres>,
     cutoff: DateTime<Utc>,
 ) -> Result<u64, DatabaseError> {
-    let mut connection = pool.acquire().await?;
-
     let result = sqlx::query(
         r#"
         DELETE FROM transfer_log
@@ -155,7 +153,7 @@ pub(crate) async fn prune_older_than(
         "#,
     )
     .bind(cutoff)
-    .execute(&mut *connection)
+    .execute(&mut **tx)
     .await?;
 
     Ok(result.rows_affected())

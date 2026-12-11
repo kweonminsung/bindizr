@@ -7,7 +7,7 @@ use axum::response::Response;
 use bindizr_service::Context;
 
 /// Count requests and their latency, labeled by the route pattern
-/// (`/zones/{zone_name}`, not the concrete path) to bound label cardinality.
+/// (`/zones/{name}`, not the concrete path) to bound label cardinality.
 pub(crate) async fn track_http_metrics(
     State(cx): State<Arc<Context>>,
     request: Request,

@@ -194,7 +194,11 @@ async fn notify_signs_requests_when_secondary_has_key() {
 
     // NOTIFY is sent before the request is answered (no batching window).
     let (status, body) = app
-        .send_request(Method::POST, &format!("/zones/{zone_name}/notify"), None)
+        .send_request(
+            Method::POST,
+            &format!("/notify?zone_name={zone_name}"),
+            None,
+        )
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -238,7 +242,11 @@ async fn notify_signs_requests_when_secondary_has_key() {
     assert_eq!(status, StatusCode::OK, "{body}");
 
     let (status, body) = app
-        .send_request(Method::POST, &format!("/zones/{zone_name}/notify"), None)
+        .send_request(
+            Method::POST,
+            &format!("/notify?zone_name={zone_name}"),
+            None,
+        )
         .await;
 
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");

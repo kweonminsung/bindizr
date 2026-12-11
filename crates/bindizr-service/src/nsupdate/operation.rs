@@ -152,7 +152,7 @@ pub(super) async fn apply_record_operation_tx(
             }
 
             // RFC 2136, Section 3.4.2.2 and RFC 2181, Section 5.2:
-            // retime the name/type's records through delete/add journal changes.
+            // retime the name/type's records through delete and add changes.
             if !retimed.is_empty() {
                 // Retiming rewrites the set that stood there: an update.
                 caller.authorize_record_access(

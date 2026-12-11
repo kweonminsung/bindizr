@@ -194,7 +194,7 @@ pub async fn apply_changes(
     cx.metrics().track_serial_bumps(changed_zones.len() as u64);
 
     for zone_name in &changed_zones {
-        notify::notify_after_update(cx, zone_name).await;
+        notify::send_after_commit(cx, zone_name).await;
     }
 
     let changed_zones: Vec<String> = changed_zones.iter().map(ToString::to_string).collect();

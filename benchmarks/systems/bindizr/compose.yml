@@ -1,6 +1,6 @@
 # Bindizr + one BIND9 secondary. BIND resolves Bindizr's IP at startup (no fixed
 # subnet). Database backend is selectable for Benchmark 7 via env:
-#   BINDIZR_DB_TYPE = sqlite (default) | mysql | postgresql
+#   BINDIZR_DATABASE_TYPE = sqlite (default) | mysql | postgresql
 # mysql/postgresql services are activated by matching COMPOSE_PROFILES.
 services:
   bindizr:
@@ -9,10 +9,10 @@ services:
       dockerfile: Dockerfile
     image: bindizr:local
     environment:
-      BINDIZR_DATABASE_TYPE: ${BINDIZR_DB_TYPE:-sqlite}
+      BINDIZR_DATABASE_TYPE: ${BINDIZR_DATABASE_TYPE:-sqlite}
       BINDIZR_DATABASE_SQLITE_FILE_PATH: /var/lib/bindizr/bindizr.db?mode=rwc
-      BINDIZR_DATABASE_MYSQL_URL: ${BINDIZR_MYSQL_URL:-mysql://bindizr:bindizr@mysql:3306/bindizr}
-      BINDIZR_DATABASE_POSTGRESQL_URL: ${BINDIZR_PG_URL:-postgresql://bindizr:bindizr@postgres:5432/bindizr}
+      BINDIZR_DATABASE_MYSQL_URL: ${BINDIZR_DATABASE_MYSQL_URL:-mysql://bindizr:bindizr@mysql:3306/bindizr}
+      BINDIZR_DATABASE_POSTGRESQL_URL: ${BINDIZR_DATABASE_POSTGRESQL_URL:-postgresql://bindizr:bindizr@postgres:5432/bindizr}
       BINDIZR_API_LISTEN_ADDR: "0.0.0.0"
       BINDIZR_API_LISTEN_PORT: "8000"
       BINDIZR_API_AUTHENTICATION_REQUIRED: "false"
@@ -20,14 +20,14 @@ services:
       BINDIZR_DNS_LISTEN_PORT: "53"
       # 0 = NOTIFY inline on the write path; a window (ms) answers the write at
       # commit and coalesces NOTIFYs per zone over that window from a queue.
-      BINDIZR_DNS_NOTIFY_BATCH_MS: ${BINDIZR_NOTIFY_BATCH_MS:-0}
+      BINDIZR_DNS_NOTIFY_BATCH_MS: ${BINDIZR_DNS_NOTIFY_BATCH_MS:-0}
       # Cache both stored record planes by serial so repeated AXFRs skip the DB
       # read; 0 caches nothing.
-      BINDIZR_DNS_TRANSFER_CACHE_MAX_RECORDS: ${BINDIZR_TRANSFER_CACHE_MAX_RECORDS:-500000}
+      BINDIZR_DNS_TRANSFER_CACHE_MAX_RECORDS: ${BINDIZR_DNS_TRANSFER_CACHE_MAX_RECORDS:-500000}
       BINDIZR_DNS_NOTIFY_RETRIES: "3"
       BINDIZR_DNS_NOTIFY_TIMEOUT_SECS: "3"
       # debug surfaces the per-stage timing lines (event=*_timing) from bulk/import.
-      BINDIZR_LOGGING_LEVEL: ${BINDIZR_LOG_LEVEL:-info}
+      BINDIZR_LOGGING_LEVEL: ${BINDIZR_LOGGING_LEVEL:-info}
     ports:
       - "${BINDIZR_API_HOST_PORT:-18000}:8000/tcp"
     volumes:

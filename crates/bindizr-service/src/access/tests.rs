@@ -85,22 +85,31 @@ async fn list_response_codes(cx: &Context, filter: AccessLogFilter) -> Vec<Strin
 async fn save_writes_every_queued_row_before_the_worker_stops() {
     let (cx, access_rx) = context(SavedRequests::All, 16).await;
     let now = Utc::now();
+    let mut long_method = test_log(AccessResult::Ok, "200", Some("deploy"), now);
+    long_method.method = "ABCDEFGHIJKLMNOPQR".to_string();
 
     save_all(
         &cx,
         access_rx,
         vec![
-            test_log(AccessResult::Ok, "200", Some("deploy"), now),
+            long_method,
             test_log(AccessResult::Denied, "401", None, now),
             test_log(AccessResult::Failed, "404", Some("deploy"), now),
         ],
     )
     .await;
 
+    let page = list(&cx, &Caller::socket(), &AccessLogFilter::default())
+        .await
+        .unwrap();
     assert_eq!(
-        list_response_codes(&cx, AccessLogFilter::default()).await,
+        page.items
+            .iter()
+            .map(|log| log.response_code.as_str())
+            .collect::<Vec<_>>(),
         ["404", "401", "200"]
     );
+    assert_eq!(page.items[2].method, "ABCDEFGHIJKLMNOP");
 }
 
 /// Verify that typed service, DNS, TSIG and encoding errors retain their codes through queueing and storage.

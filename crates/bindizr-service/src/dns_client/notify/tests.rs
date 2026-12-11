@@ -32,7 +32,7 @@ async fn send_notify_to_server(
     client
         .send(qname, server_addr, timeout, retries, key)
         .await?
-        .wait()
+        .wait(NotifyReplyRequirement::Completion)
         .await
 }
 
@@ -206,7 +206,10 @@ async fn multiplexed_notify_sends_all_zones_before_waiting_and_isolates_replies(
     }
 
     for handle in handles {
-        handle.wait().await.unwrap();
+        handle
+            .wait(NotifyReplyRequirement::Completion)
+            .await
+            .unwrap();
     }
 }
 
@@ -247,7 +250,10 @@ async fn multiplexed_notify_retries_same_message_without_blocking_other_zones() 
         )
         .await
         .unwrap();
-    second.wait().await.unwrap();
+    second
+        .wait(NotifyReplyRequirement::Completion)
+        .await
+        .unwrap();
     let (len, retry_peer) = time::timeout(Duration::from_secs(1), socket.recv_from(&mut buffer))
         .await
         .unwrap()
@@ -266,7 +272,10 @@ async fn multiplexed_notify_retries_same_message_without_blocking_other_zones() 
         )
         .await
         .unwrap();
-    first.wait().await.unwrap();
+    first
+        .wait(NotifyReplyRequirement::Completion)
+        .await
+        .unwrap();
 }
 
 /// Encode an independent HMAC-SHA256 acknowledgement.
@@ -708,7 +717,10 @@ async fn wrong_peer_and_retired_ack_cannot_complete_a_new_transaction() {
     let held = first.target.clone();
 
     socket.send_to(&old_ack, peer).await.unwrap();
-    first.wait().await.unwrap();
+    first
+        .wait(NotifyReplyRequirement::Completion)
+        .await
+        .unwrap();
     let mut second = client
         .send(&qname, addr, Duration::from_secs(1), 0, None)
         .await
@@ -737,7 +749,10 @@ async fn wrong_peer_and_retired_ack_cannot_complete_a_new_transaction() {
         )
         .await
         .unwrap();
-    second.wait().await.unwrap();
+    second
+        .wait(NotifyReplyRequirement::Completion)
+        .await
+        .unwrap();
 
     drop(held);
 }
@@ -783,6 +798,9 @@ async fn send_ignores_oversized_ack_until_a_bounded_ack_arrives() {
         ));
 
         socket.send_to(&ack, peer).await.unwrap();
-        handle.wait().await.unwrap();
+        handle
+            .wait(NotifyReplyRequirement::Completion)
+            .await
+            .unwrap();
     }
 }

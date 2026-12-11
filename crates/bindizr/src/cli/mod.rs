@@ -15,6 +15,7 @@ use clap_complete::Shell;
 use crate::cli::commands::config::ConfigCommand;
 use crate::cli::commands::dnssec::DnssecCommand;
 use crate::cli::commands::logs::LogCommand;
+use crate::cli::commands::notify::NotifyArgs;
 use crate::cli::commands::record::RecordCommand;
 use crate::cli::commands::role::RoleCommand;
 use crate::cli::commands::secondary::SecondaryCommand;
@@ -89,6 +90,14 @@ pub(crate) enum Command {
         #[command(subcommand)]
         subcommand: SecondaryCommand,
     },
+    /// Send DNS NOTIFY messages for selected zones and secondaries
+    #[command(after_help = "\
+Examples:
+  bindizr notify
+  bindizr notify --zone example.com
+  bindizr notify --zone example.com --secondary ns2
+  bindizr notify --zone example.com --bump-serial")]
+    Notify(NotifyArgs),
     /// Manage roles: the grants API tokens and TSIG keys act under
     Role {
         #[command(subcommand)]
@@ -104,7 +113,7 @@ pub(crate) enum Command {
         #[command(subcommand)]
         subcommand: TsigKeyCommand,
     },
-    /// Read the activity, access and transfer logs
+    /// Read the activity, access, transfer and synchronization logs
     Log {
         #[command(subcommand)]
         subcommand: LogCommand,
@@ -150,6 +159,7 @@ pub async fn execute() {
         Command::Zone { subcommand } => commands::zone::handle_command(subcommand).await,
         Command::Record { subcommand } => commands::record::handle_command(subcommand).await,
         Command::Secondary { subcommand } => commands::secondary::handle_command(subcommand).await,
+        Command::Notify(args) => commands::notify::handle_command(args).await,
         Command::Role { subcommand } => commands::role::handle_command(subcommand).await,
         Command::Token { subcommand } => commands::token::handle_command(subcommand).await,
         Command::TsigKey { subcommand } => commands::tsig_key::handle_command(subcommand).await,

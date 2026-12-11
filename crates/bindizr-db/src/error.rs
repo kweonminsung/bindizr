@@ -27,6 +27,10 @@ pub enum DatabaseError {
         #[source]
         source: TryFromIntError,
     },
+    #[error("invalid system value: {0}")]
+    SystemValue(#[source] serde_json::Error),
+    #[error("system job serial is exhausted")]
+    SystemSerialExhausted,
     #[error("pool timed out")]
     PoolTimedOut(#[source] sqlx::Error),
     /// Each names the setting an operator would fix.

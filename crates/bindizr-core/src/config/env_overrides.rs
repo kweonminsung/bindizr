@@ -178,6 +178,21 @@ impl Config {
         if let Some(value) = get_env("BINDIZR_ACCESS_LOG_MAX_DAYS")? {
             self.access_log.max_days = parse_env_value("BINDIZR_ACCESS_LOG_MAX_DAYS", &value)?;
         }
+        if let Some(value) = get_env("BINDIZR_SYNC_LOG_INTERVAL_SECS")? {
+            self.sync_log.interval_secs =
+                parse_env_value("BINDIZR_SYNC_LOG_INTERVAL_SECS", &value)?;
+        }
+        if let Some(value) = get_env("BINDIZR_SYNC_LOG_LAG_GRACE_SECS")? {
+            self.sync_log.lag_grace_secs =
+                parse_env_value("BINDIZR_SYNC_LOG_LAG_GRACE_SECS", &value)?;
+        }
+        if let Some(value) = get_env("BINDIZR_SYNC_LOG_FAILURE_THRESHOLD")? {
+            self.sync_log.failure_threshold =
+                parse_env_value("BINDIZR_SYNC_LOG_FAILURE_THRESHOLD", &value)?;
+        }
+        if let Some(value) = get_env("BINDIZR_SYNC_LOG_MAX_DAYS")? {
+            self.sync_log.max_days = parse_env_value("BINDIZR_SYNC_LOG_MAX_DAYS", &value)?;
+        }
         if let Some(value) = get_env("BINDIZR_TRANSFER_LOG_SAVE")? {
             self.transfer_log.save = parse_env_value("BINDIZR_TRANSFER_LOG_SAVE", &value)?;
         }

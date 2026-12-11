@@ -164,6 +164,10 @@ catalog_zone_name = {catalog_zone_name}
 {dns_tls}
 {dns_transfer}
 
+[sync_log]
+interval_secs = {sync_interval_secs}
+lag_grace_secs = {sync_lag_grace_secs}
+
 [dns.notify]
 batch_ms = {notify_batch_ms}
 retries = 0
@@ -176,6 +180,8 @@ tsig_required = {nsupdate_tsig_required}
 level = "error"
 "#,
         db_path.display(),
+        sync_interval_secs = options.sync_interval_secs,
+        sync_lag_grace_secs = options.sync_lag_grace_secs,
         notify_batch_ms = options.notify_batch_ms,
         notify_timeout_secs = options.notify_timeout_secs,
         authentication_required = options.authentication_required,

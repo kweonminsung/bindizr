@@ -203,7 +203,7 @@ impl TryFrom<String> for ActivityResult {
 }
 
 /// Selected identity fields for the operation's target.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema, FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, FromRow)]
 pub struct ActivityTarget {
     /// The named administrative entity, such as a role or secondary.
     #[sqlx(rename = "target_name")]
@@ -219,7 +219,7 @@ pub struct ActivityTarget {
 }
 
 /// A recorded operation result and its provenance.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema, FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
 pub struct ActivityLog {
     /// The database-assigned activity row ID.
     pub id: i64,

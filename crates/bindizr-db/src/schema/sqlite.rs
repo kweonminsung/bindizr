@@ -61,7 +61,7 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
         CREATE INDEX IF NOT EXISTS idx_records_zone_type ON records(zone_id, record_type);
         "#,
         r#"
-        CREATE TABLE IF NOT EXISTS zone_journal (
+        CREATE TABLE IF NOT EXISTS zone_record_changes (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             zone_id INTEGER NOT NULL,
             serial INTEGER NOT NULL,
@@ -80,10 +80,10 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
         );
         "#,
         r#"
-        CREATE INDEX IF NOT EXISTS idx_zone_serial ON zone_journal(zone_id, serial);
+        CREATE INDEX IF NOT EXISTS idx_zone_record_changes_serial ON zone_record_changes(zone_id, serial);
         "#,
         r#"
-        CREATE INDEX IF NOT EXISTS idx_zone_journal_created ON zone_journal(created_at);
+        CREATE INDEX IF NOT EXISTS idx_zone_record_changes_created ON zone_record_changes(created_at);
         "#,
         r#"
         CREATE TABLE IF NOT EXISTS zone_versions (
@@ -314,6 +314,48 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
         "#,
         r#"
         CREATE INDEX IF NOT EXISTS idx_dnssec_records_expires ON dnssec_records(expires_at, zone_id);
+        "#,
+        r#"
+        CREATE TABLE IF NOT EXISTS system (
+            name TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        "#,
+        r#"
+        CREATE TABLE IF NOT EXISTS sync_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            zone_id INTEGER NOT NULL,
+            secondary_id INTEGER NOT NULL,
+            zone_name TEXT NOT NULL,
+            first_observed_at DATETIME NOT NULL,
+            opened_at DATETIME,
+            checked_at DATETIME NOT NULL,
+            first_abnormal_at DATETIME NOT NULL,
+            round_serial BIGINT NOT NULL,
+            consecutive_failures BIGINT NOT NULL,
+            status VARCHAR(24) NOT NULL,
+            expected_serial BIGINT NOT NULL,
+            visible_serial BIGINT,
+            error TEXT,
+            notified_at DATETIME,
+            notify_result VARCHAR(24),
+            notify_error TEXT,
+            closed_at DATETIME,
+            close_reason VARCHAR(24),
+            recovered_serial BIGINT,
+            FOREIGN KEY (zone_id) REFERENCES zones(id) ON DELETE CASCADE,
+            FOREIGN KEY (secondary_id) REFERENCES secondaries(id) ON DELETE CASCADE
+        );
+        "#,
+        r#"
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_sync_log_active
+            ON sync_log(zone_id, secondary_id) WHERE closed_at IS NULL;
+        "#,
+        r#"
+        CREATE INDEX IF NOT EXISTS idx_sync_log_pair ON sync_log(zone_id, secondary_id, closed_at, id);
+        "#,
+        r#"
+        CREATE INDEX IF NOT EXISTS idx_sync_log_opened ON sync_log(opened_at, id);
         "#,
     ]
 }

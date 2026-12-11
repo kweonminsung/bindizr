@@ -233,7 +233,7 @@ pub async fn create_bulk(
 
     if !request.dry_run {
         cx.metrics().track_serial_bumps(1);
-        notify::notify_after_update(cx, &zone_name).await;
+        notify::send_after_commit(cx, &zone_name).await;
     }
 
     let notify_ms = time::elapsed_ms(started);

@@ -172,7 +172,7 @@ pub struct RecordSetKey {
 }
 
 /// Record contents without row identity, zone or creation time,
-/// used for journal replay and diffs.
+/// used to replay record changes and compute diffs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecordData {
     pub name: OwnerName,

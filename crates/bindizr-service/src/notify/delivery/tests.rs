@@ -11,6 +11,7 @@ use tokio::sync::{mpsc, watch};
 
 use super::*;
 use crate::authorization::Caller;
+use crate::notify::{self, NotifyScope};
 use crate::types::{CreateSecondaryRequest, CreateZoneRequest};
 use crate::zone;
 
@@ -96,8 +97,15 @@ async fn zone_notify_preserves_failure_causes_and_completes_other_requests() {
 
     let zone_name = ZoneName::parse("example.com").unwrap();
 
-    let error = send_zone_notify(&cx, &zone_name).await.unwrap_err();
-    let NotifyZoneError::TargetsFailed { failures } = &error else {
+    let error = notify::send_to_scope(
+        &cx,
+        &zone_name,
+        NotifyScope::All,
+        NotifyReplyRequirement::Completion,
+    )
+    .await
+    .unwrap_err();
+    let SendZoneError::TargetsFailed { failures } = &error else {
         panic!("unexpected NOTIFY failure: {error}");
     };
 
@@ -105,7 +113,7 @@ async fn zone_notify_preserves_failure_causes_and_completes_other_requests() {
     assert_eq!(failures[0].0, failed_address);
     assert!(matches!(
         &failures[0].1,
-        NotifyTargetError::Send(dns_client::notify::SendNotifyError::Response(
+        SendTargetError::Send(dns_client::notify::SendNotifyError::Response(
             ParseResponseError::Rcode {
                 rcode: OptRcode::SERVFAIL
             }
@@ -131,26 +139,30 @@ async fn zone_notify_preserves_failure_causes_and_completes_other_requests() {
     );
 
     let targets = secondary::resolve_enabled(&cx).await.unwrap();
-    let reports = send_notify_to_targets(&cx, &zone_name, &targets)
-        .await
-        .unwrap();
+    let reports = send_for_check(
+        &cx,
+        &zone_name,
+        &targets,
+        NotifyReplyRequirement::Completion,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(reports.len(), 2);
     assert_eq!(
-        reports
-            .iter()
-            .filter(|report| report.error.is_none())
-            .count(),
+        reports.iter().filter(|(_, result)| result.is_ok()).count(),
         1
     );
     assert_eq!(
         reports
             .iter()
-            .find(|report| report.address == failed_address)
+            .find(|(address, _)| *address == failed_address)
             .unwrap()
-            .error
-            .as_deref(),
-        Some(expected_message.as_str())
+            .1
+            .as_ref()
+            .unwrap_err()
+            .to_string(),
+        expected_message
     );
 
     for server in servers {
@@ -162,7 +174,7 @@ async fn zone_notify_preserves_failure_causes_and_completes_other_requests() {
 #[test]
 fn notify_resolution_error_exposes_original_cause() {
     let error =
-        NotifyTargetError::Resolve(Arc::new(dns_client::ResolveAddressError::NoAddresses).into());
+        SendTargetError::Resolve(Arc::new(dns_client::ResolveAddressError::NoAddresses).into());
     assert!(
         error
             .source()

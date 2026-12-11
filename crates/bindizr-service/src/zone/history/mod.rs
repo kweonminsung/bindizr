@@ -1,7 +1,7 @@
 //! Zone serial history: version listing, rewinding the records to a serial,
 //! and serial-based rollback.
 
-mod retention;
+mod prune;
 mod rewind;
 
 use std::collections::{HashMap, HashSet};
@@ -16,7 +16,7 @@ use bindizr_core::model::zone::Zone;
 use bindizr_core::model::zone_version::VersionFilter;
 use bindizr_db::LockLevel;
 use chrono::Utc;
-pub(crate) use retention::prune_by_zone_id;
+pub(crate) use prune::prune_by_zone_id_tx;
 
 use crate::authorization::Caller;
 use crate::error::ServiceError;
@@ -26,7 +26,7 @@ use crate::types::{
 };
 use crate::zone::diff;
 use crate::{
-    Context, Transaction, activity, dnssec, notify, pagination, record, serial, transaction, zone,
+    Context, Transaction, activity, notify, pagination, record, serial, transaction, zone,
 };
 
 /// Validate that a serial is diffable: only if it is the current serial or has a version.
@@ -318,21 +318,19 @@ pub async fn rollback(
         }
 
         // Restore metadata and records as a new version in this transaction.
-        bindizr_db::zone::update_tx(&mut tx, restored_zone.clone()).await?;
+        let restored_zone = zone::update_tx(&mut tx, restored_zone).await?;
 
-        // The SOA pair is journaled whatever else changed: a step with no
-        // journal row reads to IXFR as a gap, and every client across it would
+        // Store the SOA pair with the other changes so every serial has a step.
+        // Without a change row at that serial, IXFR treats it as a gap and must
         // fall back to AXFR.
-        let changes = zone::soa_replacement_changes(&zone, &restored_zone, new_serial)?;
-        bindizr_db::zone_change::create_many_tx(&mut tx, &changes).await?;
+        zone::record_soa_replacement_tx(&mut tx, &zone, &restored_zone).await?;
 
         record::delete_with_changes_tx(&mut tx, new_serial, &deletes).await?;
         record::create_with_changes_tx(&mut tx, new_serial, &to_insert).await?;
 
         // The restored user plane gets fresh signatures; old RRSIGs are
-        // never restored (derived journal rows are skipped on rewind).
-        dnssec::sign_zone_tx(&mut tx, &restored_zone, new_serial).await?;
-        zone::save_version_tx(&mut tx, &restored_zone, new_serial, caller.change_origin()).await?;
+        // never restored (derived changes are skipped on rewind).
+        zone::sign_and_save_version_tx(&mut tx, &restored_zone, caller.change_origin()).await?;
 
         activity::save_tx(
             &mut tx,
@@ -370,7 +368,7 @@ pub async fn rollback(
             response.summary.deleted
         );
 
-        notify::notify_after_update(cx, &zone_name).await;
+        notify::send_after_commit(cx, &zone_name).await;
     }
 
     Ok(response)

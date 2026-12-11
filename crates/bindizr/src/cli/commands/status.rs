@@ -23,7 +23,7 @@ pub(crate) async fn handle_command(output: OutputFormat) -> Result<(), CliError>
         outln!(
             "API: {} (authentication {})",
             status.api_url,
-            if status.api_authentication {
+            if status.api_authentication_required {
                 "on"
             } else {
                 "off"

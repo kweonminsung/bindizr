@@ -10,7 +10,9 @@ use bindizr_core::model::dnssec_policy::{
 };
 use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::zone::Zone;
-use bindizr_core::model::zone_change::{ChangeOperation, JournalRecordType, ZoneChange};
+use bindizr_core::model::zone_record_change::{
+    ChangeOperation, ChangeRecordType, ZoneRecordChange,
+};
 use bindizr_db::LockLevel;
 use chrono::Utc;
 
@@ -169,7 +171,7 @@ pub async fn enable(
 
     // Secondaries can fetch the signed view only after the transaction commits.
     if changed {
-        notify::notify_after_update(cx, zone_name).await;
+        notify::send_after_commit(cx, zone_name).await;
     }
 
     Ok(response)
@@ -317,7 +319,7 @@ pub async fn update_settings(
 
     // Only a policy move changes zone data; parent nameservers are not served.
     if changed {
-        notify::notify_after_update(cx, zone_name).await;
+        notify::send_after_commit(cx, zone_name).await;
     }
 
     Ok(response)
@@ -346,10 +348,10 @@ pub async fn disable(
         if ds_check == DsCheck::Probe {
             let delegation = dnssec::probe_delegation(cx, &signed).await?;
 
-            if !delegation.ds_key_tags.is_empty() {
+            if !delegation.ds_key_tags().is_empty() {
                 return Err(ServiceError::dnssec_ds_published(
                     &signed.zone.name,
-                    &delegation.ds_key_tags,
+                    delegation.ds_key_tags(),
                 ));
             }
         }
@@ -358,16 +360,16 @@ pub async fn disable(
 
         let new_serial = serial::generate_serial(Some(signed.zone.serial));
 
-        // Journal a DEL for every derived row; they carry wire RDATA, not
+        // Write a DEL change for every derived row; these changes carry wire RDATA, not
         // a value.
-        let changes: Vec<ZoneChange> = derived
+        let changes: Vec<ZoneRecordChange> = derived
             .iter()
-            .map(|record| ZoneChange {
+            .map(|record| ZoneRecordChange {
                 zone_id: signed.zone.id,
                 serial: new_serial,
                 operation: ChangeOperation::Delete,
                 record_name: record.name.clone(),
-                record_type: JournalRecordType::Derived(record.record_type),
+                record_type: ChangeRecordType::Derived(record.record_type),
                 record_value: None,
                 record_rdata: Some(record.rdata.clone()),
                 record_ttl: record.ttl,
@@ -375,7 +377,7 @@ pub async fn disable(
             })
             .collect();
 
-        bindizr_db::zone_change::create_many_tx(&mut tx, &changes).await?;
+        bindizr_db::zone_record_change::create_many_tx(&mut tx, &changes).await?;
         bindizr_db::dnssec_record::delete_by_zone_id_tx(&mut tx, signed.zone.id).await?;
         bindizr_db::dnssec_key::delete_by_zone_id_tx(&mut tx, signed.zone.id).await?;
         bindizr_db::dnssec_withdrawal::delete_tx(&mut tx, signed.zone.id).await?;
@@ -404,7 +406,7 @@ pub async fn disable(
 
     log::info!("event=dnssec_disable zone={zone_name}");
 
-    notify::notify_after_update(cx, zone_name).await;
+    notify::send_after_commit(cx, zone_name).await;
 
     Ok(MessageResponse {
         message: format!("DNSSEC disabled for zone '{zone_name}'"),
@@ -457,7 +459,7 @@ pub async fn sign(
     log::info!("event=dnssec_sign zone={zone_name}");
 
     if changed {
-        notify::notify_after_update(cx, zone_name).await;
+        notify::send_after_commit(cx, zone_name).await;
     }
 
     Ok(MessageResponse {

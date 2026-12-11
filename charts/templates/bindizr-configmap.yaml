@@ -89,6 +89,12 @@ data:
     save = "{{ .Values.bindizr.accessLog.save }}"
     max_days = {{ int64 .Values.bindizr.accessLog.maxDays }}
 
+    [sync_log]
+    interval_secs = {{ int64 .Values.bindizr.syncLog.intervalSecs }}
+    lag_grace_secs = {{ int64 .Values.bindizr.syncLog.lagGraceSecs }}
+    failure_threshold = {{ int64 .Values.bindizr.syncLog.failureThreshold }}
+    max_days = {{ int64 .Values.bindizr.syncLog.maxDays }}
+
     [transfer_log]
     save = "{{ .Values.bindizr.transferLog.save }}"
     max_days = {{ int64 .Values.bindizr.transferLog.maxDays }}

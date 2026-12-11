@@ -9,7 +9,7 @@ use bindizr_db::LockLevel;
 use crate::authorization::Caller;
 use crate::error::ServiceError;
 use crate::types::{SecondaryResponse, UpdateSecondaryRequest};
-use crate::{Context, activity, secondary, transaction, tsig_key};
+use crate::{Context, activity, secondary, sync, transaction, tsig_key};
 
 /// Change a secondary's address, enabled flag, or NOTIFY key; an empty
 /// key name sends NOTIFY unsigned again.
@@ -98,34 +98,34 @@ pub async fn update(
             notify_tsig_key_change,
         ]);
 
-        let secondary = bindizr_db::secondary::update_tx(
-            &mut tx,
-            Secondary {
-                address: address.clone(),
-                enabled,
-                notify_tsig_key_id: match &notify_tsig_key {
-                    Some(tsig_key) => tsig_key.as_ref().map(|tsig_key| tsig_key.id),
-                    None => secondary.notify_tsig_key_id,
-                },
-                ..secondary
+        let candidate = Secondary {
+            address: address.clone(),
+            enabled,
+            notify_tsig_key_id: match &notify_tsig_key {
+                Some(tsig_key) => tsig_key.as_ref().map(|tsig_key| tsig_key.id),
+                None => secondary.notify_tsig_key_id,
             },
-        )
-        .await
-        .map_err(|error| {
-            // The UNIQUE(address) backstop for the pre-check above.
-            if error.is_unique_violation() {
-                ServiceError::secondary_conflict(format!(
-                    "secondary with address '{address}' already exists"
-                ))
-            } else if error.is_foreign_key_violation()
-                && let Some(Some(tsig_key)) = &notify_tsig_key
-            {
-                // The NOTIFY key went between its lookup and this update.
-                ServiceError::tsig_key_not_found(&tsig_key.name)
-            } else {
-                error.into()
-            }
-        })?;
+            ..secondary.clone()
+        };
+
+        sync::withdraw_on_secondary_update_tx(&mut tx, &secondary, &candidate).await?;
+        let secondary = bindizr_db::secondary::update_tx(&mut tx, candidate)
+            .await
+            .map_err(|error| {
+                // The UNIQUE(address) backstop for the pre-check above.
+                if error.is_unique_violation() {
+                    ServiceError::secondary_conflict(format!(
+                        "secondary with address '{address}' already exists"
+                    ))
+                } else if error.is_foreign_key_violation()
+                    && let Some(Some(tsig_key)) = &notify_tsig_key
+                {
+                    // The NOTIFY key went between its lookup and this update.
+                    ServiceError::tsig_key_not_found(&tsig_key.name)
+                } else {
+                    error.into()
+                }
+            })?;
 
         // The response names the key on the row this transaction writes.
         let notify_tsig_key_name = match (notify_tsig_key, secondary.notify_tsig_key_id) {

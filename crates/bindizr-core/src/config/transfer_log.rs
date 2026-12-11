@@ -1,4 +1,4 @@
-//! Transfer log selection and retention.
+//! Transfer log selection and age limit.
 
 use std::fmt;
 use std::str::FromStr;

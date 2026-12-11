@@ -13,7 +13,7 @@ use chrono::Utc;
 use crate::authorization::Caller;
 use crate::change::ChangeOrigin;
 use crate::error::ServiceError;
-use crate::types::{ActivityLogFilter, PaginatedResponse};
+use crate::types::{ActivityLogEntryResponse, ActivityLogFilter, PaginatedResponse};
 use crate::{
     Context, Transaction, dnssec_policy, pagination, record, role, secondary, text, token,
     tsig_key, zone,
@@ -146,14 +146,16 @@ pub async fn list(
     cx: &Context,
     caller: &Caller,
     filter: &ActivityLogFilter,
-) -> Result<PaginatedResponse<ActivityLog>, ServiceError> {
+) -> Result<PaginatedResponse<ActivityLogEntryResponse>, ServiceError> {
     caller.authorize_action(Action::LogRead)?;
 
     let filter = normalize_filter(filter)?;
     let total = bindizr_db::activity_log::count_by_filter(cx.db(), &filter).await?;
     let logs = bindizr_db::activity_log::list_by_filter(cx.db(), &filter).await?;
     Ok(pagination::build_paginated_response(
-        logs,
+        logs.into_iter()
+            .map(ActivityLogEntryResponse::from)
+            .collect(),
         filter.limit,
         filter.offset,
         total,
@@ -174,7 +176,7 @@ fn normalize_filter(
             "unknown activity entity '{entity}'"
         )));
     }
-    let operation = text::parse_optional::<ActivityOperation>(filter.operation.as_deref())?;
+    let operation = text::parse_optional_filter::<ActivityOperation>(filter.operation.as_deref())?;
     let name = text::trim_optional(filter.name.as_deref())
         .map(|name| {
             match entity
@@ -215,7 +217,7 @@ fn normalize_filter(
     Ok(bindizr_db::activity_log::ActivityLogFilter {
         entity,
         operation,
-        result: text::parse_optional::<ActivityResult>(filter.result.as_deref())?,
+        result: text::parse_optional_filter::<ActivityResult>(filter.result.as_deref())?,
         name,
         zone_name: zone_name.map(|zone_name| zone_name.to_string()),
         record_name,

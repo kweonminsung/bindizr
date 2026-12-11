@@ -24,7 +24,7 @@ rejected and the current configuration stays active.
 
 | Settings | Reload behavior |
 | --- | --- |
-| `[logging]`, `[history]`, `[activity_log]`, `[access_log]`, `[transfer_log]`, and `[dns]` except the settings below | Reloadable |
+| `[logging]`, `[history]`, `[activity_log]`, `[access_log]`, `[transfer_log]`, `[sync_log]`, and `[dns]` except the settings below | Reloadable |
 | `[api]`, `[database]`, `[dns.tls]`, `dns.listen_addr`, `dns.listen_port`, `dns.catalog_zone_name`, `dns.tcp_max_connections` | Restart required |
 | The certificate and key files `[api.tls]` and `[dns.tls]` name | Re-read on reload, so a renewed pair serves without a restart; the paths stay fixed |
 
@@ -111,8 +111,8 @@ file_path = "/var/lib/bindizr/bindizr.db"
 # expire = 3600000              # SOA expire
 # minimum_ttl = 86400           # SOA minimum (negative-caching TTL)
 
-[history]                     # Zone versions: diff and rollback, and incremental updates to secondaries
-# max_days = 365              # Days kept; older versions are pruned by the scheduler pass (0 = forever)
+[history]                     # Zone versions and record changes for diff, rollback, and IXFR
+# max_days = 365              # Days kept (0 = forever)
 
 # The logs read with `bindizr log <subject>` and GET /logs/<subject>; [logging] below is Bindizr's own output
 [activity_log]                   # Committed DNS and management operations and their recorded results
@@ -121,6 +121,12 @@ file_path = "/var/lib/bindizr/bindizr.db"
 [access_log]                  # The API requests and nsupdates answered, denied, or failed
 # save = "all"                # all | denied | none; denied keeps 401/403, TSIG rejections and REFUSED alone
 # max_days = 30               # Days kept (0 = forever)
+
+[sync_log]                    # Secondary synchronization failures and recoveries
+# interval_secs = 60          # Seconds from the end of one SOA check round to the next (0 = pause)
+# lag_grace_secs = 300        # Seconds a serial mismatch must persist before it is logged (0 = first mismatch)
+# failure_threshold = 3       # Log an incident after this many consecutive failed SOA checks (minimum 1)
+# max_days = 90               # Days to retain a log entry after it closes (0 = keep indefinitely)
 
 [transfer_log]                # The zone transfers each client was answered
 # save = "all"                # all | unserved | none; unserved keeps refusals and failures alone
@@ -181,7 +187,7 @@ A variable is `BINDIZR_` plus the key's path in upper case with `_` for `.`:
 | `BINDIZR_DNS_LISTEN_PORT` | `dns.listen_port` | |
 | `BINDIZR_DNS_CATALOG_ZONE_NAME` | `dns.catalog_zone_name` | every secondary names the same zone in its own configuration |
 | `BINDIZR_DNS_NSUPDATE_TSIG_REQUIRED` | `dns.nsupdate.tsig_required` | `true` or `false`; `false` is testing only; see [nsupdate](cli/nsupdate.md#unsigned-requests) |
-| `BINDIZR_DNS_SCHEDULER_INTERVAL_SECS` | `dns.scheduler_interval_secs` | `0` runs no scheduler pass on this instance |
+| `BINDIZR_DNS_SCHEDULER_INTERVAL_SECS` | `dns.scheduler_interval_secs` | `0` disables DNSSEC, zone history, and log maintenance on this instance |
 | `BINDIZR_DNS_NOTIFY_BATCH_MS` | `dns.notify.batch_ms` | see [Batching NOTIFY](configuration/advanced.md#batching-notify) |
 | `BINDIZR_DNS_NOTIFY_RETRIES` | `dns.notify.retries` | |
 | `BINDIZR_DNS_NOTIFY_TIMEOUT_SECS` | `dns.notify.timeout_secs` | also bounds the SOA probes of `zone status` and the parent-NS queries of `dnssec check-ds` |
@@ -199,10 +205,14 @@ A variable is `BINDIZR_` plus the key's path in upper case with `_` for `.`:
 | `BINDIZR_DNS_ZONE_DEFAULTS_RETRY` | `dns.zone_defaults.retry` | |
 | `BINDIZR_DNS_ZONE_DEFAULTS_EXPIRE` | `dns.zone_defaults.expire` | |
 | `BINDIZR_DNS_ZONE_DEFAULTS_MINIMUM_TTL` | `dns.zone_defaults.minimum_ttl` | |
-| `BINDIZR_HISTORY_MAX_DAYS` | `history.max_days` | `0` keeps zone versions forever |
+| `BINDIZR_HISTORY_MAX_DAYS` | `history.max_days` | `0` keeps zone versions and record changes forever |
 | `BINDIZR_ACTIVITY_LOG_MAX_DAYS` | `activity_log.max_days` | `0` keeps the activity log forever |
 | `BINDIZR_ACCESS_LOG_SAVE` | `access_log.save` | `all`, `denied`, or `none` |
 | `BINDIZR_ACCESS_LOG_MAX_DAYS` | `access_log.max_days` | `0` keeps the access log forever |
+| `BINDIZR_SYNC_LOG_INTERVAL_SECS` | `sync_log.interval_secs` | `0` pauses SOA monitoring |
+| `BINDIZR_SYNC_LOG_LAG_GRACE_SECS` | `sync_log.lag_grace_secs` | `0` logs the first serial mismatch |
+| `BINDIZR_SYNC_LOG_FAILURE_THRESHOLD` | `sync_log.failure_threshold` | Minimum `1` consecutive failed SOA check |
+| `BINDIZR_SYNC_LOG_MAX_DAYS` | `sync_log.max_days` | `0` keeps closed incidents forever |
 | `BINDIZR_TRANSFER_LOG_SAVE` | `transfer_log.save` | `all`, `unserved`, or `none` |
 | `BINDIZR_TRANSFER_LOG_MAX_DAYS` | `transfer_log.max_days` | `0` keeps the transfer log forever |
 | `BINDIZR_LOGGING_LEVEL` | `logging.level` | `error`, `warn`, `info`, `debug`, or `trace` |
@@ -221,3 +231,20 @@ and take effect on the next NOTIFY or transfer — see
 
 When to batch NOTIFY and how to size the transfer cache is in
 [Advanced Configuration](configuration/advanced.md).
+
+## Periodic maintenance
+
+Replicas sharing a database coordinate four independent jobs in the `system`
+table. DNSSEC, zone history, and log maintenance use `dns.scheduler_interval_secs`.
+SOA monitoring uses `sync_log.interval_secs`. Use the same intervals and
+`max_days` values across replicas participating in the same job.
+
+## Secondary sync monitoring
+
+Each enabled secondary uses the same grace period. The maintenance scheduler
+prunes closed incidents even when SOA monitoring is paused.
+
+Daemons sharing a database run one monitoring round at a time. A stopped
+worker's lease expires after 45 seconds. The next round begins after the
+configured interval has elapsed since the last round completed. The Helm values
+for these settings are under `bindizr.syncLog`.

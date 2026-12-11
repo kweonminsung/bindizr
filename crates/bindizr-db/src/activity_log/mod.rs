@@ -68,11 +68,16 @@ pub async fn count_by_filter(db: &Db, filter: &ActivityLogFilter) -> Result<u64,
 }
 
 /// Prune activity log rows before the cutoff.
-pub async fn prune_older_than(db: &Db, cutoff: DateTime<Utc>) -> Result<u64, DatabaseError> {
-    match &db.0 {
-        Backend::MySql(pool) => mysql::activity_log::prune_older_than(pool, cutoff).await,
-        Backend::Postgres(pool) => postgres::activity_log::prune_older_than(pool, cutoff).await,
-        Backend::Sqlite(pool) => sqlite::activity_log::prune_older_than(pool, cutoff).await,
+pub async fn prune_older_than_tx(
+    tx: &mut Transaction<'_>,
+    cutoff: DateTime<Utc>,
+) -> Result<u64, DatabaseError> {
+    match &mut tx.0 {
+        TransactionKind::MySql(tx) => mysql::activity_log::prune_older_than_tx(tx, cutoff).await,
+        TransactionKind::Postgres(tx) => {
+            postgres::activity_log::prune_older_than_tx(tx, cutoff).await
+        }
+        TransactionKind::Sqlite(tx) => sqlite::activity_log::prune_older_than_tx(tx, cutoff).await,
     }
 }
 

@@ -33,10 +33,10 @@ same message from the same socket, so an acknowledgement that arrives after
 `timeout_secs` still counts. A signed NOTIFY ignores an unsigned reply or one
 that fails verification, logging it at `warn` while it keeps waiting (RFC
 8945, Section 5.4); the key name, secret or algorithm the secondary holds is
-then what to check. `zone notify` for all zones and `POST /notify` send the
-zones concurrently. Sixteen zones may prepare keys and addresses at a time;
-acknowledgement waits do not hold those slots. Active transactions to the
-same address share a UDP socket, with distinct IDs assigned before signing.
+then what to check. With the zone selector omitted, `bindizr notify` and
+`POST /notify` send the zones concurrently. Sixteen zones may prepare keys and
+addresses at a time. Acknowledgement waits do not hold those slots. Active
+transactions to the same address share a UDP socket, with distinct IDs assigned before signing.
 
 ## Sizing the transfer cache
 
@@ -51,6 +51,6 @@ costs depend on the record contents:
 
 The default of 500,000 records is about 64 MiB of plain address records, more
 where large `TXT` values or a signed zone's derived records dominate. Watch
-`bindizr_zone_cache_records` against the limit and
-`bindizr_zone_cache_evictions_total`: evictions rising beside a low hit ratio in
-`bindizr_zone_cache_lookups_total` mean the working set does not fit.
+`bindizr_transfer_cache_records` against the limit and
+`bindizr_transfer_cache_evictions_total`: evictions rising beside a low hit ratio in
+`bindizr_transfer_cache_lookups_total` mean the working set does not fit.

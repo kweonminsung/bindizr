@@ -52,6 +52,10 @@ pub async fn create(
         // walkable; a policy that did not choose is not opted into that.
         None => DnssecDenial::Nsec3,
     };
+    let key_layout = request
+        .key_layout
+        .parse()
+        .map_err(ServiceError::invalid_input)?;
     let signature_validity_days = request.signature_validity_days.unwrap_or(14);
     let signature_refresh_days = request.signature_refresh_days.unwrap_or(5);
     let zsk_lifetime_days = request.zsk_lifetime_days.unwrap_or(0);
@@ -83,7 +87,7 @@ pub async fn create(
                 name: name.clone(),
                 algorithm,
                 denial,
-                key_layout: request.key_layout,
+                key_layout,
                 signature_validity_days: timings.signature_validity_days,
                 signature_refresh_days: timings.signature_refresh_days,
                 zsk_lifetime_days: timings.zsk_lifetime_days,

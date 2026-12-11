@@ -31,7 +31,7 @@ pub(crate) struct ListZoneVersionsQuery {
     limit: Option<u32>,
     /// Number of versions to skip.
     offset: Option<u64>,
-    /// Include past serials with only derived DNSSEC changes. By default these are hidden; the current serial and serials without journal entries remain visible.
+    /// Include past serials with only derived DNSSEC changes. By default these are hidden; the current serial and serials without recorded changes remain visible.
     #[serde(default)]
     include_signer_only_versions: bool,
 }
@@ -89,7 +89,7 @@ pub(crate) struct ZoneVersionParams {
         path = "/zones/{name}/versions/{serial}",
         tag = "Zone",
         summary = "Get the zone state captured at a version serial",
-        description = "Returns the version's SOA fields together with the zone's records at that serial, reconstructed from the journal.",
+        description = "Returns the version's SOA fields together with the zone's records at that serial, reconstructed from the record change history.",
         params(
             ("name" = String, Path, description = "The name of the DNS zone."),
             ("serial" = inline(Serial), Path, description = "The version serial to inspect.")

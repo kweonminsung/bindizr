@@ -1,79 +1,101 @@
-//! Propagate committed changes by NOTIFY, inline or batched by `queue` per `dns.notify.batch_ms`.
+//! Manual and post-commit NOTIFY requests and their DNS delivery.
 
-pub mod queue;
-mod send;
+mod delivery;
+mod manual;
+mod queue;
 
 use std::sync::Arc;
 
 use bindizr_core::dns::name::ZoneName;
-pub(crate) use send::{NotifyZoneError, send_notify_to_targets, send_zone_notify};
+use bindizr_core::model::secondary::Secondary;
+use delivery::SendZoneError;
+pub(crate) use delivery::send_for_check;
+pub use manual::send;
+pub use queue::{NotifyJob, NotifyWorker, spawn};
 use thiserror::Error;
 use tokio::task::JoinSet;
 
+use crate::dns_client::notify::NotifyReplyRequirement;
 use crate::error::ServiceError;
-use crate::{Context, zone};
+use crate::{Context, secondary, zone};
 
 /// Bound key/address preparation without occupying slots while waiting for ACKs.
 pub(crate) const CONCURRENT_PREPARATIONS: usize = 16;
 
-/// Which zones a NOTIFY round covers.
+/// Select every enabled resource or one named resource.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NotifyTarget<'a> {
+pub enum NotifyScope<T> {
     All,
-    Zone(&'a ZoneName),
+    One(T),
+}
+
+/// The zone and secondary scopes of a manual NOTIFY request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotifyTarget<'a> {
+    pub zones: NotifyScope<&'a ZoneName>,
+    pub secondaries: NotifyScope<&'a str>,
+}
+
+impl NotifyTarget<'_> {
+    /// All enabled zones and all enabled secondaries.
+    pub const ALL: Self = Self {
+        zones: NotifyScope::All,
+        secondaries: NotifyScope::All,
+    };
+}
+
+/// The zone names selected by a single-zone request or a batch.
+enum Zones<'a> {
+    One(&'a ZoneName),
+    Many(Vec<ZoneName>),
 }
 
 /// Why a NOTIFY round did not reach every secondary.
 #[derive(Debug, Error)]
-pub(crate) enum NotifyError {
+enum SendError {
     #[error(transparent)]
     Service(#[from] ServiceError),
     #[error(transparent)]
-    Zone(#[from] NotifyZoneError),
+    Zone(#[from] SendZoneError),
     /// All zones whose NOTIFY failed, when all were sent.
     #[error("NOTIFY failed for {}", failures.iter().map(|(zone_name, error)| format!("{zone_name}: {error}")).collect::<Vec<_>>().join("; "))]
     Zones {
-        failures: Vec<(String, NotifyZoneError)>,
+        failures: Vec<(String, SendZoneError)>,
     },
 }
 
-impl From<NotifyError> for ServiceError {
+impl From<SendError> for ServiceError {
     /// Report a post-commit NOTIFY failure as an internal error, keeping it as
     /// source; the requester cannot repair secondaries.
-    fn from(error: NotifyError) -> Self {
+    fn from(error: SendError) -> Self {
         match error {
-            NotifyError::Service(error) => error,
+            SendError::Service(error) => error,
             other => Self::internal_with_source(other.to_string(), other),
         }
     }
 }
 
-/// Notify one zone or all enabled zones and aggregate failures.
-pub(crate) async fn send_notify(
+/// Send the selected zones to the selected secondaries.
+async fn dispatch(
     cx: &Arc<Context>,
-    target: NotifyTarget<'_>,
-) -> Result<(), NotifyError> {
-    match target {
-        NotifyTarget::All => {
-            let zones = zone::list_enabled(cx).await?;
-            send_zone_notifies(cx, zones.into_iter().map(|zone| zone.name)).await
+    zones: Zones<'_>,
+    secondaries: NotifyScope<Secondary>,
+    requirement: NotifyReplyRequirement,
+) -> Result<(), SendError> {
+    let zone_names = match zones {
+        Zones::One(zone_name) => {
+            return Ok(send_to_scope(cx, zone_name, secondaries, requirement).await?);
         }
-        NotifyTarget::Zone(zone_name) => Ok(send::send_zone_notify(cx, zone_name).await?),
-    }
-}
-
-/// Announce the selected zones concurrently and return their failures together.
-pub(crate) async fn send_zone_notifies(
-    cx: &Arc<Context>,
-    zone_names: impl IntoIterator<Item = ZoneName>,
-) -> Result<(), NotifyError> {
+        Zones::Many(zone_names) => zone_names,
+    };
     let mut failures = Vec::new();
     let mut tasks = JoinSet::new();
 
     for zone_name in zone_names {
         let cx = cx.clone();
+        let secondaries = secondaries.clone();
         tasks.spawn(async move {
-            let result = send::send_zone_notify(&cx, &zone_name).await;
+            let result = send_to_scope(&cx, &zone_name, secondaries, requirement).await;
             (zone_name.to_string(), result)
         });
     }
@@ -90,18 +112,49 @@ pub(crate) async fn send_zone_notifies(
     if failures.is_empty() {
         Ok(())
     } else {
-        Err(NotifyError::Zones { failures })
+        Err(SendError::Zones { failures })
     }
+}
+
+/// Select the secondaries for one zone and send using the caller's reply criterion.
+async fn send_to_scope(
+    cx: &Context,
+    zone_name: &ZoneName,
+    secondaries: NotifyScope<Secondary>,
+    requirement: NotifyReplyRequirement,
+) -> Result<(), SendZoneError> {
+    let secondaries = match secondaries {
+        NotifyScope::One(secondary) => vec![secondary],
+        NotifyScope::All => {
+            // The virtual catalog is always served.
+            if zone_name != &cx.config().dns.catalog_zone_name
+                && zone::find_served_by_name(cx, zone_name).await?.is_none()
+            {
+                log::info!("Skipping NOTIFY for zone {zone_name}: not served");
+                return Ok(());
+            }
+            log::info!("Sending NOTIFY for zone: {zone_name}");
+            secondary::list_enabled(cx).await?
+        }
+    };
+    delivery::send_to(cx, zone_name, secondaries, requirement).await
 }
 
 /// Send NOTIFY after commit, queued when batching is enabled and inline otherwise.
 /// Log failures without failing the committed write.
-pub(crate) async fn notify_after_update(cx: &Context, zone_name: &ZoneName) {
+pub(crate) async fn send_after_commit(cx: &Context, zone_name: &ZoneName) {
     if cx.config().dns.notify.batch_ms > 0 && cx.enqueue_notify(zone_name) {
         return;
     }
 
-    if let Err(error) = send::send_zone_notify(cx, zone_name).await {
+    if let Err(error) = send_to_scope(
+        cx,
+        zone_name,
+        NotifyScope::All,
+        NotifyReplyRequirement::Completion,
+    )
+    .await
+    {
         if error.is_server_fault() {
             log::error!("Failed to send NOTIFY for zone {zone_name}: {error:?}");
         } else {

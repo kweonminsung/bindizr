@@ -19,8 +19,7 @@ use bindizr_db::error::DatabaseError;
 use bindizr_service::access::AccessLogWorker;
 use bindizr_service::context::ReloadConfigError;
 use bindizr_service::error::{ErrorCode, ServiceError};
-use bindizr_service::notify::queue;
-use bindizr_service::notify::queue::NotifyWorker;
+use bindizr_service::notify::{self, NotifyWorker};
 use bindizr_service::scheduler::SchedulerWorker;
 use bindizr_service::{Context, access, scheduler, token, zone};
 use chrono::Utc;
@@ -271,7 +270,7 @@ async fn run(
         }
     }
 
-    let notify_worker = queue::spawn(cx.clone(), notify_rx);
+    let notify_worker = notify::spawn(cx.clone(), notify_rx);
     let access_log_worker = access::spawn(cx.clone(), access_rx);
     let scheduler_worker = scheduler::spawn(cx.clone(), period_rx);
     let shutdown = Shutdown::new();

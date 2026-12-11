@@ -70,7 +70,7 @@ impl TryFrom<&ZoneVersion> for ZoneVersionResponse {
     }
 }
 
-/// A record rewound from the zone's journal, named as the record
+/// A record rewound from the zone's change history, named as the record
 /// listing names it; unlike stored records it has no database id.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct VersionRecordResponse {

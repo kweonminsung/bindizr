@@ -57,7 +57,7 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
         );
         "#,
         r#"
-        CREATE TABLE IF NOT EXISTS zone_journal (
+        CREATE TABLE IF NOT EXISTS zone_record_changes (
             id INT PRIMARY KEY AUTO_INCREMENT,
             zone_id INT NOT NULL,
             serial BIGINT NOT NULL,
@@ -73,8 +73,8 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
             CHECK ((derived = TRUE AND record_value IS NULL AND record_rdata IS NOT NULL)
                 OR (derived = FALSE AND record_value IS NOT NULL AND record_rdata IS NULL)),
             FOREIGN KEY (zone_id) REFERENCES zones(id) ON DELETE CASCADE,
-            INDEX idx_zone_serial (zone_id, serial),
-            INDEX idx_zone_journal_created (created_at)
+            INDEX idx_zone_record_changes_serial (zone_id, serial),
+            INDEX idx_zone_record_changes_created (created_at)
         );
         "#,
         r#"
@@ -273,6 +273,42 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
             FOREIGN KEY (zone_id) REFERENCES zones(id) ON DELETE CASCADE,
             INDEX idx_dnssec_records_zone (zone_id),
             INDEX idx_dnssec_records_expires (expires_at, zone_id)
+        );
+        "#,
+        r#"
+        CREATE TABLE IF NOT EXISTS `system` (
+            name VARCHAR(64) PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        "#,
+        r#"
+        CREATE TABLE IF NOT EXISTS sync_log (
+            id BIGINT PRIMARY KEY AUTO_INCREMENT,
+            zone_id INTEGER NOT NULL,
+            secondary_id INTEGER NOT NULL,
+            zone_name VARCHAR(1024) COLLATE utf8mb4_bin NOT NULL,
+            first_observed_at DATETIME(6) NOT NULL,
+            opened_at DATETIME(6),
+            checked_at DATETIME(6) NOT NULL,
+            first_abnormal_at DATETIME(6) NOT NULL,
+            round_serial BIGINT NOT NULL,
+            consecutive_failures BIGINT NOT NULL,
+            status VARCHAR(24) NOT NULL,
+            expected_serial BIGINT NOT NULL,
+            visible_serial BIGINT,
+            error TEXT,
+            notified_at DATETIME(6),
+            notify_result VARCHAR(24),
+            notify_error TEXT,
+            closed_at DATETIME(6),
+            close_reason VARCHAR(24),
+            recovered_serial BIGINT,
+            active_pair BOOLEAN GENERATED ALWAYS AS (CASE WHEN closed_at IS NULL THEN TRUE END) STORED,
+            UNIQUE KEY uq_sync_log_active (zone_id, secondary_id, active_pair),
+            INDEX idx_sync_log_pair (zone_id, secondary_id, closed_at, id),
+            INDEX idx_sync_log_opened (opened_at, id),
+            FOREIGN KEY (zone_id) REFERENCES zones(id) ON DELETE CASCADE,
+            FOREIGN KEY (secondary_id) REFERENCES secondaries(id) ON DELETE CASCADE
         );
         "#,
     ]

@@ -10,7 +10,7 @@ use crate::{Context, activity, dnssec, serial, transaction, zone};
 
 /// Advance a named zone's serial for a manual NOTIFY and save its signed version atomically.
 /// Report whether the locked zone was still enabled and could be bumped.
-pub(super) async fn bump_zone_serial(
+pub(crate) async fn bump_serial_for_notify(
     cx: &Context,
     caller: &Caller,
     zone_name: &ZoneName,
@@ -27,14 +27,13 @@ pub(super) async fn bump_zone_serial(
 
         let new_serial = serial::generate_serial(Some(zone.serial));
 
-        // The bump's SOA pair is its only journal row, so IXFR can step across
+        // The bump stores the SOA pair as change rows so IXFR can step across
         // it rather than read a gap and answer AXFR.
         let bumped = Zone {
             serial: new_serial,
             ..zone.clone()
         };
-        let changes = zone::soa_replacement_changes(&zone, &bumped, new_serial)?;
-        bindizr_db::zone_change::create_many_tx(&mut tx, &changes).await?;
+        zone::record_soa_replacement_tx(&mut tx, &zone, &bumped).await?;
 
         // The SOA rdata carries the serial, so its signature must follow
         // every bump — forced ones included.

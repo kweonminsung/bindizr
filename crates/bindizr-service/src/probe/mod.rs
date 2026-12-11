@@ -7,45 +7,44 @@ use std::time::Duration;
 use bindizr_core::dns::Serial;
 use bindizr_core::dns::name::ZoneName;
 use bindizr_core::model::secondary::Secondary;
+use bindizr_core::model::sync::SecondaryStatus;
 use tokio::task::JoinSet;
 
 use crate::dns_client::soa::{ProbeSoaError, SoaProbe};
 use crate::error::ServiceError;
 use crate::secondary::SecondaryTarget;
-use crate::types::{SecondaryStatus, SecondaryStatusResponse, TransferLogResponse};
+use crate::types::{SecondaryStatusResponse, TransferLogResponse};
 use crate::{Context, dns_client, secondary, transfer};
 
-/// Classify SOA results; failed probes are unreachable, incomparable serials reachable.
+/// Classify a completed SOA probe against the serial served by Bindizr.
+pub(crate) fn classify_soa(expected: Option<Serial>, visible: Option<Serial>) -> SecondaryStatus {
+    match (expected, visible) {
+        (_, None) => SecondaryStatus::Unreachable,
+        (Some(expected), Some(visible)) if visible == expected => SecondaryStatus::InSync,
+        (Some(expected), Some(visible)) if visible.is_newer_than(expected) => {
+            SecondaryStatus::Ahead
+        }
+        (Some(expected), Some(visible)) if expected.is_newer_than(visible) => {
+            SecondaryStatus::Lagging
+        }
+        // RFC 1982, Section 3.2 leaves half-range distances unordered.
+        (_, Some(_)) => SecondaryStatus::Reachable,
+    }
+}
+
+/// Assemble the status report from a completed probe.
 fn build_secondary_status(
     address: String,
     expected_serial: Option<Serial>,
     result: Result<Serial, ProbeSoaError>,
 ) -> SecondaryStatusResponse {
-    match result {
-        Ok(visible) => {
-            let status = match expected_serial {
-                Some(expected) if visible == expected => SecondaryStatus::InSync,
-                Some(expected) if visible.is_newer_than(expected) => SecondaryStatus::Ahead,
-                Some(expected) if expected.is_newer_than(visible) => SecondaryStatus::Lagging,
-                // RFC 1982, Section 3.2: half-range distances have no ordering.
-                Some(_) => SecondaryStatus::Reachable,
-                None => SecondaryStatus::Reachable,
-            };
-            SecondaryStatusResponse {
-                address,
-                status,
-                visible_serial: Some(visible),
-                error: None,
-                last_transfer: None,
-            }
-        }
-        Err(error) => SecondaryStatusResponse {
-            address,
-            status: SecondaryStatus::Unreachable,
-            visible_serial: None,
-            error: Some(error.to_string()),
-            last_transfer: None,
-        },
+    let visible_serial = result.as_ref().ok().copied();
+    SecondaryStatusResponse {
+        address,
+        status: classify_soa(expected_serial, visible_serial),
+        visible_serial,
+        error: result.err().map(|error| error.to_string()),
+        last_transfer: None,
     }
 }
 
@@ -93,11 +92,11 @@ pub(crate) async fn probe_targets(
         let index = target_indices[&id];
         let target = &targets[index];
         let status = match result {
-            Ok((_, Ok(probe))) => {
+            Ok((_, probe)) => {
+                let probe = probe?;
                 let status = build_secondary_status(probe.address, expected_serial, probe.serial);
                 attach_last_transfer(cx, zone_name, status, &target.client_ips()).await?
             }
-            Ok((_, Err(error))) => return Err(error),
             Err(error) => SecondaryStatusResponse {
                 address: target.secondary.address.to_string(),
                 status: SecondaryStatus::Unreachable,
@@ -138,7 +137,7 @@ pub(crate) async fn probe_target(
 }
 
 /// Probe the request's addresses or report its original resolution failure.
-async fn probe_resolved(
+pub(crate) async fn probe_resolved(
     zone_name: &ZoneName,
     target: &SecondaryTarget,
     timeout: Duration,
