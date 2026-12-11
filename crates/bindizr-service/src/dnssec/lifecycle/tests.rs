@@ -47,7 +47,7 @@ fn policy_move_accepts_timing_changes() {
     let current = policy(1, "default");
     let mut target = policy(2, "long-lived");
     target.signature_validity_days = Days::try_from(30).unwrap();
-    target.zsk_lifetime_days = Days::try_from(90).unwrap();
+    target.signature_refresh_days = Days::try_from(10).unwrap();
 
     validate_policy_move(&zone(), &current, &target).unwrap();
 }

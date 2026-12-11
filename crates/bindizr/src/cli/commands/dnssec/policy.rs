@@ -44,8 +44,7 @@ them rebuilds the zone's key set; the day counts stay editable with
         /// Re-sign when a signature has fewer than this many days left (default 5)
         #[arg(long, value_name = "DAYS")]
         signature_refresh_days: Option<u32>,
-        /// Days an active ZSK may sign before the scheduler rolls it (0, the
-        /// default, disables scheduled rolls)
+        /// Days before scheduled ZSK rollover in a split policy (default 0 disables it)
         #[arg(long, value_name = "DAYS")]
         zsk_lifetime_days: Option<u32>,
         /// Output format
@@ -86,8 +85,7 @@ them rebuilds the zone's key set; the day counts stay editable with
         /// Re-sign when a signature has fewer than this many days left
         #[arg(long, value_name = "DAYS")]
         signature_refresh_days: Option<u32>,
-        /// Days an active ZSK may sign before the scheduler rolls it (0
-        /// disables scheduled rolls)
+        /// Days before scheduled ZSK rollover in a split policy (0 disables it)
         #[arg(long, value_name = "DAYS")]
         zsk_lifetime_days: Option<u32>,
         /// Output format

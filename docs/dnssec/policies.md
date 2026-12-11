@@ -39,7 +39,8 @@ Also `GET`/`POST /dnssec-policies` and `GET`/`PUT`/`DELETE
 
 `zsk_lifetime_days`
 :   Roll the ZSK of split-key zones automatically once it has signed this
-    long; 0 (the default) disables scheduled rolls.
+    long. A positive value requires `key_layout=split`. The default of 0
+    disables scheduled rolls.
 
 The algorithm, denial mode, and key layout are fixed once a policy exists
 (move a zone to another policy to change them);

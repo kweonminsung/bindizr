@@ -34,8 +34,8 @@ pub struct CreateDnssecPolicyRequest {
     /// 5); must be below the validity.
     #[schema(example = 5)]
     pub signature_refresh_days: Option<u32>,
-    /// Days an active ZSK may sign before the scheduler rolls it; 0 (the
-    /// default) disables scheduled rolls.
+    /// Days before starting a scheduled ZSK rollover. A positive value
+    /// requires `key_layout=split`. The default of 0 disables scheduled rolls.
     #[schema(example = 90)]
     pub zsk_lifetime_days: Option<u32>,
 }
@@ -55,6 +55,8 @@ pub struct UpdateDnssecPolicyRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(example = 7)]
     pub signature_refresh_days: Option<u32>,
+    /// Days before starting a scheduled ZSK rollover. A positive value
+    /// requires a split-key policy. Set 0 to disable scheduled rolls.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(example = 90)]
     pub zsk_lifetime_days: Option<u32>,

@@ -183,7 +183,7 @@ paths:
       tags:
       - DNSSEC
       summary: Edit a DNSSEC policy's timing
-      description: 'Edits the policy''s signature validity, re-sign threshold, and scheduled ZSK lifetime; an omitted field keeps its value. The algorithm, denial mode, and key layout cannot change: move zones to another policy instead. Zones under the policy pick the new values up on their next signing pass or scheduler scan.'
+      description: Edits the policy's signature validity, re-sign threshold, and scheduled ZSK lifetime. Omitted fields keep their values. A positive ZSK lifetime requires a split-key policy. The algorithm, denial mode, and key layout are fixed. Zones under the policy pick up the new values on their next signing pass or scheduler scan.
       operationId: update_dnssec_policy
       parameters:
       - name: name
@@ -5163,8 +5163,8 @@ components:
           - 'null'
           format: int32
           description: |-
-            Days an active ZSK may sign before the scheduler rolls it; 0 (the
-            default) disables scheduled rolls.
+            Days before starting a scheduled ZSK rollover. A positive value
+            requires `key_layout=split`. The default of 0 disables scheduled rolls.
           example: 90
           minimum: 0
     CreateRecordRequest:
@@ -7880,6 +7880,9 @@ components:
           - integer
           - 'null'
           format: int32
+          description: |-
+            Days before starting a scheduled ZSK rollover. A positive value
+            requires a split-key policy. Set 0 to disable scheduled rolls.
           example: 90
           minimum: 0
     UpdateDnssecSettingsRequest:

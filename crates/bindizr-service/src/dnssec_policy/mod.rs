@@ -5,7 +5,7 @@
 use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult};
 use bindizr_core::model::dnssec_key::DnssecAlgorithm;
 use bindizr_core::model::dnssec_policy::{
-    DEFAULT_DNSSEC_POLICY_NAME, Days, DnssecDenial, DnssecPolicy, PolicyId,
+    DEFAULT_DNSSEC_POLICY_NAME, Days, DnssecDenial, DnssecKeyLayout, DnssecPolicy, PolicyId,
 };
 use bindizr_core::model::role_grant::Action;
 use bindizr_db::LockLevel;
@@ -60,6 +60,7 @@ pub async fn create(
     let signature_refresh_days = request.signature_refresh_days.unwrap_or(5);
     let zsk_lifetime_days = request.zsk_lifetime_days.unwrap_or(0);
     let timings = validate_timings(
+        key_layout,
         signature_validity_days,
         signature_refresh_days,
         zsk_lifetime_days,
@@ -206,6 +207,7 @@ pub async fn update(
             .zsk_lifetime_days
             .unwrap_or(policy.zsk_lifetime_days.as_days());
         let timings = validate_timings(
+            policy.key_layout,
             signature_validity_days,
             signature_refresh_days,
             zsk_lifetime_days,
@@ -345,6 +347,7 @@ struct SigningTimings {
 /// Validate signing timings, requiring refresh below validity so the scheduler
 /// does not re-sign on every pass.
 fn validate_timings(
+    key_layout: DnssecKeyLayout,
     signature_validity_days: u32,
     signature_refresh_days: u32,
     zsk_lifetime_days: u32,
@@ -368,6 +371,11 @@ fn validate_timings(
         return Err(ServiceError::invalid_input(format!(
             "signature_refresh_days ({signature_refresh_days}) must be less than signature_validity_days ({signature_validity_days})"
         )));
+    }
+    if key_layout == DnssecKeyLayout::Csk && zsk_lifetime_days > 0 {
+        return Err(ServiceError::invalid_input(
+            "a positive zsk_lifetime_days requires the split key layout",
+        ));
     }
     if zsk_lifetime_days > MAX_ZSK_LIFETIME_DAYS {
         return Err(ServiceError::invalid_input(format!(
