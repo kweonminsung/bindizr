@@ -15,7 +15,7 @@ COMPOSE_INSPECT_TIMEOUT_SECS = 10.0
 
 
 def run(cmd: list[str], check: bool = True, capture: bool = True,
-        timeout: float | None = None) -> subprocess.CompletedProcess:
+        timeout: float | None = None, env: dict[str, str] | None = None) -> subprocess.CompletedProcess:
     """Run a command with optional output capture and exit-status checking."""
     return subprocess.run(
         cmd,
@@ -24,6 +24,7 @@ def run(cmd: list[str], check: bool = True, capture: bool = True,
         stdout=subprocess.PIPE if capture else None,
         stderr=subprocess.PIPE if capture else None,
         timeout=timeout,
+        env=env,
     )
 
 
@@ -45,7 +46,7 @@ class Compose:
         self.file = Path(file)
         self.project = project
         self._started = False
-        self.env = env or {}
+        self._env = {**os.environ, **(env or {})}
         self.files = [self.file]
         arm_override = self.file.with_name("compose.arm.yml")
 
@@ -72,7 +73,7 @@ class Compose:
         # Even an unsuccessful `up` can have created some resources.
         self._started = True
         result = await process.run(
-            *cmd, stdout=None, stderr=None, timeout=None, env={**os.environ, **self.env}, own_process_group=True,
+            *cmd, stdout=None, stderr=None, timeout=None, env=self._env, own_process_group=True,
         )
         result.check_returncode()
 
@@ -104,8 +105,8 @@ class Compose:
         # All profiles, so `down` also removes the optional database and
         # secondary services and their volumes. A profile missing here leaves
         # its containers running into the next system's run.
-        env = {**os.environ, **self.env}
-        profiles = ["mysql", "postgres", *self.env.get("COMPOSE_PROFILES", "").split(",")]
+        env = self._env.copy()
+        profiles = ["mysql", "postgres", *env.get("COMPOSE_PROFILES", "").split(",")]
         env["COMPOSE_PROFILES"] = ",".join(dict.fromkeys(profile for profile in profiles if profile))
         result = await process.run(
             *self._build_command_prefix(), "down", "-v", "--remove-orphans",
@@ -118,7 +119,7 @@ class Compose:
         """Collect recent output from a Compose service."""
         result = run(
             self._build_command_prefix() + ["logs", "--tail", str(tail), service],
-            check=False, timeout=COMPOSE_INSPECT_TIMEOUT_SECS,
+            check=False, timeout=COMPOSE_INSPECT_TIMEOUT_SECS, env=self._env,
         )
         return (result.stdout or "") + (result.stderr or "")
 
@@ -126,7 +127,7 @@ class Compose:
         """Resolve a Compose service name to its running container ID."""
         result = run(
             self._build_command_prefix() + ["ps", "-q", service],
-            timeout=COMPOSE_INSPECT_TIMEOUT_SECS,
+            timeout=COMPOSE_INSPECT_TIMEOUT_SECS, env=self._env,
         )
         container_id = (result.stdout or "").strip()
         return container_id or None
