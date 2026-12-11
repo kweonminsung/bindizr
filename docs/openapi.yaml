@@ -183,7 +183,7 @@ paths:
       tags:
       - DNSSEC
       summary: Edit a DNSSEC policy's timing
-      description: Edits the policy's signature validity, re-sign threshold, and scheduled ZSK lifetime. Omitted fields keep their values. A positive ZSK lifetime requires a split-key policy. The algorithm, denial mode, and key layout are fixed. Zones under the policy pick up the new values on their next signing pass or scheduler scan.
+      description: Edits the policy's signature validity and re-sign threshold. Omitted fields keep their values. The algorithm, denial mode, and key layout are fixed. Zones under the policy pick up the new values on their next signing pass or scheduler scan.
       operationId: update_dnssec_policy
       parameters:
       - name: name
@@ -5158,16 +5158,6 @@ components:
           description: Days a new signature stays valid (default 14).
           example: 14
           minimum: 0
-        zsk_lifetime_days:
-          type:
-          - integer
-          - 'null'
-          format: int32
-          description: |-
-            Days before starting a scheduled ZSK rollover. A positive value
-            requires `key_layout=split`. The default of 0 disables scheduled rolls.
-          example: 90
-          minimum: 0
     CreateRecordRequest:
       type: object
       description: Request body for creating a record in a named zone.
@@ -5727,7 +5717,6 @@ components:
       - key_layout
       - signature_validity_days
       - signature_refresh_days
-      - zsk_lifetime_days
       - created_at
       properties:
         algorithm:
@@ -5759,12 +5748,6 @@ components:
           type: integer
           format: int32
           example: 14
-          minimum: 0
-        zsk_lifetime_days:
-          type: integer
-          format: int32
-          description: 0 disables scheduled ZSK rollovers.
-          example: 0
           minimum: 0
     DnssecRecordType:
       type: string
@@ -6415,7 +6398,6 @@ components:
             - key_layout
             - signature_validity_days
             - signature_refresh_days
-            - zsk_lifetime_days
             - created_at
             properties:
               algorithm:
@@ -6447,12 +6429,6 @@ components:
                 type: integer
                 format: int32
                 example: 14
-                minimum: 0
-              zsk_lifetime_days:
-                type: integer
-                format: int32
-                description: 0 disables scheduled ZSK rollovers.
-                example: 0
                 minimum: 0
         pagination:
           $ref: '#/components/schemas/PaginationResponse'
@@ -7875,16 +7851,6 @@ components:
           - 'null'
           format: int32
           example: 30
-          minimum: 0
-        zsk_lifetime_days:
-          type:
-          - integer
-          - 'null'
-          format: int32
-          description: |-
-            Days before starting a scheduled ZSK rollover. A positive value
-            requires a split-key policy. Set 0 to disable scheduled rolls.
-          example: 90
           minimum: 0
     UpdateDnssecSettingsRequest:
       type: object

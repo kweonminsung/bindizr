@@ -14,8 +14,8 @@ pub(crate) async fn create_tx(
 
     let result = sqlx::query(
         r#"
-        INSERT INTO dnssec_policies (name, algorithm, denial, key_layout, signature_validity_days, signature_refresh_days, zsk_lifetime_days, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO dnssec_policies (name, algorithm, denial, key_layout, signature_validity_days, signature_refresh_days, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         "#,
     )
     .bind(&policy.name)
@@ -24,7 +24,6 @@ pub(crate) async fn create_tx(
     .bind(policy.key_layout.as_str())
     .bind(policy.signature_validity_days)
     .bind(policy.signature_refresh_days)
-    .bind(policy.zsk_lifetime_days)
     .bind(now)
     .execute(&mut **tx)
     .await?;
@@ -41,7 +40,7 @@ pub(crate) async fn get_tx(
     policy_id: PolicyId,
 ) -> Result<Option<DnssecPolicy>, DatabaseError> {
     let policy = sqlx::query_as::<_, DnssecPolicy>(
-        "SELECT id, name, algorithm, denial, key_layout, signature_validity_days, signature_refresh_days, zsk_lifetime_days, created_at FROM dnssec_policies WHERE id = ?",
+        "SELECT id, name, algorithm, denial, key_layout, signature_validity_days, signature_refresh_days, created_at FROM dnssec_policies WHERE id = ?",
     )
     .bind(policy_id)
     .fetch_optional(&mut **tx)
@@ -58,7 +57,7 @@ pub(crate) async fn get_by_name(
     let mut connection = pool.acquire().await?;
 
     let policy = sqlx::query_as::<_, DnssecPolicy>(
-        "SELECT id, name, algorithm, denial, key_layout, signature_validity_days, signature_refresh_days, zsk_lifetime_days, created_at FROM dnssec_policies WHERE name = ?",
+        "SELECT id, name, algorithm, denial, key_layout, signature_validity_days, signature_refresh_days, created_at FROM dnssec_policies WHERE name = ?",
     )
     .bind(name)
     .fetch_optional(&mut *connection)
@@ -74,7 +73,7 @@ pub(crate) async fn get_by_name_tx(
     lock_level: LockLevel,
 ) -> Result<Option<DnssecPolicy>, DatabaseError> {
     let policy = sqlx::query_as::<_, DnssecPolicy>(AssertSqlSafe(format!(
-        "SELECT id, name, algorithm, denial, key_layout, signature_validity_days, signature_refresh_days, zsk_lifetime_days, created_at FROM dnssec_policies WHERE name = ?{}",
+        "SELECT id, name, algorithm, denial, key_layout, signature_validity_days, signature_refresh_days, created_at FROM dnssec_policies WHERE name = ?{}",
         lock_level.clause(),
     )))
     .bind(name)
@@ -93,13 +92,12 @@ pub(crate) async fn update_tx(
     sqlx::query(
         r#"
         UPDATE dnssec_policies
-        SET signature_validity_days = ?, signature_refresh_days = ?, zsk_lifetime_days = ?
+        SET signature_validity_days = ?, signature_refresh_days = ?
         WHERE id = ?
         "#,
     )
     .bind(policy.signature_validity_days)
     .bind(policy.signature_refresh_days)
-    .bind(policy.zsk_lifetime_days)
     .bind(policy.id)
     .execute(&mut **tx)
     .await?;
@@ -131,7 +129,7 @@ pub(crate) async fn list_all(
 
     let policies = sqlx::query_as::<_, DnssecPolicy>(
         r#"
-        SELECT id, name, algorithm, denial, key_layout, signature_validity_days, signature_refresh_days, zsk_lifetime_days, created_at
+        SELECT id, name, algorithm, denial, key_layout, signature_validity_days, signature_refresh_days, created_at
         FROM dnssec_policies
         ORDER BY name
         LIMIT ?

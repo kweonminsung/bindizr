@@ -14,7 +14,6 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
             key_layout VARCHAR(5) NOT NULL DEFAULT 'csk',
             signature_validity_days INT NOT NULL,
             signature_refresh_days INT NOT NULL,
-            zsk_lifetime_days INT NOT NULL DEFAULT 0,
             created_at DATETIME NOT NULL
         );
         "#,
@@ -328,8 +327,8 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
 pub(crate) fn default_policy_seed() -> &'static str {
     r#"
     INSERT INTO dnssec_policies (name, algorithm, denial, key_layout, signature_validity_days,
-        signature_refresh_days, zsk_lifetime_days, created_at)
-    SELECT 'default', 13, 'nsec3', 'csk', 14, 5, 0, ? FROM DUAL
+        signature_refresh_days, created_at)
+    SELECT 'default', 13, 'nsec3', 'csk', 14, 5, ? FROM DUAL
     WHERE NOT EXISTS (SELECT 1 FROM dnssec_policies WHERE name = 'default');
     "#
 }

@@ -121,7 +121,7 @@ pub(crate) async fn get_dnssec_policy(
         path = "/dnssec-policies/{name}",
         tag = "DNSSEC",
         summary = "Edit a DNSSEC policy's timing",
-        description = "Edits the policy's signature validity, re-sign threshold, and scheduled ZSK lifetime. Omitted fields keep their values. A positive ZSK lifetime requires a split-key policy. The algorithm, denial mode, and key layout are fixed. Zones under the policy pick up the new values on their next signing pass or scheduler scan.",
+        description = "Edits the policy's signature validity and re-sign threshold. Omitted fields keep their values. The algorithm, denial mode, and key layout are fixed. Zones under the policy pick up the new values on their next signing pass or scheduler scan.",
         params(
             ("name" = String, Path, description = "The name of the DNSSEC policy.")
         ),

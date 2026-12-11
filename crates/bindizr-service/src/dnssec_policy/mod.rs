@@ -5,7 +5,7 @@
 use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult};
 use bindizr_core::model::dnssec_key::DnssecAlgorithm;
 use bindizr_core::model::dnssec_policy::{
-    DEFAULT_DNSSEC_POLICY_NAME, Days, DnssecDenial, DnssecKeyLayout, DnssecPolicy, PolicyId,
+    DEFAULT_DNSSEC_POLICY_NAME, Days, DnssecDenial, DnssecPolicy, PolicyId,
 };
 use bindizr_core::model::role_grant::Action;
 use bindizr_db::LockLevel;
@@ -22,9 +22,6 @@ use crate::{Context, activity, pagination, text, transaction};
 /// RFC 1982 serial arithmetic is only unambiguous while expiration -
 /// inception stays under 2^31 seconds (RFC 4034, Section 3.1.5).
 const MAX_SIGNATURE_VALIDITY_DAYS: u32 = 24855;
-
-/// Cap on scheduled-roll lifetimes: a typo must not park a ZSK for decades.
-const MAX_ZSK_LIFETIME_DAYS: u32 = 3650;
 
 /// Longest policy name, in characters.
 const MAX_POLICY_NAME_LEN: usize = 64;
@@ -58,13 +55,7 @@ pub async fn create(
         .map_err(ServiceError::invalid_input)?;
     let signature_validity_days = request.signature_validity_days.unwrap_or(14);
     let signature_refresh_days = request.signature_refresh_days.unwrap_or(5);
-    let zsk_lifetime_days = request.zsk_lifetime_days.unwrap_or(0);
-    let timings = validate_timings(
-        key_layout,
-        signature_validity_days,
-        signature_refresh_days,
-        zsk_lifetime_days,
-    )?;
+    let timings = validate_timings(signature_validity_days, signature_refresh_days)?;
 
     // Friendly pre-check; the UNIQUE(name) backstop covers the race.
     if bindizr_db::dnssec_policy::get_by_name(cx.db(), &name)
@@ -91,7 +82,6 @@ pub async fn create(
                 key_layout,
                 signature_validity_days: timings.signature_validity_days,
                 signature_refresh_days: timings.signature_refresh_days,
-                zsk_lifetime_days: timings.zsk_lifetime_days,
                 created_at: Utc::now(),
             },
         )
@@ -111,13 +101,12 @@ pub async fn create(
             ActivityResult::Changed,
             activity::named_target(&policy.name),
             Some(format!(
-                "algorithm {}, denial {}, key_layout {}, signature_validity_days {}, signature_refresh_days {}, zsk_lifetime_days {}",
+                "algorithm {}, denial {}, key_layout {}, signature_validity_days {}, signature_refresh_days {}",
                 policy.algorithm,
                 policy.denial,
                 policy.key_layout.as_str(),
                 policy.signature_validity_days,
-                policy.signature_refresh_days,
-                policy.zsk_lifetime_days
+                policy.signature_refresh_days
             )),
             caller.change_origin(),
         )
@@ -203,15 +192,7 @@ pub async fn update(
         let signature_refresh_days = request
             .signature_refresh_days
             .unwrap_or(policy.signature_refresh_days.as_days());
-        let zsk_lifetime_days = request
-            .zsk_lifetime_days
-            .unwrap_or(policy.zsk_lifetime_days.as_days());
-        let timings = validate_timings(
-            policy.key_layout,
-            signature_validity_days,
-            signature_refresh_days,
-            zsk_lifetime_days,
-        )?;
+        let timings = validate_timings(signature_validity_days, signature_refresh_days)?;
 
         let detail = activity::join_changes([
             activity::changed(
@@ -224,11 +205,6 @@ pub async fn update(
                 policy.signature_refresh_days,
                 timings.signature_refresh_days,
             ),
-            activity::changed(
-                "zsk_lifetime_days",
-                policy.zsk_lifetime_days,
-                timings.zsk_lifetime_days,
-            ),
         ]);
 
         let policy = bindizr_db::dnssec_policy::update_tx(
@@ -236,7 +212,6 @@ pub async fn update(
             DnssecPolicy {
                 signature_validity_days: timings.signature_validity_days,
                 signature_refresh_days: timings.signature_refresh_days,
-                zsk_lifetime_days: timings.zsk_lifetime_days,
                 ..policy
             },
         )
@@ -341,16 +316,13 @@ pub(crate) fn normalize_name(value: &str) -> Result<String, ServiceError> {
 struct SigningTimings {
     signature_validity_days: Days,
     signature_refresh_days: Days,
-    zsk_lifetime_days: Days,
 }
 
 /// Validate signing timings, requiring refresh below validity so the scheduler
 /// does not re-sign on every pass.
 fn validate_timings(
-    key_layout: DnssecKeyLayout,
     signature_validity_days: u32,
     signature_refresh_days: u32,
-    zsk_lifetime_days: u32,
 ) -> Result<SigningTimings, ServiceError> {
     if signature_validity_days == 0 {
         return Err(ServiceError::invalid_input(
@@ -372,23 +344,12 @@ fn validate_timings(
             "signature_refresh_days ({signature_refresh_days}) must be less than signature_validity_days ({signature_validity_days})"
         )));
     }
-    if key_layout == DnssecKeyLayout::Csk && zsk_lifetime_days > 0 {
-        return Err(ServiceError::invalid_input(
-            "a positive zsk_lifetime_days requires the split key layout",
-        ));
-    }
-    if zsk_lifetime_days > MAX_ZSK_LIFETIME_DAYS {
-        return Err(ServiceError::invalid_input(format!(
-            "zsk_lifetime_days must be at most {MAX_ZSK_LIFETIME_DAYS}"
-        )));
-    }
 
     let days = |value: u32| Days::try_from(value).map_err(ServiceError::invalid_input);
 
     Ok(SigningTimings {
         signature_validity_days: days(signature_validity_days)?,
         signature_refresh_days: days(signature_refresh_days)?,
-        zsk_lifetime_days: days(zsk_lifetime_days)?,
     })
 }
 

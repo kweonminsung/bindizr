@@ -20,7 +20,7 @@ pub(crate) enum DnssecPolicyCommand {
     #[command(after_help = "\
 Examples:
   bindizr dnssec policy create strict --algorithm ed25519
-  bindizr dnssec policy create split --key-layout split --zsk-lifetime-days 90
+  bindizr dnssec policy create split --key-layout split
 
 --algorithm, --denial and --key-layout are fixed at creation, because changing
 them rebuilds the zone's key set; the day counts stay editable with
@@ -44,9 +44,6 @@ them rebuilds the zone's key set; the day counts stay editable with
         /// Re-sign when a signature has fewer than this many days left (default 5)
         #[arg(long, value_name = "DAYS")]
         signature_refresh_days: Option<u32>,
-        /// Days before scheduled ZSK rollover in a split policy (default 0 disables it)
-        #[arg(long, value_name = "DAYS")]
-        zsk_lifetime_days: Option<u32>,
         /// Output format
         #[arg(short, long, value_enum, default_value_t = OutputFormat::Table)]
         output: OutputFormat,
@@ -85,9 +82,6 @@ them rebuilds the zone's key set; the day counts stay editable with
         /// Re-sign when a signature has fewer than this many days left
         #[arg(long, value_name = "DAYS")]
         signature_refresh_days: Option<u32>,
-        /// Days before scheduled ZSK rollover in a split policy (0 disables it)
-        #[arg(long, value_name = "DAYS")]
-        zsk_lifetime_days: Option<u32>,
         /// Output format
         #[arg(short, long, value_enum, default_value_t = OutputFormat::Table)]
         output: OutputFormat,
@@ -116,7 +110,6 @@ pub(crate) async fn handle_command(subcommand: DnssecPolicyCommand) -> Result<()
             key_layout,
             signature_validity_days,
             signature_refresh_days,
-            zsk_lifetime_days,
             output,
         } => {
             let response = client::send_command::<SingleDnssecPolicyResponse>(
@@ -127,7 +120,6 @@ pub(crate) async fn handle_command(subcommand: DnssecPolicyCommand) -> Result<()
                     key_layout: key_layout.unwrap_or_default().as_str().to_string(),
                     signature_validity_days,
                     signature_refresh_days,
-                    zsk_lifetime_days,
                 }),
             )
             .await?;
@@ -157,7 +149,6 @@ pub(crate) async fn handle_command(subcommand: DnssecPolicyCommand) -> Result<()
             name,
             signature_validity_days,
             signature_refresh_days,
-            zsk_lifetime_days,
             output,
         } => {
             let response = client::send_command::<SingleDnssecPolicyResponse>(
@@ -166,7 +157,6 @@ pub(crate) async fn handle_command(subcommand: DnssecPolicyCommand) -> Result<()
                     request: UpdateDnssecPolicyRequest {
                         signature_validity_days,
                         signature_refresh_days,
-                        zsk_lifetime_days,
                     },
                 },
             )

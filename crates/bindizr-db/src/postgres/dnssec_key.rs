@@ -1,5 +1,5 @@
 use bindizr_core::dns::Ttl;
-use bindizr_core::model::dnssec_key::{DnssecKey, DnssecKeyId, DnssecKeyRole, DnssecKeyState};
+use bindizr_core::model::dnssec_key::{DnssecKey, DnssecKeyId, DnssecKeyState};
 use bindizr_core::model::zone::ZoneId;
 use chrono::{DateTime, Utc};
 use sqlx::{Pool, Postgres, Row, Transaction};
@@ -83,37 +83,6 @@ pub(crate) async fn list_by_state_eligible_before(
     .await?;
 
     Ok(keys)
-}
-
-/// List zones whose keys exceeded their policy's ZSK lifetime in `state` and
-/// `role`. A zero lifetime disables scheduled rollover.
-pub(crate) async fn list_zone_ids_by_role_and_state_entered_beyond_zsk_lifetime(
-    pool: &Pool<Postgres>,
-    role: DnssecKeyRole,
-    state: DnssecKeyState,
-    cutoff: DateTime<Utc>,
-) -> Result<Vec<ZoneId>, DatabaseError> {
-    let mut connection = pool.acquire().await?;
-
-    let zone_ids = sqlx::query_scalar::<_, ZoneId>(
-        r#"
-        SELECT DISTINCT k.zone_id
-        FROM dnssec_keys k
-        JOIN zones z ON z.id = k.zone_id
-        JOIN dnssec_policies p ON p.id = z.dnssec_policy_id
-        WHERE k.role = $1 AND k.state = $2
-          AND p.zsk_lifetime_days > 0
-          AND k.state_changed_at < $3 - make_interval(days => p.zsk_lifetime_days)
-        ORDER BY k.zone_id
-        "#,
-    )
-    .bind(role.as_str())
-    .bind(state.as_str())
-    .bind(cutoff)
-    .fetch_all(&mut *connection)
-    .await?;
-
-    Ok(zone_ids)
 }
 
 /// Count DNSSEC keys in the requested lifecycle state.

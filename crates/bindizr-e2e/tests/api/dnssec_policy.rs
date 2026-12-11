@@ -31,8 +31,7 @@ async fn dnssec_policy_supports_create_read_update_and_delete() {
                 "denial": "nsec3",
                 "key_layout": "split",
                 "signature_validity_days": 21,
-                "signature_refresh_days": 7,
-                "zsk_lifetime_days": 90
+                "signature_refresh_days": 7
             })),
         )
         .await;
@@ -47,7 +46,6 @@ async fn dnssec_policy_supports_create_read_update_and_delete() {
     assert_eq!(policy["key_layout"], "split");
     assert_eq!(policy["signature_validity_days"], 21);
     assert_eq!(policy["signature_refresh_days"], 7);
-    assert_eq!(policy["zsk_lifetime_days"], 90);
 
     let (status, body) = app
         .send_request(
@@ -101,7 +99,6 @@ async fn dnssec_policy_supports_create_read_update_and_delete() {
     assert_eq!(policy["signature_validity_days"], 30);
     assert_eq!(policy["signature_refresh_days"], 7);
     assert_eq!(policy["algorithm"], "ed25519");
-    assert_eq!(policy["zsk_lifetime_days"], 90);
 
     // A refresh window at least as long as the validity would re-sign on
     // every scheduler pass.
@@ -156,53 +153,6 @@ async fn dnssec_policy_supports_create_read_update_and_delete() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["dnssec_policy"]["name"], "default");
     assert_eq!(body["dnssec_policy"]["builtin"], true);
-}
-
-/// Verify that API policy writes reject a positive ZSK lifetime for CSK policies.
-#[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
-async fn dnssec_policy_writes_reject_positive_zsk_lifetime_for_csk() {
-    let app = TestApp::start().await;
-    let name = format!("{}-combined", app.namespace());
-    let policies = "/dnssec-policies";
-    let path = format!("{policies}/{name}");
-    let (status, body) = app
-        .send_request(
-            Method::POST,
-            policies,
-            Some(json!({ "name": name, "zsk_lifetime_days": 30 })),
-        )
-        .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(body["code"], "INVALID_INPUT");
-
-    let (status, body) = app
-        .send_request(
-            Method::POST,
-            policies,
-            Some(json!({ "name": name, "zsk_lifetime_days": 0 })),
-        )
-        .await;
-    assert_eq!(status, StatusCode::CREATED, "{body}");
-    assert_eq!(body["dnssec_policy"]["key_layout"], "csk");
-    assert_eq!(body["dnssec_policy"]["zsk_lifetime_days"], 0);
-
-    let (status, body) = app
-        .send_request(
-            Method::PUT,
-            &path,
-            Some(json!({ "zsk_lifetime_days": 30, "signature_validity_days": 21 })),
-        )
-        .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(body["code"], "INVALID_INPUT");
-
-    let (status, body) = app
-        .send_request(Method::PUT, &path, Some(json!({ "zsk_lifetime_days": 0 })))
-        .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["dnssec_policy"]["signature_validity_days"], 14);
-    assert_eq!(body["dnssec_policy"]["zsk_lifetime_days"], 0);
 }
 
 /// Verify that an assigned DNSSEC policy becomes deletable after DNSSEC is disabled.

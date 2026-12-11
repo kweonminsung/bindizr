@@ -105,9 +105,6 @@ pub struct DnssecPolicy {
     /// Re-sign when a signature has fewer than this many days left; always
     /// below `signature_validity_days`.
     pub signature_refresh_days: Days,
-    /// Days an active ZSK may sign before the scheduler rolls it; 0 disables
-    /// scheduled rolls.
-    pub zsk_lifetime_days: Days,
     pub created_at: DateTime<Utc>,
 }
 

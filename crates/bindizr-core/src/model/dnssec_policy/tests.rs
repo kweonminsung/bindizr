@@ -39,7 +39,6 @@ fn policy(signature_validity_days: u32, signature_refresh_days: u32) -> DnssecPo
         key_layout: DnssecKeyLayout::Csk,
         signature_validity_days: Days::try_from(signature_validity_days).unwrap(),
         signature_refresh_days: Days::try_from(signature_refresh_days).unwrap(),
-        zsk_lifetime_days: Days::try_from(0).unwrap(),
         created_at: Utc::now(),
     }
 }

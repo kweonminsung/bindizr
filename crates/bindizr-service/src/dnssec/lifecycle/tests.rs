@@ -36,7 +36,6 @@ fn policy(policy_id: i32, name: &str) -> DnssecPolicy {
         key_layout: DnssecKeyLayout::Csk,
         signature_validity_days: Days::try_from(14).unwrap(),
         signature_refresh_days: Days::try_from(5).unwrap(),
-        zsk_lifetime_days: Days::try_from(0).unwrap(),
         created_at: Utc::now(),
     }
 }

@@ -45,17 +45,6 @@ async fn apply_due_dnssec(
     }
 
     if !run.is_cancelled() {
-        failed |= apply_zones(
-            cx,
-            run,
-            notifies,
-            ZoneMaintenance::StartZskRollover,
-            maintenance::list_due_zsk_rollover(cx).await,
-        )
-        .await;
-    }
-
-    if !run.is_cancelled() {
         match maintenance::list_due_promotions(cx).await {
             Ok((zsks, sep_keys)) => {
                 failed |=
@@ -100,7 +89,6 @@ async fn apply_zones(
 ) -> bool {
     let (operation, message) = match action {
         ZoneMaintenance::Resign => ("signature refresh", "failed to sign zone"),
-        ZoneMaintenance::StartZskRollover => ("ZSK rollover", "failed to start key rollover"),
         ZoneMaintenance::PromoteZsks => ("ZSK promotion", "failed to advance key rollover"),
         ZoneMaintenance::PromoteSepKeys => ("SEP key promotion", "failed to advance key rollover"),
         ZoneMaintenance::PruneRetiredKeys => {
