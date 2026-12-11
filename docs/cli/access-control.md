@@ -234,16 +234,15 @@ Zone versions still support comparing and rolling back DNS data.
 
 ```bash
 bindizr log activity --result changed
-bindizr log activity --entity token --name cluster-a
+bindizr log activity --operation token.create --name cluster-a
 bindizr log activity --operation record.create --zone example.com --since 7d
 bindizr log activity --sort target --order asc
 ```
 
-Use `GET /logs/activity` for the same paged listing. Filter by `entity`,
-`operation`, `result`, `name`, `zone_name`, `record_name`, `record_type`,
-`since`, or `until`. The `entity` filter selects an operation group, and
-`name` matches the target or zone name. Sort by `created_at` (when the activity was recorded),
-`operation`, or `target`.
+Use `GET /logs/activity` for the same paged listing. Filter by `operation`,
+`result`, `name`, `zone_name`, `record_name`, `record_type`, `since`, or `until`.
+`name` matches the target or zone name. Sort by `created_at` (when the activity
+was recorded), `operation`, or `target`.
 
 The HTTP response includes an `operations` array with the canonical operation
 names for filters. An empty page still includes this array.

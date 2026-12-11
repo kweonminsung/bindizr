@@ -176,15 +176,13 @@ async fn activity_log_records_management_changes_with_their_actor() {
     }
 
     let expected_operations = [
-        ("token", token_name.as_str(), vec!["token.create"]),
-        ("tsig_key", tsig_key_name.as_str(), vec!["tsig_key.create"]),
+        (token_name.as_str(), vec!["token.create"]),
+        (tsig_key_name.as_str(), vec!["tsig_key.create"]),
         (
-            "secondary",
             secondary_name.as_str(),
             vec!["secondary.delete", "secondary.update", "secondary.create"],
         ),
         (
-            "dnssec_policy",
             policy_name.as_str(),
             vec![
                 "dnssec_policy.delete",
@@ -192,36 +190,31 @@ async fn activity_log_records_management_changes_with_their_actor() {
                 "dnssec_policy.create",
             ],
         ),
-        (
-            "zone",
-            zone_name.as_str(),
-            vec!["zone.delete", "zone.create"],
-        ),
+        (zone_name.as_str(), vec!["zone.delete", "zone.create"]),
     ];
 
-    for (entity, name, operations) in expected_operations {
-        let (logs, total) = list_activity_logs(&app, &format!("entity={entity}&name={name}")).await;
+    for (name, operations) in expected_operations {
+        let (logs, total) = list_activity_logs(&app, &format!("name={name}")).await;
 
-        assert_eq!(total, operations.len() as u64, "{entity} {name}: {logs:?}");
+        assert_eq!(total, operations.len() as u64, "{name}: {logs:?}");
         let listed: Vec<&str> = logs
             .iter()
             .map(|log| log["operation"].as_str().unwrap())
             .collect();
 
-        assert_eq!(listed, operations, "{entity} {name}");
+        assert_eq!(listed, operations, "{name}");
         assert!(logs.iter().all(|log| log["actor"] == actor));
     }
 
     // The detail: what a change set, or what an update moved.
-    let (logs, _) = list_activity_logs(&app, &format!("entity=token&name={token_name}")).await;
+    let (logs, _) = list_activity_logs(&app, &format!("name={token_name}")).await;
 
     assert_eq!(
         logs[0]["detail"],
         format!("role_name {role_name}, expires_at never")
     );
 
-    let (logs, _) =
-        list_activity_logs(&app, &format!("entity=secondary&name={secondary_name}")).await;
+    let (logs, _) = list_activity_logs(&app, &format!("name={secondary_name}")).await;
 
     assert!(logs[0]["detail"].is_null(), "{logs:?}");
     assert_eq!(logs[1]["detail"], "enabled true -> false");
@@ -230,12 +223,11 @@ async fn activity_log_records_management_changes_with_their_actor() {
         "address 192.0.2.77:53, notify_tsig_key_name none"
     );
 
-    let (logs, _) =
-        list_activity_logs(&app, &format!("entity=dnssec_policy&name={policy_name}")).await;
+    let (logs, _) = list_activity_logs(&app, &format!("name={policy_name}")).await;
 
     assert_eq!(logs[1]["detail"], "signature_validity_days 14 -> 21");
 
-    let (logs, _) = list_activity_logs(&app, &format!("entity=zone&name={zone_name}")).await;
+    let (logs, _) = list_activity_logs(&app, &format!("name={zone_name}")).await;
 
     assert_eq!(
         logs[0]["detail"],
@@ -248,7 +240,7 @@ async fn activity_log_records_management_changes_with_their_actor() {
     // Any column, either direction; newest first by default.
     let (logs, _) = list_activity_logs(
         &app,
-        &format!("entity=secondary&name={secondary_name}&sort=operation&order=asc"),
+        &format!("name={secondary_name}&sort=operation&order=asc"),
     )
     .await;
     let listed: Vec<&str> = logs
@@ -269,14 +261,6 @@ async fn activity_log_records_management_changes_with_their_actor() {
 
     let (status, body) = app
         .send_request(Method::GET, "/logs/activity?sort=detail", None)
-        .await;
-
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(body["code"], "INVALID_INPUT");
-
-    // The entity filter is the closed set; a time window is half-open and ordered.
-    let (status, body) = app
-        .send_request(Method::GET, "/logs/activity?entity=unrecognised", None)
         .await;
 
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
@@ -382,8 +366,11 @@ async fn activity_log_requires_log_read_in_all_zones() {
     // The reader sees the grant that admitted it, made by the admin token.
     app.set_auth_token(scoped_token);
 
-    let (logs, total) =
-        list_activity_logs(&app, &format!("entity=role_grant&name={scoped_name}")).await;
+    let (logs, total) = list_activity_logs(
+        &app,
+        &format!("operation=role_grant.create&name={scoped_name}"),
+    )
+    .await;
 
     assert_eq!(total, 1, "{logs:?}");
     assert_eq!(logs[0]["operation"], "role_grant.create");

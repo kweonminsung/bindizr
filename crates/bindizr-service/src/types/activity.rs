@@ -12,8 +12,6 @@ use crate::types::PaginationResponse;
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ActivityLogFilter {
-    /// The family of operations, such as `zone`, `record` or `secondary`.
-    pub entity: Option<String>,
     /// A canonical operation name, such as `zone.create`. Values ignore case.
     #[param(value_type = Option<ActivityOperation>, inline)]
     pub operation: Option<String>,

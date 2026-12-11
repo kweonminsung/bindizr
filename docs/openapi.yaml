@@ -677,12 +677,6 @@ paths:
       description: Changes confirmed by Bindizr and recorded operation results, with the canonical operation names for filtering. Filter changed results to inspect committed changes. Rows expire according to activity_log.max_days. Requires log:read in all zones.
       operationId: list_activity_logs
       parameters:
-      - name: entity
-        in: query
-        description: The family of operations, such as `zone`, `record` or `secondary`.
-        required: false
-        schema:
-          type: string
       - name: operation
         in: query
         description: A canonical operation name, such as `zone.create`. Values ignore case.

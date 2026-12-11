@@ -4,11 +4,11 @@ use chrono::TimeZone;
 use super::*;
 use crate::error::ErrorCode;
 
-/// Verify that `normalize_filter` parses the entity, lowercases the name, and bounds the page.
+/// Verify that `normalize_filter` parses the operation, lowercases the name, and bounds the page.
 #[test]
-fn normalize_filter_parses_entity_and_folds_name_case() {
+fn normalize_filter_parses_operation_and_folds_name_case() {
     let filter = normalize_filter(&ActivityLogFilter {
-        entity: Some(" TSIG_KEY ".to_string()),
+        operation: Some(" TSIG_KEY.CREATE ".to_string()),
         name: Some(" Update-Key ".to_string()),
         limit: Some(10),
         offset: Some(5),
@@ -16,7 +16,7 @@ fn normalize_filter_parses_entity_and_folds_name_case() {
     })
     .unwrap();
 
-    assert_eq!(filter.entity, Some("tsig_key".to_string()));
+    assert_eq!(filter.operation, Some(ActivityOperation::TsigKeyCreate));
     assert_eq!(filter.name.as_deref(), Some("update-key"));
     assert_eq!(filter.limit, Some(10));
     assert_eq!(filter.offset, Some(5));
@@ -24,23 +24,27 @@ fn normalize_filter_parses_entity_and_folds_name_case() {
     assert_eq!(filter.order, SortOrder::Desc);
 }
 
-/// Verify that the name is spelled as its entity stores it, so a zone or a
+/// Verify that the operation determines how to normalize the name, so a zone or a
 /// TSIG key given with a trailing dot still finds its rows.
 #[test]
-fn normalize_filter_spells_the_name_as_its_entity_stores_it() {
-    for (entity, name, expected) in [
-        ("zone", "Example.COM.", "example.com"),
-        ("tsig_key", "Update-Key.Example.", "update-key.example"),
-        ("role", " Ops ", "ops"),
+fn normalize_filter_normalizes_names_by_operation() {
+    for (operation, name, expected) in [
+        ("zone.create", "Example.COM.", "example.com"),
+        (
+            "tsig_key.create",
+            "Update-Key.Example.",
+            "update-key.example",
+        ),
+        ("role.create", " Ops ", "ops"),
     ] {
         let filter = normalize_filter(&ActivityLogFilter {
-            entity: Some(entity.to_string()),
+            operation: Some(operation.to_string()),
             name: Some(name.to_string()),
             ..Default::default()
         })
         .unwrap();
 
-        assert_eq!(filter.name.as_deref(), Some(expected), "{entity}");
+        assert_eq!(filter.name.as_deref(), Some(expected), "{operation}");
     }
 }
 
@@ -73,22 +77,22 @@ fn normalize_filter_reads_sort_and_order() {
 #[test]
 fn normalize_filter_reads_blank_selectors_as_absent() {
     let filter = normalize_filter(&ActivityLogFilter {
-        entity: Some(String::new()),
+        operation: Some(String::new()),
         name: Some("   ".to_string()),
         ..Default::default()
     })
     .unwrap();
 
-    assert_eq!(filter.entity, None);
+    assert_eq!(filter.operation, None);
     assert_eq!(filter.name, None);
     assert_eq!(filter.limit, None);
 }
 
-/// Verify that `normalize_filter` rejects an unknown entity and an empty time window.
+/// Verify that `normalize_filter` rejects an unknown operation and an empty time window.
 #[test]
-fn normalize_filter_rejects_unknown_entity_and_inverted_window() {
+fn normalize_filter_rejects_unknown_operation_and_inverted_window() {
     let unknown = normalize_filter(&ActivityLogFilter {
-        entity: Some("unknown".to_string()),
+        operation: Some("unknown".to_string()),
         ..Default::default()
     })
     .unwrap_err();

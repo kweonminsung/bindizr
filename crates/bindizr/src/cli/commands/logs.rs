@@ -45,7 +45,7 @@ pub(crate) enum LogCommand {
     #[command(after_help = "\
 Examples:
   bindizr log activity
-  bindizr log activity --entity token --name external-dns --result changed
+  bindizr log activity --operation token.create --name external-dns --result changed
   bindizr log activity --operation record.create --zone example.com --since 7d -o json
   bindizr log activity --record-name www --record-type A
   bindizr log activity --since 2026-10-01 --until 2026-11-01
@@ -54,9 +54,6 @@ Examples:
 A time is a span ago (7d, 12h, 30m), a date (2026-10-01, midnight UTC as the
 AT column is), or an RFC 3339 timestamp.")]
     Activity {
-        /// The operation group, such as zone, record or secondary
-        #[arg(long)]
-        entity: Option<String>,
         /// A canonical operation name, such as zone.create
         #[arg(long)]
         operation: Option<String>,
@@ -231,7 +228,6 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
             output::print_page(&response.data, output, |log| SyncLogRow::from(log))?;
         }
         LogCommand::Activity {
-            entity,
             operation,
             result,
             name,
@@ -248,7 +244,6 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
         } => {
             let response = client::send_command::<PaginatedResponse<ActivityLogEntryResponse>>(
                 DaemonCommand::ListActivityLogs(ActivityLogFilter {
-                    entity,
                     operation,
                     result,
                     name,

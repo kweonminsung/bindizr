@@ -10,7 +10,6 @@ use crate::{ActivityLogSortField, Backend, Db, SortOrder, Transaction, mysql, po
 /// Filters and paging for the interactive activity log.
 #[derive(Debug, Clone, Default)]
 pub struct ActivityLogFilter {
-    pub entity: Option<String>,
     pub operation: Option<ActivityOperation>,
     pub result: Option<ActivityResult>,
     pub name: Option<String>,

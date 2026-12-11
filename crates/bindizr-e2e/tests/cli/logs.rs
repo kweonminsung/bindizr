@@ -5,7 +5,7 @@ use crate::common;
 use crate::common::TestApp;
 
 /// Verify that `log activity` shows socket changes without an actor and
-/// narrows by entity and name.
+/// narrows by operation and name.
 #[tokio::test]
 #[serial_test::serial(bindizr_e2e)]
 async fn log_activity_shows_socket_changes() {
@@ -22,8 +22,8 @@ async fn log_activity_shows_socket_changes() {
             &[
                 "log",
                 "activity",
-                "--entity",
-                "token",
+                "--operation",
+                "token.create",
                 "--name",
                 &name,
                 "--sort",
@@ -36,11 +36,10 @@ async fn log_activity_shows_socket_changes() {
         .await;
     let listed: Value = serde_json::from_str(&listed).expect("CLI did not return valid JSON");
 
-    assert_eq!(listed["pagination"]["total"], 2, "{listed}");
+    assert_eq!(listed["pagination"]["total"], 1, "{listed}");
     let items = listed["items"].as_array().expect("log list has items");
 
-    assert_eq!(items[0]["operation"], "token.delete");
-    assert_eq!(items[1]["operation"], "token.create");
+    assert_eq!(items[0]["operation"], "token.create");
 
     for log in items {
         assert_eq!(log["target"]["name"], name);
@@ -50,8 +49,7 @@ async fn log_activity_shows_socket_changes() {
         assert!(log["actor"].is_null(), "{log}");
     }
 
-    // Without an entity, the role's own creation is listed beside its token's;
-    // DETAIL says what each set.
+    // The shared name selects activity for both the role and the token.
     let table = app
         .run_cli_success(&["log", "activity", "--name", &name], None)
         .await;
@@ -125,11 +123,6 @@ async fn log_activity_shows_socket_changes() {
     let older: Value = serde_json::from_str(&older).expect("CLI did not return valid JSON");
 
     assert_eq!(older["pagination"]["total"], 0, "{older}");
-
-    let args = ["log", "activity", "--entity", "unrecognised"];
-
-    let refused = app.run_cli(&args, None).await;
-    common::assert_cli_failure_contains(&args, &refused, "unknown activity entity");
 
     let args = ["log", "activity", "--since", "yesterday"];
 

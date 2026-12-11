@@ -105,14 +105,6 @@ fn query_with_filters(
 ) -> Result<QueryBuilder<MySql>, DatabaseError> {
     let mut query = query::with_time_window(select, "created_at", filter.since, filter.until)?;
 
-    if let Some(entity) = &filter.entity {
-        let prefix = format!("{entity}.");
-        query
-            .push(" AND SUBSTR(operation, 1, ")
-            .push_bind(i32::try_from(prefix.len()).unwrap_or(i32::MAX))
-            .push(") = ")
-            .push_bind(prefix);
-    }
     if let Some(operation) = filter.operation {
         query
             .push(" AND operation = ")

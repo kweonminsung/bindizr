@@ -158,7 +158,6 @@ async fn activity_log_filters_targets_results_and_dates() {
     tx.commit().await.unwrap();
 
     let mut filter = ActivityLogFilter {
-        entity: Some("record".to_string()),
         operation: Some(ActivityOperation::RecordUpdate),
         result: Some(ActivityResult::Changed),
         name: Some("example.test".to_string()),
@@ -183,7 +182,7 @@ async fn activity_log_filters_targets_results_and_dates() {
     assert!(list_by_filter(&db, &filter).await.unwrap().is_empty());
 
     let named_filter = ActivityLogFilter {
-        entity: Some("role_grant".to_string()),
+        operation: Some(ActivityOperation::RoleGrantCreate),
         name: Some("example.test".to_string()),
         ..Default::default()
     };
