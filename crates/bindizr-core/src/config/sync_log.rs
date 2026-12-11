@@ -1,4 +1,4 @@
-//! SOA monitoring settings and closed incident age limit.
+//! SOA monitoring settings and log retention.
 
 use std::num::NonZeroU32;
 
@@ -14,12 +14,12 @@ pub struct SyncLogConfig {
     pub lag_grace_secs: u32,
     /// Consecutive failed probes required to open an incident.
     pub failure_threshold: NonZeroU32,
-    /// Days to keep a closed incident; zero keeps the full history.
+    /// Days to keep a completed check or a closed incident; zero keeps the full history.
     pub max_days: u32,
 }
 
 impl Default for SyncLogConfig {
-    /// Set the default sampling interval, confirmation period, and closed incident age limit.
+    /// Set the default sampling interval, confirmation period, and retention.
     fn default() -> Self {
         Self {
             interval_secs: 60,

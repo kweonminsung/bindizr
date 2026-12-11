@@ -94,14 +94,6 @@ pub(crate) async fn count_by_filter(
 
 /// Add the same filter predicates to listing and count statements.
 fn push_filters(query: &mut QueryBuilder<Postgres>, filter: &ActivityLogFilter) {
-    if let Some(entity) = &filter.entity {
-        let prefix = format!("{entity}.");
-        query
-            .push(" AND SUBSTR(operation, 1, ")
-            .push_bind(i32::try_from(prefix.len()).unwrap_or(i32::MAX))
-            .push(") = ")
-            .push_bind(prefix);
-    }
     if let Some(operation) = filter.operation {
         query
             .push(" AND operation = ")

@@ -35,11 +35,14 @@ async fn dnssec_csk_rollover_preserves_signed_zone() {
     let zone_name = zone_name.as_str();
     let base_serial = body["zone"]["serial"].as_i64().unwrap();
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 

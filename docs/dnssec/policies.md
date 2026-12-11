@@ -37,10 +37,6 @@ Also `GET`/`POST /dnssec-policies` and `GET`/`PUT`/`DELETE
     before expiry it is renewed (default 5). The refresh window must be
     shorter than the validity.
 
-`zsk_lifetime_days`
-:   Roll the ZSK of split-key zones automatically once it has signed this
-    long; 0 (the default) disables scheduled rolls.
-
 The algorithm, denial mode, and key layout are fixed once a policy exists
 (move a zone to another policy to change them);
 the timing fields can be edited in place and apply to all zones under the
@@ -60,3 +56,7 @@ coordinate each run and take over when its lease expires. Keep
 Use `bindizr dnssec status example.com` to inspect the policy currently
 applied to a zone. Remove an unused custom policy with
 `bindizr dnssec policy delete <name>`.
+
+Start [key rollovers](rollover.md) with `bindizr dnssec rollover start` or
+`POST /zones/{name}/dnssec/rollover`. An external scheduler can call these
+operations at the interval required by your key management policy.

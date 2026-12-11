@@ -2531,11 +2531,14 @@ async fn signed_record_listing_paginates_derived_records() {
 
     assert_eq!(status, StatusCode::CREATED);
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, _) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 
@@ -2612,19 +2615,35 @@ async fn signed_record_listing_paginates_derived_records() {
     assert_eq!(records.len(), 2);
     assert!(records.iter().all(|record| record["id"].is_null()));
 
+    let signatures =
+        format!("/records?zone_name={zone_name}&include_dnssec=true&type=RRSIG&sort=name");
     let (status, body) = app
-        .send_request(
-            Method::GET,
-            &format!("/records?zone_name={zone_name}&include_dnssec=true&type=RRSIG"),
-            None,
-        )
+        .send_request(Method::GET, &format!("{signatures}&order=asc"), None)
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
     let records = body["items"].as_array().unwrap();
 
-    assert!(!records.is_empty());
+    assert!(records.len() > 1);
     assert!(records.iter().all(|record| record["type"] == "RRSIG"));
+
+    let (status, descending) = app
+        .send_request(Method::GET, &format!("{signatures}&order=desc"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{descending}");
+    let expected: Vec<_> = records.iter().rev().cloned().collect();
+    assert_ne!(descending["items"], body["items"]);
+    assert_eq!(descending["items"], json!(expected));
+
+    let (status, page) = app
+        .send_request(
+            Method::GET,
+            &format!("{signatures}&order=desc&limit=1&offset=1"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["items"], json!([expected[1]]));
 
     // A derived type is only addressable through the signed view.
     let (status, _) = app
@@ -2659,11 +2678,14 @@ async fn signed_record_listing_filters_derived_records_by_name() {
 
     assert_eq!(status, StatusCode::CREATED, "{body}");
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 

@@ -27,7 +27,7 @@ private keys never transit the HTTP API.
 Set the parent name servers after import so DS checks and rollovers can run:
 
 ```sh
-bindizr dnssec set example.com --parent-ns-addrs <parent-servers>
+bindizr zone update example.com --parent-ns-addrs <parent-servers>
 bindizr dnssec status example.com
 ```
 

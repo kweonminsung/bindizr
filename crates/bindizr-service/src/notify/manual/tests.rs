@@ -7,6 +7,7 @@ use bindizr_core::dns::{CatalogZone, Serial};
 use bindizr_core::metrics::Metrics;
 use bindizr_core::model::sync::{SecondaryStatus, SyncNotifyResult, SyncObservation};
 use bindizr_db::Db;
+use bindizr_db::sync_log::NewSyncLog;
 use bindizr_db::system::JobState;
 use chrono::Utc;
 use tokio::net::UdpSocket;
@@ -51,6 +52,7 @@ async fn create_zone(cx: &Context, caller: &Caller, name: &str) -> ZoneName {
         expire: None,
         minimum_ttl: None,
         description: None,
+        parent_ns_addrs: None,
         apex_ns: true,
         dry_run: false,
     };
@@ -151,12 +153,16 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
     };
     bindizr_db::sync_log::create_tx(
         &mut tx,
-        zone.id,
-        secondary.id,
-        &zone.name,
-        checked_at,
-        &observation,
-        Some(checked_at),
+        &NewSyncLog {
+            zone_id: zone.id,
+            secondary_id: secondary.id,
+            zone_name: &zone.name,
+            address: &secondary.address.to_string(),
+            observation: &observation,
+            active: true,
+            confirmed: true,
+            incident_id: None,
+        },
     )
     .await
     .unwrap();

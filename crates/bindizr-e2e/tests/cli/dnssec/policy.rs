@@ -60,8 +60,8 @@ async fn dnssec_policy_supports_create_update_and_delete() {
                 "policy",
                 "update",
                 &policy_name,
-                "--zsk-lifetime-days",
-                "60",
+                "--signature-validity-days",
+                "30",
                 "--output",
                 "json",
             ],
@@ -71,17 +71,16 @@ async fn dnssec_policy_supports_create_update_and_delete() {
     let updated: Value = serde_json::from_str(&updated).expect("CLI did not return valid JSON");
     let updated = &updated["dnssec_policy"];
 
-    assert_eq!(updated["zsk_lifetime_days"], 60);
+    assert_eq!(updated["signature_validity_days"], 30);
 
     // The untouched fields keep their values.
-    assert_eq!(updated["signature_validity_days"], 21);
     assert_eq!(updated["signature_refresh_days"], 7);
 
     let fetched = app
         .run_cli_success(&["dnssec", "policy", "get", &policy_name], None)
         .await;
 
-    assert!(fetched.contains("60d"), "{fetched}");
+    assert!(fetched.contains("30d"), "{fetched}");
 
     let deleted = app
         .run_cli_success(&["dnssec", "policy", "delete", &policy_name], None)

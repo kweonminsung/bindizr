@@ -18,13 +18,12 @@ fn normalize_name_rejects_empty_and_odd_characters() {
 /// Verify that `validate_timings` requires refresh below validity.
 #[test]
 fn validate_timings_requires_refresh_below_validity() {
-    assert!(validate_timings(14, 5, 0).is_ok());
-    assert!(validate_timings(5, 5, 0).is_err());
-    assert!(validate_timings(0, 1, 0).is_err());
-    assert!(validate_timings(14, 0, 0).is_err());
+    assert!(validate_timings(14, 5).is_ok());
+    assert!(validate_timings(5, 5).is_err());
+    assert!(validate_timings(0, 1).is_err());
+    assert!(validate_timings(14, 0).is_err());
 
     // RFC 4034, Section 3.1.5: serial arithmetic wraps at 2^31 seconds.
-    assert!(validate_timings(24856, 5, 0).is_err());
-    assert!(validate_timings(24855, 5, 0).is_ok());
-    assert!(validate_timings(14, 5, 3651).is_err());
+    assert!(validate_timings(24856, 5).is_err());
+    assert!(validate_timings(24855, 5).is_ok());
 }

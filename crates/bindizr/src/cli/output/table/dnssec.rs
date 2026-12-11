@@ -61,8 +61,6 @@ pub(crate) struct DnssecPolicyRow {
     pub(crate) validity: String,
     #[tabled(rename = "REFRESH")]
     pub(crate) refresh: String,
-    #[tabled(rename = "ZSK-LIFETIME")]
-    pub(crate) zsk_lifetime: String,
     #[tabled(rename = "CREATED-AT")]
     pub(crate) created_at: String,
 }
@@ -78,11 +76,6 @@ impl From<&DnssecPolicyResponse> for DnssecPolicyRow {
             key_layout: policy.key_layout.to_string(),
             validity: format!("{}d", policy.signature_validity_days),
             refresh: format!("{}d", policy.signature_refresh_days),
-            zsk_lifetime: if policy.zsk_lifetime_days.as_days() == 0 {
-                display::MISSING_CELL.to_string()
-            } else {
-                format!("{}d", policy.zsk_lifetime_days)
-            },
             created_at: display::display_time(policy.created_at),
         }
     }

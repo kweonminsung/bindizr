@@ -462,8 +462,10 @@ The log service modules carry the subject (`activity`, `access`, `transfer`, `sy
 The storage modules carry the table names (`activity_log`, `access_log`,
 `transfer_log`, `sync_log`). Read each log with `GET /logs/<subject>` or
 `bindizr log <subject>`. A paged service listing requires `log:read`, an
-all-zones action. Sync incident rows and their pagination count also require
-`zone:read` on the recorded zone. Keep the named target, verified actor, result,
+all-zones action. `sync_log` stores one row per completed SOA check. A confirmed
+incident starts on the check that reached the threshold. Later abnormal checks
+can reference that row for incident details. Check listings and pagination counts
+require `zone:read` on the recorded zone. Keep the named target, verified actor, result,
 and selected change details such as audited policy timings. Keep raw query strings, bodies,
 credential material, and record values outside the logs. A classification or
 diagnostic must exclude rejected input and private values.
@@ -493,7 +495,7 @@ requests. Access or transfer log write failures leave the answer already given
 as it was.
 
 Zone history has a `[history]` section. The log sections are `[activity_log]`,
-`[access_log]`, and `[transfer_log]`. Their `max_days` values are pruned by the
+`[access_log]`, `[transfer_log]`, and `[sync_log]`. Their `max_days` values are pruned by the
 scheduler. Set zero to retain all records. `transfer_log.save = "unserved"`
 keeps refusals and failures, so status and secondary summaries have no
 successful transfers then.

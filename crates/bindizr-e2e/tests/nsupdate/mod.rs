@@ -86,11 +86,14 @@ async fn nsupdate_root_targets_round_trip_through_signed_zone() {
         "{activity}"
     );
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 
@@ -313,11 +316,14 @@ async fn nsupdate_rejects_managed_dnssec_changes_without_mutating_zone() {
     let zone_name = zone["name"].as_str().unwrap();
 
     let key = tsig::create_tsig_key(&app, "managed-key", KeyRole::Admin).await;
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, _) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 
@@ -2347,11 +2353,14 @@ async fn dnssec_prerequisites_see_derived_records() {
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 
@@ -2471,13 +2480,14 @@ async fn dnssec_prerequisites_compare_every_served_record_of_a_name_and_type() {
 
         assert_eq!(status, StatusCode::CREATED, "{body}");
 
+        app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+            .await;
+
         let (status, body) = app
             .send_request(
                 Method::POST,
                 &format!("/zones/{zone_name}/dnssec"),
-                Some(json!({
-                    "policy_name": policy_name, "parent_ns_addrs": ["127.0.0.1:9"]
-                })),
+                Some(json!({ "policy_name": policy_name })),
             )
             .await;
 
@@ -2636,13 +2646,14 @@ async fn dnssec_prerequisites_require_read_grants_and_sign_errors() {
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({
-                "parent_ns_addrs": ["127.0.0.1:9"]
-            })),
+            Some(json!({})),
         )
         .await;
 
@@ -3225,11 +3236,14 @@ async fn soa_replacement_updates_the_signed_zone() {
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 

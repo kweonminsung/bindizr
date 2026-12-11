@@ -133,6 +133,8 @@ pub async fn list_by_filter_with_zone(
         max_ttl,
         search: filter.search.clone(),
         scope_role_id,
+        sort: record_filter.sort,
+        order: record_filter.order,
         limit: None,
         offset: None,
     };

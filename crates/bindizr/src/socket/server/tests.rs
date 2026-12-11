@@ -221,6 +221,7 @@ async fn shutdown_finishes_started_commands_and_closes_idle_clients() {
         expire: None,
         minimum_ttl: None,
         description: None,
+        parent_ns_addrs: None,
         apex_ns: true,
         dry_run: false,
     };

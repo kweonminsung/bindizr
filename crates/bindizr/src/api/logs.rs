@@ -113,14 +113,16 @@ pub(crate) async fn list_transfer_logs(
     Ok((StatusCode::OK, Json(response)).into_response())
 }
 
-/// Read the sync log. Requires log:read and filters by zone:read.
+/// List scheduled SOA checks.
 #[utoipa::path(
     get,
     path = "/logs/sync",
     tag = "Log",
+    summary = "List the synchronization log",
+    description = "Returns one row per completed scheduled SOA check. Checks from a confirmed incident include its confirmation, recovery, and latest NOTIFY details. Requires log:read and filters by zone:read.",
     params(SyncLogFilter),
     responses(
-        (status = 200, description = "Read the sync log. Requires log:read and filters by zone:read.", body = PaginatedResponse<SyncLogResponse>),
+        (status = 200, description = "The selected SOA checks", body = PaginatedResponse<SyncLogResponse>),
         (status = 400, description = "Invalid filter", body = ErrorResponse),
         (status = 401, description = "Unauthorized", body = ErrorResponse),
         (status = 403, description = "Forbidden", body = ErrorResponse),
@@ -130,8 +132,7 @@ pub(crate) async fn list_transfer_logs(
 pub(crate) async fn list_sync_logs(
     State(cx): State<Arc<Context>>,
     RequestCaller(caller): RequestCaller,
-    Query(mut filter): Query<SyncLogFilter>,
+    Query(filter): Query<SyncLogFilter>,
 ) -> Result<Response, ApiError> {
-    filter.limit = filter.limit.or(Some(DEFAULT_PAGE_LIMIT));
     Ok(Json(sync::list(&cx, &caller, &filter).await?).into_response())
 }

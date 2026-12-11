@@ -8,7 +8,6 @@ mod delegation;
 mod keys;
 mod lifecycle;
 pub(crate) mod maintenance;
-mod parent_ns_addrs;
 mod rollover;
 mod status;
 mod withdraw;
@@ -32,8 +31,7 @@ pub use keys::{export_keys, import_keys};
 pub use lifecycle::{disable, enable, sign, update_settings};
 pub use rollover::{advance_rollover, start_rollover};
 pub(crate) use rollover::{
-    promotable_sep_key_ids, promote_published_keys_tx, publish_replacement_key_tx,
-    start_algorithm_rollover_tx,
+    promotable_sep_key_ids, promote_published_keys_tx, start_algorithm_rollover_tx,
 };
 pub(crate) use status::lookup_status_tx;
 pub use status::{

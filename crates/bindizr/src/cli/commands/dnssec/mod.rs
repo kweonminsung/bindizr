@@ -9,7 +9,7 @@ use bindizr_service::types::{
     DnssecStatusResponse, DsCheck, EnableDnssecRequest, Holddown, MessageResponse,
     StartDnssecRolloverRequest, UpdateDnssecSettingsRequest,
 };
-use clap::{ArgGroup, Subcommand};
+use clap::Subcommand;
 pub(crate) use keys::DnssecKeysCommand;
 pub(crate) use policy::DnssecPolicyCommand;
 
@@ -26,12 +26,12 @@ pub(crate) enum DnssecCommand {
     /// sign the zone
     #[command(after_help = "\
 Examples:
-  bindizr dnssec enable example.com --parent-ns-addrs 198.51.100.1
-  bindizr dnssec enable example.com --policy split --parent-ns-addrs 'a.gtld.net,b.gtld.net'
+  bindizr zone update example.com --parent-ns-addrs a.gtld-servers.net,b.gtld-servers.net
+  bindizr dnssec enable example.com --policy default
 
---parent-ns-addrs is required: `check-ds`, `rollover advance`, and `disable`
-ask those servers whether the parent serves this zone's DS. Signing does not
-publish the DS itself — hand the DS from `dnssec status` to the registrar.")]
+The parent nameservers saved on the zone are used by `check-ds`,
+`rollover advance`, and `disable`. Publish the DS from `dnssec status`
+through the registrar.")]
     Enable {
         /// The name of the zone
         #[arg(value_name = "ZONE_NAME")]
@@ -40,39 +40,25 @@ publish the DS itself — hand the DS from `dnssec status` to the registrar.")]
         /// policy; see `bindizr dnssec policy list`)
         #[arg(long, value_name = "POLICY_NAME")]
         policy: Option<String>,
-        /// The parent zone's nameservers (comma-separated host[:port]),
-        /// asked for this zone's DS by `check-ds`, `rollover advance`, and
-        /// `disable`
-        #[arg(long, value_name = "ADDRS", value_delimiter = ',', required = true)]
-        parent_ns_addrs: Vec<String>,
         /// Output format
         #[arg(short, long, value_enum, default_value_t = OutputFormat::Table)]
         output: OutputFormat,
     },
-    /// Change a zone's signing settings: the policy it signs under and/or
-    /// the parent nameservers asked for its DS record
-    #[command(
-        group = ArgGroup::new("setting").required(true).multiple(true),
-        after_help = "\
+    /// Move a signed zone to a different policy
+    #[command(after_help = "\
 Examples:
   bindizr dnssec set example.com --policy stronger
-  bindizr dnssec set example.com --parent-ns-addrs 198.51.100.1,198.51.100.2
 
-At least one of the two is required. A policy with a new denial mode replaces
-the chain, and a new algorithm starts a rollover."
-    )]
+A policy with a new denial mode replaces the chain, and a new algorithm
+starts a rollover.")]
     Set {
         /// The name of the zone
         #[arg(value_name = "ZONE_NAME")]
         name: String,
         /// Move to a policy with the same key layout; a new denial mode
         /// replaces the chain, and a new algorithm starts a rollover
-        #[arg(long, value_name = "POLICY_NAME", group = "setting")]
-        policy: Option<String>,
-        /// Comma-separated host[:port] entries of the parent's nameservers;
-        /// must name at least one server
-        #[arg(long, value_name = "ADDRS", group = "setting", value_delimiter = ',')]
-        parent_ns_addrs: Option<Vec<String>>,
+        #[arg(long, value_name = "POLICY_NAME")]
+        policy: String,
         /// Output format
         #[arg(short, long, value_enum, default_value_t = OutputFormat::Table)]
         output: OutputFormat,
@@ -226,7 +212,6 @@ pub(crate) async fn handle_command(subcommand: DnssecCommand) -> Result<(), CliE
         DnssecCommand::Enable {
             name,
             policy,
-            parent_ns_addrs,
             output,
         } => {
             let response =
@@ -234,7 +219,6 @@ pub(crate) async fn handle_command(subcommand: DnssecCommand) -> Result<(), CliE
                     zone_name: name,
                     request: EnableDnssecRequest {
                         policy_name: policy,
-                        parent_ns_addrs,
                     },
                 })
                 .await?;
@@ -243,7 +227,6 @@ pub(crate) async fn handle_command(subcommand: DnssecCommand) -> Result<(), CliE
         DnssecCommand::Set {
             name,
             policy,
-            parent_ns_addrs,
             output,
         } => {
             let response =
@@ -251,7 +234,6 @@ pub(crate) async fn handle_command(subcommand: DnssecCommand) -> Result<(), CliE
                     zone_name: name,
                     request: UpdateDnssecSettingsRequest {
                         policy_name: policy,
-                        parent_ns_addrs,
                     },
                 })
                 .await?;

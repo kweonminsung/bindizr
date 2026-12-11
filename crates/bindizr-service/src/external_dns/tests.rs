@@ -54,6 +54,7 @@ async fn create_zone(cx: &Context, zone_name: &str) {
             expire: None,
             minimum_ttl: None,
             description: None,
+            parent_ns_addrs: None,
             apex_ns: false,
             dry_run: false,
         },

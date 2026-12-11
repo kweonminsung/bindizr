@@ -18,7 +18,6 @@ use crate::api::params::NameParams;
 /// The view switch of a zone export.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct ExportZoneQuery {
     /// Append the derived DNSSEC records.
     include_dnssec: Option<bool>,

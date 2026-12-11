@@ -105,7 +105,7 @@ deny rules. How grants combine, and what each operation needs, is in
 | `record:update` | Retiming records by nsupdate and changing existing records. A move or type change requires this action at both the original and resulting name and type. A caller without `record:read` must supply every field. |
 | `record:delete` | Deleting records, found by id without `record:read`; also required for nsupdate CNAME, DNAME, or matching WKS replacement |
 | `dnssec:read` | DNSSEC status, `dnssec check-ds`; listing DNSSEC policies |
-| `dnssec:manage` | Every other DNSSEC operation; changing DNSSEC policies |
+| `dnssec:manage` | Parent nameserver settings, signing, keys and rollovers. Changing DNSSEC policies requires a grant in all zones. |
 | `secondary:read` | Listing secondaries and their details — needs all zones |
 | `secondary:manage` | Creating, updating, deleting, and checking secondaries — needs all zones |
 | `access:manage` | Tokens, TSIG keys, and roles — needs all zones |
@@ -205,18 +205,18 @@ and [Signing zone transfers](advanced.md#signing-zone-transfers).
 Read each log with `bindizr log <subject>` or `GET /logs/<subject>`. These
 commands and the activity feed need `log:read`, which only a grant without
 `--zone` carries. The logs list rows newest first. Filter choices such as `result=failed`,
-`operation=zone.create`, and `state=open` accept mixed case.
+`operation=zone.create`, and `status=lagging` accept mixed case.
 
 | Log | What it holds | Kept |
 | --- | --- | --- |
 | `activity` | Committed DNS and management changes and recorded operation results | `activity_log.max_days`, 365 days |
 | `access` | Management API requests and nsupdates: who asked what, from where, and how it ended | `access_log.max_days`, 30 days |
-| `sync` | Persistent synchronization incidents and their recovery, filtered to zones with `zone:read` | `sync_log.max_days`, 90 days after closure |
+| `sync` | Scheduled SOA checks with incident details for zones with `zone:read` | `sync_log.max_days`, 90 days after check completion or incident closure |
 | `transfer` | Zone transfers answered, refused, or failed — see [Secondaries](secondaries.md#transfer-log) | `transfer_log.max_days`, 90 days |
 
-`bindizr log sync` and `GET /logs/sync` include both open and closed incidents
-by default. Use `--state open` or `?state=open` to see active incidents.
-The time filters use the incident's opening time.
+`bindizr log sync` and `GET /logs/sync` return one row per completed SOA check.
+Time filters use the check's completion time. Rows linked to an incident include
+its confirmation and closure details.
 
 `--since` and `--until` take a span ago (`7d`, `12h`, `30m`), a date (midnight
 UTC, as the times listed are), or an RFC 3339 timestamp; over HTTP they are
@@ -234,16 +234,15 @@ Zone versions still support comparing and rolling back DNS data.
 
 ```bash
 bindizr log activity --result changed
-bindizr log activity --entity token --name cluster-a
+bindizr log activity --operation token.create --name cluster-a
 bindizr log activity --operation record.create --zone example.com --since 7d
 bindizr log activity --sort target --order asc
 ```
 
-Use `GET /logs/activity` for the same paged listing. Filter by `entity`,
-`operation`, `result`, `name`, `zone_name`, `record_name`, `record_type`,
-`since`, or `until`. The `entity` filter selects an operation group, and
-`name` matches the target or zone name. Sort by `created_at` (when the activity was recorded),
-`operation`, or `target`.
+Use `GET /logs/activity` for the same paged listing. Filter by `operation`,
+`result`, `name`, `zone_name`, `record_name`, `record_type`, `since`, or `until`.
+`name` matches the target or zone name. Sort by `created_at` (when the activity
+was recorded), `operation`, or `target`.
 
 The HTTP response includes an `operations` array with the canonical operation
 names for filters. An empty page still includes this array.

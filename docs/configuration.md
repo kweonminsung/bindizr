@@ -122,11 +122,11 @@ file_path = "/var/lib/bindizr/bindizr.db"
 # save = "all"                # all | denied | none; denied keeps 401/403, TSIG rejections and REFUSED alone
 # max_days = 30               # Days kept (0 = forever)
 
-[sync_log]                    # Secondary synchronization failures and recoveries
+[sync_log]                    # Scheduled SOA checks and synchronization incidents
 # interval_secs = 60          # Seconds from the end of one SOA check round to the next (0 = pause)
-# lag_grace_secs = 300        # Seconds a serial mismatch must persist before it is logged (0 = first mismatch)
-# failure_threshold = 3       # Log an incident after this many consecutive failed SOA checks (minimum 1)
-# max_days = 90               # Days to retain a log entry after it closes (0 = keep indefinitely)
+# lag_grace_secs = 300        # Seconds of serial mismatch before an incident opens (0 = first mismatch)
+# failure_threshold = 3       # Open an incident after this many consecutive failed SOA checks (minimum 1)
+# max_days = 90               # Days to keep completed checks and closed incidents (0 = forever)
 
 [transfer_log]                # The zone transfers each client was answered
 # save = "all"                # all | unserved | none; unserved keeps refusals and failures alone
@@ -210,9 +210,9 @@ A variable is `BINDIZR_` plus the key's path in upper case with `_` for `.`:
 | `BINDIZR_ACCESS_LOG_SAVE` | `access_log.save` | `all`, `denied`, or `none` |
 | `BINDIZR_ACCESS_LOG_MAX_DAYS` | `access_log.max_days` | `0` keeps the access log forever |
 | `BINDIZR_SYNC_LOG_INTERVAL_SECS` | `sync_log.interval_secs` | `0` pauses SOA monitoring |
-| `BINDIZR_SYNC_LOG_LAG_GRACE_SECS` | `sync_log.lag_grace_secs` | `0` logs the first serial mismatch |
+| `BINDIZR_SYNC_LOG_LAG_GRACE_SECS` | `sync_log.lag_grace_secs` | `0` opens an incident on the first serial mismatch |
 | `BINDIZR_SYNC_LOG_FAILURE_THRESHOLD` | `sync_log.failure_threshold` | Minimum `1` consecutive failed SOA check |
-| `BINDIZR_SYNC_LOG_MAX_DAYS` | `sync_log.max_days` | `0` keeps closed incidents forever |
+| `BINDIZR_SYNC_LOG_MAX_DAYS` | `sync_log.max_days` | `0` keeps completed checks and closed incidents indefinitely |
 | `BINDIZR_TRANSFER_LOG_SAVE` | `transfer_log.save` | `all`, `unserved`, or `none` |
 | `BINDIZR_TRANSFER_LOG_MAX_DAYS` | `transfer_log.max_days` | `0` keeps the transfer log forever |
 | `BINDIZR_LOGGING_LEVEL` | `logging.level` | `error`, `warn`, `info`, `debug`, or `trace` |
@@ -242,7 +242,9 @@ SOA monitoring uses `sync_log.interval_secs`. Use the same intervals and
 ## Secondary sync monitoring
 
 Each enabled secondary uses the same grace period. The maintenance scheduler
-prunes closed incidents even when SOA monitoring is paused.
+applies `sync_log.max_days` from check completion or incident closure, including
+while SOA monitoring is paused. It retains open incidents and the active
+abnormal check used to continue tracking each affected zone and secondary.
 
 Daemons sharing a database run one monitoring round at a time. A stopped
 worker's lease expires after 45 seconds. The next round begins after the

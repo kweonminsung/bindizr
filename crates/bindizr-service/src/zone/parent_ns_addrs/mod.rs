@@ -1,5 +1,4 @@
-//! The zone's `parent_ns_addrs` setting: the parent nameservers its DS is
-//! asked from, as the operator spells them.
+//! Parent nameserver addresses for checking a zone's DS records.
 
 use bindizr_core::dns::address;
 

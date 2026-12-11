@@ -37,6 +37,7 @@ async fn create_seeds_the_apex_ns_in_the_ns_row_form() {
             expire: None,
             minimum_ttl: None,
             description: None,
+            parent_ns_addrs: None,
             apex_ns: true,
             dry_run: false,
         },

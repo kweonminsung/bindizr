@@ -15,13 +15,24 @@ async fn dnssec_supports_enable_sign_and_disable_lifecycle() {
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
     let base_serial = zone["serial"].as_i64().unwrap();
+    let dnssec_path = format!("/zones/{zone_name}/dnssec");
 
     let (status, body) = app
         .send_request(
             Method::POST,
-            &format!("/zones/{zone_name}/dnssec"),
+            &dnssec_path,
             Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
         )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body["code"], "INVALID_INPUT");
+
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+    assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+
+    let (status, body) = app
+        .send_request(Method::POST, &dnssec_path, Some(json!({})))
         .await;
 
     assert_eq!(status, StatusCode::CREATED, "{body}");
@@ -29,6 +40,7 @@ async fn dnssec_supports_enable_sign_and_disable_lifecycle() {
 
     assert_eq!(dnssec["zone_name"], zone_name);
     assert_eq!(dnssec["enabled"], true);
+    assert_eq!(dnssec["parent_ns_addrs"], json!(["127.0.0.1:9"]));
 
     // Enabling without a policy signs under the seeded `default` policy.
     assert_eq!(dnssec["policy"]["name"], "default");
@@ -69,7 +81,7 @@ async fn dnssec_supports_enable_sign_and_disable_lifecycle() {
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 
@@ -269,11 +281,14 @@ async fn dnssec_enable_supports_nsec3_with_split_keys() {
 
     assert_eq!(status, StatusCode::CREATED);
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "policy_name": policy_name, "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({ "policy_name": policy_name })),
         )
         .await;
 
@@ -357,6 +372,9 @@ async fn dnssec_enable_requires_dnssec_manage() {
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     // Grant the zone's records so the 403 proves the missing action, not
     // zone invisibility (which would read as 404).
     let (scoped_name, scoped_token) = app.create_scoped_api_token().await;
@@ -380,7 +398,7 @@ async fn dnssec_enable_requires_dnssec_manage() {
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 

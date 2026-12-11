@@ -1,5 +1,5 @@
 use bindizr_core::dns::name::ZoneName;
-use bindizr_core::model::activity_log::ActivityOperation;
+use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult};
 use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::zone::Zone;
 use bindizr_db::LockLevel;
@@ -7,6 +7,7 @@ use bindizr_db::LockLevel;
 use crate::authorization::Caller;
 use crate::error::ServiceError;
 use crate::types::{UpdateZoneRequest, WriteZoneResponse, ZoneResponse};
+use crate::zone::parent_ns_addrs;
 use crate::{
     Context, Transaction, activity, notify, record, serial, sync, text, transaction, ttl, zone,
 };
@@ -42,6 +43,12 @@ pub async fn update(
     zone_name: &ZoneName,
     request: &UpdateZoneRequest,
 ) -> Result<WriteZoneResponse, ServiceError> {
+    let updates_zone = !request.updates_only_parent_ns_addrs();
+    let parent_ns_addrs = request
+        .parent_ns_addrs
+        .as_deref()
+        .map(parent_ns_addrs::normalize)
+        .transpose();
     // Keep input errors until the locked zone has been authorized.
     let new_zone_name = request
         .name
@@ -98,7 +105,12 @@ pub async fn update(
         let existing_zone =
             zone::lookup_by_name_tx(&mut tx, zone_name, LockLevel::Exclusive).await?;
         let caller = &caller.reauthenticate_tx(&mut tx).await?;
-        caller.authorize_zone_action(Action::ZoneUpdate, &existing_zone)?;
+        if updates_zone {
+            caller.authorize_zone_action(Action::ZoneUpdate, &existing_zone)?;
+        }
+        if request.parent_ns_addrs.is_some() {
+            caller.authorize_zone_action(Action::DnssecManage, &existing_zone)?;
+        }
         let zone_id = existing_zone.id;
 
         let candidate = Zone {
@@ -111,8 +123,13 @@ pub async fn update(
             retry: retry?.unwrap_or(existing_zone.retry),
             expire: expire?.unwrap_or(existing_zone.expire),
             minimum_ttl: minimum_ttl?.unwrap_or(existing_zone.minimum_ttl),
-            serial: serial::generate_serial(Some(existing_zone.serial)),
+            serial: if updates_zone {
+                serial::generate_serial(Some(existing_zone.serial))
+            } else {
+                existing_zone.serial
+            },
             enabled: request.enabled.unwrap_or(existing_zone.enabled),
+            parent_ns_addrs: parent_ns_addrs?.or_else(|| existing_zone.parent_ns_addrs.clone()),
             ..existing_zone.clone()
         };
 
@@ -162,7 +179,9 @@ pub async fn update(
             }
         }
 
-        zone::validate_record_changes_tx(&mut tx, &candidate, &[], &[]).await?;
+        if updates_zone {
+            zone::validate_record_changes_tx(&mut tx, &candidate, &[], &[]).await?;
+        }
 
         // The change is validated, so a dry run stops here.
         if request.dry_run {
@@ -172,15 +191,31 @@ pub async fn update(
             });
         }
 
-        sync::withdraw_on_zone_update_tx(&mut tx, &existing_zone, &candidate).await?;
+        if updates_zone {
+            sync::withdraw_on_zone_update_tx(&mut tx, &existing_zone, &candidate).await?;
+        }
         let updated_zone = update_tx(&mut tx, candidate).await?;
-        zone::save_soa_replacement_changes_tx(&mut tx, &existing_zone, &updated_zone).await?;
-        zone::sign_and_save_version_tx(&mut tx, &updated_zone, caller.change_origin()).await?;
+        if updates_zone {
+            zone::save_soa_replacement_changes_tx(&mut tx, &existing_zone, &updated_zone).await?;
+            zone::sign_and_save_version_tx(&mut tx, &updated_zone, caller.change_origin()).await?;
+        }
 
-        activity::save_tx(
+        let detail = activity::changed(
+            "parent_ns_addrs",
+            existing_zone.parent_ns_addrs.as_deref().unwrap_or("none"),
+            updated_zone.parent_ns_addrs.as_deref().unwrap_or("none"),
+        );
+        let result = if updates_zone {
+            ActivityResult::Changed
+        } else {
+            activity::update_result(detail.as_deref())
+        };
+        activity::save_detail_tx(
             &mut tx,
             ActivityOperation::ZoneUpdate,
+            result,
             zone::activity_target(&updated_zone.name),
+            detail,
             caller.change_origin(),
         )
         .await?;
@@ -207,7 +242,7 @@ pub async fn update(
     );
 
     // Announce the zone's new serial after its data and version have committed.
-    if !request.dry_run {
+    if !request.dry_run && updates_zone {
         cx.metrics().track_serial_bumps(1);
         notify::send_after_commit(cx, &updated_zone.name).await;
     }

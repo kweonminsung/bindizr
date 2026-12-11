@@ -139,8 +139,7 @@ pub async fn count_by_filter(db: &Db, filter: &ZoneFilter) -> Result<u64, Databa
     }
 }
 
-/// Update a zone's full row, except the DNSSEC-owned `dnssec_policy_id` and
-/// `parent_ns_addrs`: ordinary zone updates cannot clobber them.
+/// Store the zone settings while preserving its signing policy.
 pub async fn update_tx(tx: &mut Transaction<'_>, zone: Zone) -> Result<Zone, DatabaseError> {
     match &mut tx.0 {
         TransactionKind::MySql(tx) => mysql::zone::update_tx(tx, zone).await,
@@ -165,26 +164,6 @@ pub async fn update_dnssec_policy_id_tx(
         }
         TransactionKind::Sqlite(tx) => {
             sqlite::zone::update_dnssec_policy_id_tx(tx, zone_id, dnssec_policy_id).await
-        }
-    }
-}
-
-/// Set only `parent_ns_addrs`, leaving the zone's other columns untouched;
-/// `None` clears the configured parent servers.
-pub async fn update_parent_ns_addrs_tx(
-    tx: &mut Transaction<'_>,
-    zone_id: ZoneId,
-    parent_ns_addrs: Option<&str>,
-) -> Result<(), DatabaseError> {
-    match &mut tx.0 {
-        TransactionKind::MySql(tx) => {
-            mysql::zone::update_parent_ns_addrs_tx(tx, zone_id, parent_ns_addrs).await
-        }
-        TransactionKind::Postgres(tx) => {
-            postgres::zone::update_parent_ns_addrs_tx(tx, zone_id, parent_ns_addrs).await
-        }
-        TransactionKind::Sqlite(tx) => {
-            sqlite::zone::update_parent_ns_addrs_tx(tx, zone_id, parent_ns_addrs).await
         }
     }
 }

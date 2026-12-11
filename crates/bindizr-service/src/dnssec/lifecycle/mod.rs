@@ -17,7 +17,7 @@ use bindizr_db::LockLevel;
 use chrono::Utc;
 
 use crate::authorization::Caller;
-use crate::dnssec::{SignedZone, parent_ns_addrs};
+use crate::dnssec::SignedZone;
 use crate::error::ServiceError;
 use crate::types::{
     DnssecStatusResponse, DsCheck, EnableDnssecRequest, MessageResponse,
@@ -44,7 +44,7 @@ fn validate_policy_move(
 }
 
 /// Enable DNSSEC and sign the zone using `policy_name` (default: `default`).
-/// Parent nameservers are required for subsequent DS checks.
+/// The zone must have parent nameservers configured for subsequent DS checks.
 pub async fn enable(
     cx: &Context,
     caller: &Caller,
@@ -57,7 +57,6 @@ pub async fn enable(
             .as_deref()
             .unwrap_or(DEFAULT_DNSSEC_POLICY_NAME),
     );
-    let parent_ns_addrs = parent_ns_addrs::normalize(&request.parent_ns_addrs);
 
     let mut tx = transaction::begin_tx(cx, "failed to enable DNSSEC").await?;
 
@@ -67,12 +66,18 @@ pub async fn enable(
         let caller = &caller.reauthenticate_tx(&mut tx).await?;
         caller.authorize_zone_action(Action::DnssecManage, &zone)?;
         let policy_name = policy_name?;
-        let parent_ns_addrs = parent_ns_addrs?;
 
         let existing_keys = bindizr_db::dnssec_key::list_tx(&mut tx, zone.id).await?;
 
         if !existing_keys.is_empty() {
             return Err(ServiceError::dnssec_already_enabled(&zone.name));
+        }
+
+        if zone.parent_ns_addrs.is_none() {
+            return Err(ServiceError::invalid_input(format!(
+                "configure parent nameservers on zone '{}' before enabling DNSSEC",
+                zone.name
+            )));
         }
 
         // Shared: a concurrent delete of the policy must wait for the FK
@@ -83,7 +88,6 @@ pub async fn enable(
                 .ok_or_else(|| ServiceError::dnssec_policy_not_found(&policy_name))?;
 
         let zone = Zone {
-            parent_ns_addrs: Some(parent_ns_addrs),
             dnssec_policy_id: Some(policy.id),
             ..zone
         };
@@ -110,12 +114,6 @@ pub async fn enable(
             keys.push(key);
         }
 
-        bindizr_db::zone::update_parent_ns_addrs_tx(
-            &mut tx,
-            zone.id,
-            zone.parent_ns_addrs.as_deref(),
-        )
-        .await?;
         bindizr_db::zone::update_dnssec_policy_id_tx(&mut tx, zone.id, Some(policy.id)).await?;
 
         let mut stored = Vec::with_capacity(keys.len());
@@ -177,25 +175,14 @@ pub async fn enable(
     Ok(response)
 }
 
-/// Change a zone's signing settings in one transaction; an omitted field
-/// keeps its value. A policy move needs a signed zone; `parent_ns_addrs`
-/// replaces the parent nameservers, signed or not.
+/// Move a signed zone to another policy in one transaction.
 pub async fn update_settings(
     cx: &Context,
     caller: &Caller,
     zone_name: &ZoneName,
     request: &UpdateDnssecSettingsRequest,
 ) -> Result<DnssecStatusResponse, ServiceError> {
-    let policy_name = request
-        .policy_name
-        .as_deref()
-        .map(dnssec_policy::normalize_name)
-        .transpose();
-    let parent_ns_addrs = request
-        .parent_ns_addrs
-        .as_deref()
-        .map(parent_ns_addrs::normalize)
-        .transpose();
+    let policy_name = dnssec_policy::normalize_name(&request.policy_name);
 
     let mut tx = transaction::begin_tx(cx, "failed to update DNSSEC settings").await?;
 
@@ -205,65 +192,33 @@ pub async fn update_settings(
         caller.authorize_zone_action(Action::DnssecManage, &zone)?;
 
         let policy_name = policy_name?;
-        let parent_ns_addrs = parent_ns_addrs?;
-        if policy_name.is_none() && parent_ns_addrs.is_none() {
-            return Err(ServiceError::invalid_input(
-                "nothing to update: give a policy, parent nameserver addresses, or both",
-            ));
+        let mut keys = bindizr_db::dnssec_key::list_tx(&mut tx, zone.id).await?;
+        if keys.is_empty() {
+            return Err(ServiceError::dnssec_not_enabled(&zone.name));
         }
-
-        let keys = bindizr_db::dnssec_key::list_tx(&mut tx, zone.id).await?;
-        let (policy, policy_change) = match &policy_name {
-            Some(policy_name) => {
-                if keys.is_empty() {
-                    return Err(ServiceError::dnssec_not_enabled(&zone.name));
-                }
-
-                let current = dnssec::lookup_zone_policy_tx(&mut tx, &zone).await?;
-                let target = bindizr_db::dnssec_policy::get_by_name_tx(
-                    &mut tx,
-                    policy_name,
-                    LockLevel::Shared,
-                )
+        let current = dnssec::lookup_zone_policy_tx(&mut tx, &zone).await?;
+        let policy =
+            bindizr_db::dnssec_policy::get_by_name_tx(&mut tx, &policy_name, LockLevel::Shared)
                 .await?
-                .ok_or_else(|| ServiceError::dnssec_policy_not_found(policy_name))?;
-                validate_policy_move(&zone, &current, &target)?;
-                let policy_change = activity::changed("policy", &current.name, &target.name);
-
-                (Some(target), policy_change)
-            }
-            None => (dnssec::find_zone_policy_tx(&mut tx, &zone).await?, None),
-        };
-        let parent_ns_addrs_change = parent_ns_addrs.as_deref().and_then(|next| {
-            activity::changed(
-                "parent_ns_addrs",
-                zone.parent_ns_addrs.as_deref().unwrap_or("none"),
-                next,
-            )
-        });
-        let policy_changed = policy.as_ref().map(|policy| policy.id) != zone.dnssec_policy_id;
-        let candidate = Zone {
-            parent_ns_addrs: parent_ns_addrs.clone().or(zone.parent_ns_addrs),
-            dnssec_policy_id: policy.as_ref().map(|policy| policy.id),
+                .ok_or_else(|| ServiceError::dnssec_policy_not_found(&policy_name))?;
+        validate_policy_move(&zone, &current, &policy)?;
+        let detail = activity::changed("policy", &current.name, &policy.name);
+        let policy_changed = zone.dnssec_policy_id != Some(policy.id);
+        let zone = Zone {
+            dnssec_policy_id: Some(policy.id),
             ..zone
         };
 
-        let mut new_serial = candidate.serial;
-        let mut keys = keys;
-
-        if let Some(policy) = &policy
-            && policy_changed
-        {
+        let mut new_serial = zone.serial;
+        if policy_changed {
             if keys.iter().any(|key| key.algorithm != policy.algorithm) {
-                keys =
-                    dnssec::start_algorithm_rollover_tx(&mut tx, &candidate, policy, keys).await?;
+                keys = dnssec::start_algorithm_rollover_tx(&mut tx, &zone, &policy, keys).await?;
             }
 
-            bindizr_db::zone::update_dnssec_policy_id_tx(&mut tx, candidate.id, Some(policy.id))
-                .await?;
+            bindizr_db::zone::update_dnssec_policy_id_tx(&mut tx, zone.id, Some(policy.id)).await?;
 
             let signed = SignedZone {
-                zone: candidate.clone(),
+                zone: zone.clone(),
                 policy: policy.clone(),
                 keys,
             };
@@ -275,36 +230,25 @@ pub async fn update_settings(
                 caller.change_origin(),
             )
             .await?
-            .unwrap_or(candidate.serial);
+            .unwrap_or(zone.serial);
 
             keys = signed.keys;
         }
 
-        if parent_ns_addrs.is_some() {
-            bindizr_db::zone::update_parent_ns_addrs_tx(
-                &mut tx,
-                candidate.id,
-                candidate.parent_ns_addrs.as_deref(),
-            )
-            .await?;
-        }
-
         let response =
-            dnssec::lookup_status_tx(&mut tx, &candidate, policy.as_ref(), &keys, new_serial)
-                .await?;
+            dnssec::lookup_status_tx(&mut tx, &zone, Some(&policy), &keys, new_serial).await?;
 
-        let detail = activity::join_changes([policy_change, parent_ns_addrs_change]);
         activity::save_detail_tx(
             &mut tx,
             ActivityOperation::DnssecUpdate,
             activity::update_result(detail.as_deref()),
-            zone::activity_target(&candidate.name),
+            zone::activity_target(&zone.name),
             detail,
             caller.change_origin(),
         )
         .await?;
 
-        Ok((response, new_serial != candidate.serial))
+        Ok((response, new_serial != zone.serial))
     }
     .await;
 
@@ -317,7 +261,6 @@ pub async fn update_settings(
 
     log::info!("event=dnssec_update_settings zone={}", response.zone_name);
 
-    // Only a policy move changes zone data; parent nameservers are not served.
     if changed {
         notify::send_after_commit(cx, zone_name).await;
     }

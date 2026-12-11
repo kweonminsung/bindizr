@@ -166,33 +166,18 @@ pub async fn list(
 fn normalize_filter(
     filter: &ActivityLogFilter,
 ) -> Result<bindizr_db::activity_log::ActivityLogFilter, ServiceError> {
-    let entity = text::trim_optional(filter.entity.as_deref()).map(str::to_ascii_lowercase);
-    if let Some(entity) = &entity
-        && !ActivityOperation::ALL
-            .iter()
-            .any(|operation| operation.entity() == entity.as_str())
-    {
-        return Err(ServiceError::invalid_input(format!(
-            "unknown activity entity '{entity}'"
-        )));
-    }
     let operation = text::parse_optional_filter::<ActivityOperation>(filter.operation.as_deref())?;
     let name = text::trim_optional(filter.name.as_deref())
-        .map(|name| {
-            match entity
-                .as_deref()
-                .or_else(|| operation.map(ActivityOperation::entity))
-            {
-                Some("zone" | "record" | "dnssec") => {
-                    zone::normalize_name(name).map(|zone_name| zone_name.to_string())
-                }
-                Some("tsig_key") => tsig_key::normalize_name(name),
-                Some("token") => token::normalize_name(name),
-                Some("role" | "role_grant") => role::normalize_name(name),
-                Some("secondary") => secondary::normalize_name(name),
-                Some("dnssec_policy") => dnssec_policy::normalize_name(name),
-                _ => Ok(name.to_ascii_lowercase()),
+        .map(|name| match operation.map(ActivityOperation::entity) {
+            Some("zone" | "record" | "dnssec") => {
+                zone::normalize_name(name).map(|zone_name| zone_name.to_string())
             }
+            Some("tsig_key") => tsig_key::normalize_name(name),
+            Some("token") => token::normalize_name(name),
+            Some("role" | "role_grant") => role::normalize_name(name),
+            Some("secondary") => secondary::normalize_name(name),
+            Some("dnssec_policy") => dnssec_policy::normalize_name(name),
+            _ => Ok(name.to_ascii_lowercase()),
         })
         .transpose()?;
     let zone_name = text::trim_optional(filter.zone_name.as_deref())
@@ -215,7 +200,6 @@ fn normalize_filter(
     pagination::validate_page_limit(filter.limit)?;
     let defaults = bindizr_db::activity_log::ActivityLogFilter::default();
     Ok(bindizr_db::activity_log::ActivityLogFilter {
-        entity,
         operation,
         result: text::parse_optional_filter::<ActivityResult>(filter.result.as_deref())?,
         name,

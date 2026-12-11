@@ -163,15 +163,15 @@ returning a valid authoritative SOA supplies its observation.
 
 ```bash
 bindizr log sync
-bindizr log sync --state open
-bindizr log sync --state closed --secondary ns2 --since 7d
+bindizr log sync --zone example.com --secondary ns2
+bindizr log sync --secondary ns2 --status unreachable --since 7d
 bindizr zone status example.com
 bindizr notify --zone example.com --secondary ns2
 ```
 
 A serial mismatch opens one incident after the configured grace period. A persistent
 SOA lookup failure opens one after the configured number of consecutive failures.
-A new observation can carry forward the previous completed round's failure
+A check can carry forward the previous completed round's failure
 streak or grace period. The gap is measured from that round's completion to
 the current round's start.
 Only an authoritative match closes it as recovered. Disabling a target, renaming
@@ -179,16 +179,22 @@ its zone, or changing its configured secondary address closes the incident as wi
 Deleting the zone or secondary removes its monitoring data. An observation gap
 interrupts a pending failure count. Open incidents survive restarts.
 
-The log records the first abnormal observation, confirmation time, latest reason,
-the most recent targeted NOTIFY attempt, and closure with the recovered serial.
+Each completed check records the endpoint, completion time, expected serial,
+observed serial, status, and any lookup error. Valid matching and differing SOAs
+and failed checks each produce a row. The expected serial comes from the zone
+used to start the check.
+
+The check that reaches the incident threshold and later abnormal checks in the same
+incident share an `incident_id`. Their incident details include the first abnormal
+observation, confirmation time, the most recent targeted NOTIFY attempt, and
+closure with the recovered serial.
 The NOTIFY outcome is `pending`, `accepted`, or `failed`. A failed attempt includes a
 diagnostic in `notify_error`.
 
-**Logs → Sync Log** lists all incidents by default. Filter by **Open** to see ongoing
-incidents or **Closed** to see recovered and withdrawn incidents.
-`GET /logs/sync` accepts `state=open|closed`, `zone_name`, `secondary_name`, `since`,
-`until`, `limit`, and `offset`. State values ignore case. Times filter on the opening time. Reading the log needs
-global `log:read` and returns incidents for zones the caller can read.
+`GET /logs/sync` accepts `zone_name`, `secondary_name`, `status`, `since`,
+`until`, `limit`, and `offset`. It lists checks newest first by completion time.
+Use `status=unreachable` to find checks that received no valid authoritative SOA.
+Reading the log needs global `log:read` and returns checks for zones the caller can read.
 
 For a live check of one zone, use `GET /zones/{name}/status`. To re-notify one
 secondary, send `POST /notify?zone_name=example.com&secondary_name=ns2` with the

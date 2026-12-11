@@ -12,7 +12,6 @@ use utoipa::ToSchema;
 /// and denial mode are fixed once created. Omitted fields use the built-in
 /// defaults, independent of edits to the policy named `default`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct CreateDnssecPolicyRequest {
     #[schema(example = "strict")]
     pub name: String,
@@ -35,10 +34,6 @@ pub struct CreateDnssecPolicyRequest {
     /// 5); must be below the validity.
     #[schema(example = 5)]
     pub signature_refresh_days: Option<u32>,
-    /// Days an active ZSK may sign before the scheduler rolls it; 0 (the
-    /// default) disables scheduled rolls.
-    #[schema(example = 90)]
-    pub zsk_lifetime_days: Option<u32>,
 }
 
 /// Supply the wire default when a policy request omits its key layout.
@@ -49,7 +44,6 @@ fn default_key_layout() -> String {
 /// Request body for editing a DNSSEC policy's timing; an omitted field keeps
 /// its value. Takes effect on the next signing pass or scheduler scan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct UpdateDnssecPolicyRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(example = 30)]
@@ -57,9 +51,6 @@ pub struct UpdateDnssecPolicyRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(example = 7)]
     pub signature_refresh_days: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[schema(example = 90)]
-    pub zsk_lifetime_days: Option<u32>,
 }
 
 /// API representation of a DNSSEC policy.
@@ -81,9 +72,6 @@ pub struct DnssecPolicyResponse {
     pub signature_validity_days: Days,
     #[schema(example = 5, value_type = u32)]
     pub signature_refresh_days: Days,
-    /// 0 disables scheduled ZSK rollovers.
-    #[schema(example = 0, value_type = u32)]
-    pub zsk_lifetime_days: Days,
     pub created_at: DateTime<Utc>,
 }
 
@@ -99,7 +87,6 @@ impl From<&DnssecPolicy> for DnssecPolicyResponse {
             key_layout: policy.key_layout,
             signature_validity_days: policy.signature_validity_days,
             signature_refresh_days: policy.signature_refresh_days,
-            zsk_lifetime_days: policy.zsk_lifetime_days,
             created_at: policy.created_at,
         }
     }

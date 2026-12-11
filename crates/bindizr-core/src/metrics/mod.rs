@@ -448,24 +448,24 @@ impl Metrics {
     /// Count pruned record change and version rows separately.
     pub fn track_pruned_rows(&self, record_change_rows: u64, version_rows: u64) {
         self.pruned_rows_total
-            .with_label_values(&[PrunedTable::RecordChange.as_str()])
+            .with_label_values(&[PrunedTable::ZoneRecordChanges.as_str()])
             .inc_by(record_change_rows);
         self.pruned_rows_total
-            .with_label_values(&[PrunedTable::Version.as_str()])
+            .with_label_values(&[PrunedTable::ZoneVersions.as_str()])
             .inc_by(version_rows);
     }
 
     /// Count pruned activity log rows.
     pub fn track_pruned_activity_log_rows(&self, rows: u64) {
         self.pruned_rows_total
-            .with_label_values(&[PrunedTable::Activity.as_str()])
+            .with_label_values(&[PrunedTable::ActivityLog.as_str()])
             .inc_by(rows);
     }
 
     /// Count pruned access log rows.
     pub fn track_pruned_access_log_rows(&self, rows: u64) {
         self.pruned_rows_total
-            .with_label_values(&[PrunedTable::Access.as_str()])
+            .with_label_values(&[PrunedTable::AccessLog.as_str()])
             .inc_by(rows);
     }
 
@@ -477,14 +477,14 @@ impl Metrics {
     /// Count pruned transfer log rows.
     pub fn track_pruned_transfer_log_rows(&self, rows: u64) {
         self.pruned_rows_total
-            .with_label_values(&[PrunedTable::Transfer.as_str()])
+            .with_label_values(&[PrunedTable::TransferLog.as_str()])
             .inc_by(rows);
     }
 
-    /// Count pruned closed synchronization incidents.
+    /// Count pruned SOA check rows.
     pub fn track_pruned_sync_log_rows(&self, rows: u64) {
         self.pruned_rows_total
-            .with_label_values(&[PrunedTable::Sync.as_str()])
+            .with_label_values(&[PrunedTable::SyncLog.as_str()])
             .inc_by(rows);
     }
 

@@ -9,6 +9,7 @@ mod get;
 pub(crate) mod history;
 mod import;
 mod notify_serial;
+pub(crate) mod parent_ns_addrs;
 mod status;
 mod transfer;
 mod update;

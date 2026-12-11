@@ -51,6 +51,7 @@ async fn worker_sends_later_zone_before_silent_secondary_times_out() {
             expire: None,
             minimum_ttl: None,
             description: None,
+            parent_ns_addrs: None,
             apex_ns: true,
             dry_run: false,
         },

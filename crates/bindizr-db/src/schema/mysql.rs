@@ -14,7 +14,6 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
             key_layout VARCHAR(5) NOT NULL DEFAULT 'csk',
             signature_validity_days INT NOT NULL,
             signature_refresh_days INT NOT NULL,
-            zsk_lifetime_days INT NOT NULL DEFAULT 0,
             created_at DATETIME NOT NULL
         );
         "#,
@@ -287,26 +286,36 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
             zone_id INTEGER NOT NULL,
             secondary_id INTEGER NOT NULL,
             zone_name VARCHAR(1024) COLLATE utf8mb4_bin NOT NULL,
-            first_observed_at DATETIME(6) NOT NULL,
-            opened_at DATETIME(6),
+            address TEXT NOT NULL,
             checked_at DATETIME(6) NOT NULL,
-            first_abnormal_at DATETIME(6) NOT NULL,
+            first_abnormal_at DATETIME(6),
             round_serial BIGINT NOT NULL,
             consecutive_failures BIGINT NOT NULL,
             status VARCHAR(24) NOT NULL,
             expected_serial BIGINT NOT NULL,
             visible_serial BIGINT,
             error TEXT,
+            active BOOLEAN NOT NULL,
+            confirmed BOOLEAN NOT NULL,
+            incident_id BIGINT,
             notified_at DATETIME(6),
             notify_result VARCHAR(24),
             notify_error TEXT,
             closed_at DATETIME(6),
             close_reason VARCHAR(24),
             recovered_serial BIGINT,
-            active_pair BOOLEAN GENERATED ALWAYS AS (CASE WHEN closed_at IS NULL THEN TRUE END) STORED,
+            CHECK (first_abnormal_at IS NOT NULL OR (NOT active AND NOT confirmed)),
+            CHECK (closed_at IS NULL OR (confirmed AND NOT active)),
+            active_pair BOOLEAN GENERATED ALWAYS AS
+                (CASE WHEN active THEN TRUE END) STORED,
+            open_pair BOOLEAN GENERATED ALWAYS AS
+                (CASE WHEN confirmed AND closed_at IS NULL THEN TRUE END) STORED,
             UNIQUE KEY uq_sync_log_active (zone_id, secondary_id, active_pair),
-            INDEX idx_sync_log_pair (zone_id, secondary_id, closed_at, id),
-            INDEX idx_sync_log_opened (opened_at, id),
+            UNIQUE KEY uq_sync_log_open (zone_id, secondary_id, open_pair),
+            INDEX idx_sync_log_checked (checked_at, id),
+            INDEX idx_sync_log_closed (confirmed, closed_at),
+            INDEX idx_sync_log_secondary (secondary_id, checked_at, id),
+            FOREIGN KEY (incident_id) REFERENCES sync_log(id) ON DELETE SET NULL,
             FOREIGN KEY (zone_id) REFERENCES zones(id) ON DELETE CASCADE,
             FOREIGN KEY (secondary_id) REFERENCES secondaries(id) ON DELETE CASCADE
         );
@@ -318,8 +327,8 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
 pub(crate) fn default_policy_seed() -> &'static str {
     r#"
     INSERT INTO dnssec_policies (name, algorithm, denial, key_layout, signature_validity_days,
-        signature_refresh_days, zsk_lifetime_days, created_at)
-    SELECT 'default', 13, 'nsec3', 'csk', 14, 5, 0, ? FROM DUAL
+        signature_refresh_days, created_at)
+    SELECT 'default', 13, 'nsec3', 'csk', 14, 5, ? FROM DUAL
     WHERE NOT EXISTS (SELECT 1 FROM dnssec_policies WHERE name = 'default');
     "#
 }

@@ -111,7 +111,7 @@ pub(crate) async fn create_zone(
         path = "/zones/{name}",
         tag = "Zone",
         summary = "Update a specific DNS zone",
-        description = "Applies the given fields and keeps the rest; a different `name` renames the zone, which also needs `zone:create` in all zones. The serial advances by itself and cannot be set here.",
+        description = "Applies the given fields and keeps the rest. A different `name` renames the zone and also requires `zone:create` in all zones. Updating `parent_ns_addrs` alone requires `dnssec:manage` on the zone and preserves the serial. Other zone fields require `zone:update` and advance the serial automatically.",
         params(
             ("name" = String, Path, description = "The name of the DNS zone to update.")
         ),

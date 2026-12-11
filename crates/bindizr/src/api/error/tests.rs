@@ -5,15 +5,15 @@ use bindizr_service::types::CreateRecordRequest;
 
 use super::*;
 
-/// Verify that an unknown body field is rejected, naming the field.
+/// Verify that a field with the wrong value type is rejected by name.
 #[tokio::test]
-async fn body_rejects_unknown_field_by_name() {
+async fn body_rejects_wrong_field_type_by_name() {
     let request = Request::builder()
         .method("POST")
         .uri("/records")
         .header("content-type", "application/json")
         .body(Body::from(
-            r#"{"name":"www","type":"A","value":"192.0.2.1","zone_name":"example.com","tll":300}"#,
+            r#"{"name":"www","type":"A","value":"192.0.2.1","zone_name":"example.com","ttl":"fixture-value"}"#,
         ))
         .unwrap();
 
@@ -28,6 +28,6 @@ async fn body_rejects_unknown_field_by_name() {
             .and_then(|source| source.downcast_ref::<JsonRejection>())
             .is_some()
     );
-    assert!(error.to_string().contains("unknown field `tll`"), "{error}");
-    assert!(!format!("{error:#?}").contains("tll"));
+    assert!(error.to_string().contains("ttl"), "{error}");
+    assert!(!format!("{error:#?}").contains("fixture-value"));
 }

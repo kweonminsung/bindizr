@@ -26,6 +26,7 @@ async fn create_member(cx: &Context, name: &str, serial: u32) -> ZoneName {
         expire: None,
         minimum_ttl: None,
         description: None,
+        parent_ns_addrs: None,
         apex_ns: true,
         dry_run: false,
     };

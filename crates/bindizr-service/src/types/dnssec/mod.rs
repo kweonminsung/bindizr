@@ -71,34 +71,21 @@ impl Holddown {
 
 /// Request body for enabling DNSSEC on a zone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct EnableDnssecRequest {
     /// Name of the DNSSEC policy to sign under; defaults to `default`.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(example = "default")]
     pub policy_name: Option<String>,
-    /// The parent zone's nameservers as `host[:port]` entries, asked for the
-    /// zone's DS by every later check.
-    #[schema(example = json!(["a.gtld-servers.net", "b.gtld-servers.net"]))]
-    pub parent_ns_addrs: Vec<String>,
 }
 
-/// Request body for changing a zone's signing settings; an omitted field
-/// keeps its value.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
+/// Request body for moving a signed zone to a different policy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct UpdateDnssecSettingsRequest {
     /// Policy to move the signed zone to; it must share the zone's key
     /// layout. A new denial mode replaces the chain under one serial, and a
     /// new algorithm starts a rollover.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(example = "strict")]
-    pub policy_name: Option<String>,
-    /// The parent zone's nameservers as `host[:port]` entries; must name at
-    /// least one server.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schema(example = json!(["a.gtld-servers.net", "b.gtld-servers.net"]))]
-    pub parent_ns_addrs: Option<Vec<String>>,
+    pub policy_name: String,
 }
 
 /// One of the zone's SEP keys against the parent's DS records.
@@ -161,7 +148,6 @@ pub struct DnssecDelegationResponse {
 
 /// Request body for starting a key rollover.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct StartDnssecRolloverRequest {
     /// Which key to roll: required for split-key zones (`ksk` or `zsk`),
     /// omitted for CSK zones.
@@ -304,7 +290,6 @@ pub struct ExportDnssecKeysResponse {
 /// One BIND key pair: `K*.key` contents (or the bare DNSKEY RDATA) and the
 /// matching `K*.private` contents.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ImportDnssecKeyPair {
     pub dnskey: String,
     pub private_key: String,
@@ -322,7 +307,6 @@ impl fmt::Debug for ImportDnssecKeyPair {
 
 /// Request body importing a zone's complete key set; daemon-socket only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ImportDnssecKeysRequest {
     /// One CSK pair, or a KSK pair and a ZSK pair under a split-key policy.
     /// The policy's layout decides the role of a SEP key.

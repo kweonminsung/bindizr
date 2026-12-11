@@ -1,4 +1,3 @@
-use bindizr_core::model::sync::SyncLogId;
 use bindizr_core::model::transfer::TransferResult;
 use bindizr_service::types::{
     AccessLogResponse, ActivityLogEntryResponse, SyncLogResponse, TransferLogResponse,
@@ -125,60 +124,54 @@ impl From<&ActivityLogEntryResponse> for ActivityLogRow {
     }
 }
 
-/// One synchronization incident, as `log sync` lists it.
+/// One scheduled SOA check as the sync log lists it.
 #[derive(Debug, Clone, PartialEq, Eq, Tabled)]
 pub(crate) struct SyncLogRow {
-    #[tabled(rename = "ID")]
-    pub(crate) id: SyncLogId,
+    #[tabled(rename = "CHECKED")]
+    pub(crate) checked_at: String,
     #[tabled(rename = "ZONE")]
     pub(crate) zone_name: String,
     #[tabled(rename = "SECONDARY")]
     pub(crate) secondary_name: String,
+    #[tabled(rename = "ADDRESS")]
+    pub(crate) address: String,
     #[tabled(rename = "STATUS")]
     pub(crate) status: String,
     #[tabled(rename = "EXPECTED")]
     pub(crate) expected_serial: String,
     #[tabled(rename = "OBSERVED")]
     pub(crate) visible_serial: String,
-    #[tabled(rename = "FIRST SEEN")]
-    pub(crate) first_observed_at: String,
-    #[tabled(rename = "OPENED")]
-    pub(crate) opened_at: String,
     #[tabled(rename = "ERROR")]
     pub(crate) error: String,
-    #[tabled(rename = "NOTIFIED")]
-    pub(crate) notified_at: String,
-    #[tabled(rename = "NOTIFY")]
-    pub(crate) notify_result: String,
-    #[tabled(rename = "NOTIFY ERROR")]
-    pub(crate) notify_error: String,
+    #[tabled(rename = "INCIDENT")]
+    pub(crate) incident_id: String,
+    #[tabled(rename = "CONFIRMED")]
+    pub(crate) opened_at: String,
     #[tabled(rename = "CLOSED")]
     pub(crate) closed_at: String,
     #[tabled(rename = "REASON")]
     pub(crate) close_reason: String,
-    #[tabled(rename = "RECOVERED SERIAL")]
-    pub(crate) recovered_serial: String,
+    #[tabled(rename = "NOTIFY")]
+    pub(crate) notify_result: String,
 }
 
 impl From<&SyncLogResponse> for SyncLogRow {
-    /// Build a CLI table row from the persisted incident.
+    /// Build a CLI table row from a recorded SOA check.
     fn from(log: &SyncLogResponse) -> Self {
         Self {
-            id: log.id,
+            checked_at: display::display_time(log.checked_at),
             zone_name: log.zone_name.to_string(),
             secondary_name: log.secondary_name.clone(),
+            address: log.address.clone(),
             status: log.status.to_string(),
             expected_serial: log.expected_serial.to_string(),
             visible_serial: display::display_option(&log.visible_serial),
-            first_observed_at: display::display_time(log.first_observed_at),
-            opened_at: display::display_time(log.opened_at),
             error: display::display_option(&log.error),
-            notified_at: display::display_option_time(&log.notified_at),
-            notify_result: display::display_option(&log.notify_result),
-            notify_error: display::display_option(&log.notify_error),
+            incident_id: display::display_option(&log.incident_id),
+            opened_at: display::display_option_time(&log.opened_at),
             closed_at: display::display_option_time(&log.closed_at),
             close_reason: display::display_option(&log.close_reason),
-            recovered_serial: display::display_option(&log.recovered_serial),
+            notify_result: display::display_option(&log.notify_result),
         }
     }
 }

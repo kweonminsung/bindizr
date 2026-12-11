@@ -10,7 +10,6 @@ use utoipa::{IntoParams, ToSchema};
 /// and the page.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
 pub struct TransferLogFilter {
     /// Only transfers answered to the addresses this secondary resolves to now.
     pub secondary_name: Option<String>,

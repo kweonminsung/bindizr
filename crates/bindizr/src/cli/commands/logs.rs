@@ -14,21 +14,21 @@ use crate::socket::types::DaemonCommand;
 /// Subcommands for reading the logs.
 #[derive(Debug, Clone, PartialEq, Eq, Subcommand)]
 pub(crate) enum LogCommand {
-    /// List synchronization incidents and recovery times
+    /// List scheduled SOA checks and their incident details
     Sync {
-        /// Zone whose incidents to list
+        /// Zone whose checks to list
         #[arg(long)]
         zone: Option<String>,
-        /// Secondary whose incidents to list
+        /// Secondary whose checks to list
         #[arg(long)]
         secondary: Option<String>,
-        /// Filter by incident state (default: both)
-        #[arg(long, value_name = "open|closed")]
-        state: Option<String>,
-        /// Only incidents opened at or after this time
+        /// Filter by SOA status (in_sync, lagging, ahead, reachable, or unreachable)
+        #[arg(long, value_name = "STATUS")]
+        status: Option<String>,
+        /// Only checks completed at or after this time
         #[arg(long, value_name = "TIME", value_parser = time::parse_time)]
         since: Option<DateTime<Utc>>,
-        /// Only incidents opened before this time
+        /// Only checks completed before this time
         #[arg(long, value_name = "TIME", value_parser = time::parse_time)]
         until: Option<DateTime<Utc>>,
         /// Maximum number of rows to return
@@ -45,7 +45,7 @@ pub(crate) enum LogCommand {
     #[command(after_help = "\
 Examples:
   bindizr log activity
-  bindizr log activity --entity token --name external-dns --result changed
+  bindizr log activity --operation token.create --name external-dns --result changed
   bindizr log activity --operation record.create --zone example.com --since 7d -o json
   bindizr log activity --record-name www --record-type A
   bindizr log activity --since 2026-10-01 --until 2026-11-01
@@ -54,9 +54,6 @@ Examples:
 A time is a span ago (7d, 12h, 30m), a date (2026-10-01, midnight UTC as the
 AT column is), or an RFC 3339 timestamp.")]
     Activity {
-        /// The operation group, such as zone, record or secondary
-        #[arg(long)]
-        entity: Option<String>,
         /// A canonical operation name, such as zone.create
         #[arg(long)]
         operation: Option<String>,
@@ -208,7 +205,7 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
         LogCommand::Sync {
             zone: zone_name,
             secondary: secondary_name,
-            state,
+            status,
             since,
             until,
             limit,
@@ -218,7 +215,7 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
             let filter = SyncLogFilter {
                 zone_name,
                 secondary_name,
-                state,
+                status,
                 since,
                 until,
                 limit,
@@ -231,7 +228,6 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
             output::print_page(&response.data, output, |log| SyncLogRow::from(log))?;
         }
         LogCommand::Activity {
-            entity,
             operation,
             result,
             name,
@@ -248,7 +244,6 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
         } => {
             let response = client::send_command::<PaginatedResponse<ActivityLogEntryResponse>>(
                 DaemonCommand::ListActivityLogs(ActivityLogFilter {
-                    entity,
                     operation,
                     result,
                     name,

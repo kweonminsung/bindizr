@@ -329,10 +329,10 @@ async fn zone_create_accepts_seed_serial_and_rejects_out_of_range() {
     }
 }
 
-/// Verify that zone auto serial starts at one and update rejects explicit serial.
+/// Verify that zone updates advance the serial even if the body supplies one.
 #[tokio::test]
 #[serial_test::serial(bindizr_e2e)]
-async fn zone_serial_defaults_to_one_and_rejects_explicit_update() {
+async fn zone_serial_defaults_to_one_and_ignores_explicit_update() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("counter.example");
 
@@ -375,29 +375,8 @@ async fn zone_serial_defaults_to_one_and_rejects_explicit_update() {
         .send_request(Method::PUT, &format!("/zones/{zone_name}"), Some(request))
         .await;
 
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert!(
-        body["error"]
-            .as_str()
-            .unwrap()
-            .contains("unknown field `serial`")
-    );
-
-    let (status, body) = app
-        .send_request(
-            Method::PUT,
-            &format!("/zones/{zone_name}"),
-            Some(json!({ "serial": null })),
-        )
-        .await;
-
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert!(
-        body["error"]
-            .as_str()
-            .unwrap()
-            .contains("unknown field `serial`")
-    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["zone"]["serial"], 3);
 }
 
 /// Verify that version responses and record updates translate the apex's empty stored

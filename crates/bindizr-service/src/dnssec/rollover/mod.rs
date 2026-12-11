@@ -253,7 +253,7 @@ pub async fn advance_rollover(
 
 /// Publish a replacement for `template` with `algorithm`; promotion waits
 /// Ipub, the DNSKEY TTL plus propagation (RFC 7583, Section 3.2.1).
-pub(crate) async fn publish_replacement_key_tx(
+async fn publish_replacement_key_tx(
     tx: &mut Transaction<'_>,
     zone: &Zone,
     template: &DnssecKey,

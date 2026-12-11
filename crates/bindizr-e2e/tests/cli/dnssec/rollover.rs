@@ -24,17 +24,21 @@ async fn zone_dnssec_rolls_nsec3_keys() {
         None,
     )
     .await;
+    app.run_cli_success(
+        &[
+            "zone",
+            "update",
+            &zone_name,
+            "--parent-ns-addrs",
+            "127.0.0.1:9",
+        ],
+        None,
+    )
+    .await;
+
     let enabled = app
         .run_cli_success(
-            &[
-                "dnssec",
-                "enable",
-                &zone_name,
-                "--policy",
-                &policy_name,
-                "--parent-ns-addrs",
-                "127.0.0.1:9",
-            ],
+            &["dnssec", "enable", &zone_name, "--policy", &policy_name],
             None,
         )
         .await;

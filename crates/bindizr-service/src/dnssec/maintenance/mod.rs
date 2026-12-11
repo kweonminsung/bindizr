@@ -19,7 +19,6 @@ use crate::{Context, Transaction, activity, dnssec, zone};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ZoneMaintenance {
     Resign,
-    StartZskRollover,
     PromoteZsks,
     PromoteSepKeys,
     PruneRetiredKeys,
@@ -30,19 +29,6 @@ pub(crate) async fn list_due_resign(cx: &Context) -> Result<Vec<ZoneId>, Service
     Ok(
         bindizr_db::dnssec_record::list_zone_ids_expiring_within_refresh(cx.db(), Utc::now())
             .await?,
-    )
-}
-
-/// List zones whose active ZSK has reached the configured lifetime.
-pub(crate) async fn list_due_zsk_rollover(cx: &Context) -> Result<Vec<ZoneId>, ServiceError> {
-    Ok(
-        bindizr_db::dnssec_key::list_zone_ids_by_role_and_state_entered_beyond_zsk_lifetime(
-            cx.db(),
-            DnssecKeyRole::Zsk,
-            DnssecKeyState::Active,
-            Utc::now(),
-        )
-        .await?,
     )
 }
 
@@ -93,7 +79,6 @@ pub(crate) async fn apply_tx(
 ) -> Result<Option<ZoneName>, ServiceError> {
     match action {
         ZoneMaintenance::Resign => resign_zone_by_zone_id_tx(tx, zone_id).await,
-        ZoneMaintenance::StartZskRollover => start_zsk_rollover_by_zone_id_tx(tx, zone_id).await,
         ZoneMaintenance::PromoteZsks => promote_zsks_by_zone_id_tx(tx, zone_id).await,
         ZoneMaintenance::PromoteSepKeys => promote_sep_keys_by_zone_id_tx(tx, cx, zone_id).await,
         ZoneMaintenance::PruneRetiredKeys => prune_retired_keys_by_zone_id_tx(tx, zone_id).await,
@@ -123,58 +108,6 @@ async fn resign_zone_by_zone_id_tx(
         )
         .await?;
     }
-
-    Ok(serial.map(|_| signed.zone.name.clone()))
-}
-
-/// Pre-publish a replacement for a zone's lifetime-expired ZSK in its own
-/// transaction. `None` when the state moved on concurrently.
-async fn start_zsk_rollover_by_zone_id_tx(
-    tx: &mut Transaction<'_>,
-    zone_id: ZoneId,
-) -> Result<Option<ZoneName>, ServiceError> {
-    let Some(mut signed) =
-        dnssec::find_signed_zone_by_id_tx(tx, zone_id, LockLevel::Exclusive).await?
-    else {
-        return Ok(None);
-    };
-
-    if signed.policy.zsk_lifetime_days.as_days() == 0 {
-        return Ok(None);
-    }
-
-    let cutoff = Utc::now() - signed.policy.zsk_lifetime_days.to_duration();
-
-    if signed
-        .keys
-        .iter()
-        .any(|key| key.state != DnssecKeyState::Active)
-    {
-        return Ok(None);
-    }
-
-    let Some(template) = signed
-        .keys
-        .iter()
-        .find(|key| key.role == DnssecKeyRole::Zsk && key.state_changed_at < cutoff)
-    else {
-        return Ok(None);
-    };
-
-    let new_key =
-        dnssec::publish_replacement_key_tx(tx, &signed.zone, template, template.algorithm).await?;
-    signed.keys.push(new_key);
-
-    let origin = ChangeOrigin::system();
-    let serial = dnssec::resign_zone_tx(tx, &signed, SigningPass::Refresh, &origin).await?;
-
-    activity::save_tx(
-        tx,
-        ActivityOperation::DnssecStartRollover,
-        zone::activity_target(&signed.zone.name),
-        &origin,
-    )
-    .await?;
 
     Ok(serial.map(|_| signed.zone.name.clone()))
 }

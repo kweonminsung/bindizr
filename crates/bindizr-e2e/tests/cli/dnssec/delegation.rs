@@ -1,4 +1,4 @@
-//! The parent side of DNSSEC over the CLI: `dnssec set --parent-ns-addrs`,
+//! The parent side of DNSSEC over the CLI: `zone update --parent-ns-addrs`,
 //! `check-ds`, and the DS gate on `disable`.
 
 use crate::cli::common;
@@ -18,17 +18,20 @@ async fn zone_dnssec_checks_parent_ds() {
     app.create_zone_cli(&zone_name, "3600").await;
 
     // Enable signing against the test parent, then publish the active key's DS there.
+    app.run_cli_success(
+        &[
+            "zone",
+            "update",
+            &zone_name,
+            "--parent-ns-addrs",
+            &parent_addr,
+        ],
+        None,
+    )
+    .await;
+
     let enabled = app
-        .run_cli_success(
-            &[
-                "dnssec",
-                "enable",
-                &zone_name,
-                "--parent-ns-addrs",
-                &parent_addr,
-            ],
-            None,
-        )
+        .run_cli_success(&["dnssec", "enable", &zone_name], None)
         .await;
 
     assert!(
@@ -61,25 +64,6 @@ async fn zone_dnssec_checks_parent_ds() {
         "{checked}"
     );
 
-    // Verify the parent address can also be set through the settings command.
-    let set = app
-        .run_cli_success(
-            &[
-                "dnssec",
-                "set",
-                &zone_name,
-                "--parent-ns-addrs",
-                &parent_addr,
-            ],
-            None,
-        )
-        .await;
-
-    assert!(
-        set.contains(&format!("Parent nameservers: {parent_addr}")),
-        "{set}"
-    );
-
     // With the parent DS removed, the CLI reports its absence and permits disable.
     parent.set_ds(Vec::new());
 
@@ -109,8 +93,8 @@ async fn zone_dnssec_disable_skips_parent_ds_check_when_requested() {
     // Nothing listens on the loopback discard port, so the parent never answers.
     app.run_cli_success(
         &[
-            "dnssec",
-            "enable",
+            "zone",
+            "update",
             &zone_name,
             "--parent-ns-addrs",
             "127.0.0.1:9",
@@ -118,6 +102,9 @@ async fn zone_dnssec_disable_skips_parent_ds_check_when_requested() {
         None,
     )
     .await;
+
+    app.run_cli_success(&["dnssec", "enable", &zone_name], None)
+        .await;
 
     let args = ["dnssec", "disable", &zone_name];
 

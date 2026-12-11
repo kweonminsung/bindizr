@@ -24,7 +24,6 @@ use crate::api::query::{DEFAULT_PAGE_LIMIT, DryRunQuery};
 /// The page and content filter of a version listing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct ListZoneVersionsQuery {
     /// Versions per page; defaults to 50.
     #[param(minimum = 1, maximum = 1000)]
@@ -77,7 +76,6 @@ pub(crate) async fn list_zone_versions(
 
 /// One of a zone's versions, by name and serial.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct ZoneVersionParams {
     name: String,
     serial: Serial,
@@ -162,7 +160,6 @@ pub(crate) async fn rollback_zone(
 /// The two serials of a version diff.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct DiffZoneVersionsQuery {
     /// The serial to diff from.
     #[param(inline)]

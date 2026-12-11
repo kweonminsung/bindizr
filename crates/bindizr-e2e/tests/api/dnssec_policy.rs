@@ -29,9 +29,9 @@ async fn dnssec_policy_supports_create_read_update_and_delete() {
                 "name": policy_name,
                 "algorithm": "ed25519",
                 "denial": "nsec3",
+                "key_layout": "split",
                 "signature_validity_days": 21,
-                "signature_refresh_days": 7,
-                "zsk_lifetime_days": 90
+                "signature_refresh_days": 7
             })),
         )
         .await;
@@ -43,10 +43,9 @@ async fn dnssec_policy_supports_create_read_update_and_delete() {
     assert_eq!(policy["builtin"], false);
     assert_eq!(policy["algorithm"], "ed25519");
     assert_eq!(policy["denial"], "nsec3");
-    assert_eq!(policy["key_layout"], "csk");
+    assert_eq!(policy["key_layout"], "split");
     assert_eq!(policy["signature_validity_days"], 21);
     assert_eq!(policy["signature_refresh_days"], 7);
-    assert_eq!(policy["zsk_lifetime_days"], 90);
 
     let (status, body) = app
         .send_request(
@@ -175,13 +174,15 @@ async fn dnssec_policy_rejects_deletion_when_in_use() {
 
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
 
     // A missing policy cannot establish the zone's signing configuration.
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "policy_name": format!("{}-missing", app.namespace()), "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({ "policy_name": format!("{}-missing", app.namespace()) })),
         )
         .await;
 
@@ -193,7 +194,7 @@ async fn dnssec_policy_rejects_deletion_when_in_use() {
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "policy_name": policy_name, "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({ "policy_name": policy_name })),
         )
         .await;
 
@@ -241,11 +242,14 @@ async fn zone_moves_between_policies_and_rolls_algorithm() {
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 
@@ -322,11 +326,14 @@ async fn zone_moves_between_denial_chains_without_going_insecure() {
 
     assert_eq!(status, StatusCode::CREATED);
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "policy_name": nsec_policy_name, "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({ "policy_name": nsec_policy_name })),
         )
         .await;
 

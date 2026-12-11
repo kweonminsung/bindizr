@@ -11,27 +11,33 @@ NSEC3. To retain keys from another signer, use [Key Import and Export](keys.md).
 
 ## Enabling DNSSEC for a zone
 
-For an existing zone, supply the parent zone's authoritative name servers.
-This example uses the default policy:
+Save the parent zone's authoritative nameservers on the zone. Then enable
+DNSSEC with the default policy.
 
 ```sh
-bindizr dnssec enable example.com \
+bindizr zone update example.com \
   --parent-ns-addrs a.gtld-servers.net,b.gtld-servers.net
+bindizr dnssec enable example.com
 ```
 
-The equivalent HTTP request is:
+The equivalent HTTP requests are below.
 
 ```sh
+curl -X PUT -H "Authorization: Bearer $BINDIZR_TOKEN" \
+  http://127.0.0.1:3000/zones/example.com \
+  -H "Content-Type: application/json" \
+  -d '{"parent_ns_addrs": ["a.gtld-servers.net", "b.gtld-servers.net"]}'
+
 curl -X POST -H "Authorization: Bearer $BINDIZR_TOKEN" \
   http://127.0.0.1:3000/zones/example.com/dnssec \
   -H "Content-Type: application/json" \
-  -d '{"parent_ns_addrs": ["a.gtld-servers.net", "b.gtld-servers.net"]}'
+  -d '{}'
 ```
 
 Bindizr generates keys, signs the zone, and notifies secondaries.
-`--parent-ns-addrs` is required: subsequent DS checks query these servers, so
-Bindizr must be able to reach them. Use `host[:port]` entries; change them later
-with `bindizr dnssec set example.com --parent-ns-addrs <servers>`.
+DS checks query the saved `host[:port]` entries directly. You can supply them
+when you create the zone and change them with `zone update`. Changing just
+the parent nameservers preserves the zone's SOA serial.
 
 ## Completing the chain of trust
 

@@ -18,8 +18,8 @@ pub(crate) async fn create_tx(
 
     let row = sqlx::query(
         r#"
-        INSERT INTO zones (name, mname, rname, default_ttl, serial, refresh, retry, expire, minimum_ttl, enabled, description, created_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        INSERT INTO zones (name, mname, rname, default_ttl, serial, refresh, retry, expire, minimum_ttl, enabled, description, parent_ns_addrs, created_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
         RETURNING id
         "#,
     )
@@ -34,6 +34,7 @@ pub(crate) async fn create_tx(
     .bind(zone.minimum_ttl)
     .bind(zone.enabled)
     .bind(&zone.description)
+    .bind(&zone.parent_ns_addrs)
     .bind(now)
     .fetch_one(&mut **tx)
     .await?;
@@ -296,8 +297,7 @@ pub(crate) async fn count_by_filter(
     Ok(count as u64)
 }
 
-/// Update a zone's full row, except the DNSSEC-owned `dnssec_policy_id` and
-/// `parent_ns_addrs`: ordinary zone updates cannot clobber them.
+/// Store the zone settings while preserving its signing policy.
 pub(crate) async fn update_tx(
     tx: &mut Transaction<'_, Postgres>,
     zone: Zone,
@@ -307,8 +307,8 @@ pub(crate) async fn update_tx(
         UPDATE zones 
         SET name = $1, mname = $2, rname = $3,
             default_ttl = $4, serial = $5, refresh = $6, retry = $7, expire = $8, minimum_ttl = $9,
-            enabled = $10, description = $11
-        WHERE id = $12
+            enabled = $10, description = $11, parent_ns_addrs = $12
+        WHERE id = $13
         "#,
     )
     .bind(&zone.name)
@@ -322,6 +322,7 @@ pub(crate) async fn update_tx(
     .bind(zone.minimum_ttl)
     .bind(zone.enabled)
     .bind(&zone.description)
+    .bind(&zone.parent_ns_addrs)
     .bind(zone.id)
     .execute(&mut **tx)
     .await?;
@@ -338,22 +339,6 @@ pub(crate) async fn update_dnssec_policy_id_tx(
 ) -> Result<(), DatabaseError> {
     sqlx::query("UPDATE zones SET dnssec_policy_id = $1 WHERE id = $2")
         .bind(dnssec_policy_id)
-        .bind(zone_id)
-        .execute(&mut **tx)
-        .await?;
-
-    Ok(())
-}
-
-/// Set only `parent_ns_addrs`, leaving the zone's other columns untouched;
-/// `None` clears the configured parent servers.
-pub(crate) async fn update_parent_ns_addrs_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    zone_id: ZoneId,
-    parent_ns_addrs: Option<&str>,
-) -> Result<(), DatabaseError> {
-    sqlx::query("UPDATE zones SET parent_ns_addrs = $1 WHERE id = $2")
-        .bind(parent_ns_addrs)
         .bind(zone_id)
         .execute(&mut **tx)
         .await?;

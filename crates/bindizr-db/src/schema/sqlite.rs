@@ -12,7 +12,6 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
             key_layout TEXT NOT NULL DEFAULT 'csk',
             signature_validity_days INTEGER NOT NULL,
             signature_refresh_days INTEGER NOT NULL,
-            zsk_lifetime_days INTEGER NOT NULL DEFAULT 0,
             created_at DATETIME NOT NULL
         );
         "#,
@@ -327,35 +326,53 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
             zone_id INTEGER NOT NULL,
             secondary_id INTEGER NOT NULL,
             zone_name TEXT NOT NULL,
-            first_observed_at DATETIME NOT NULL,
-            opened_at DATETIME,
+            address TEXT NOT NULL,
             checked_at DATETIME NOT NULL,
-            first_abnormal_at DATETIME NOT NULL,
+            first_abnormal_at DATETIME,
             round_serial BIGINT NOT NULL,
             consecutive_failures BIGINT NOT NULL,
             status VARCHAR(24) NOT NULL,
             expected_serial BIGINT NOT NULL,
             visible_serial BIGINT,
             error TEXT,
+            active BOOLEAN NOT NULL,
+            confirmed BOOLEAN NOT NULL,
+            incident_id INTEGER,
             notified_at DATETIME,
             notify_result VARCHAR(24),
             notify_error TEXT,
             closed_at DATETIME,
             close_reason VARCHAR(24),
             recovered_serial BIGINT,
+            CHECK (first_abnormal_at IS NOT NULL OR (NOT active AND NOT confirmed)),
+            CHECK (closed_at IS NULL OR (confirmed AND NOT active)),
+            FOREIGN KEY (incident_id) REFERENCES sync_log(id) ON DELETE SET NULL,
             FOREIGN KEY (zone_id) REFERENCES zones(id) ON DELETE CASCADE,
             FOREIGN KEY (secondary_id) REFERENCES secondaries(id) ON DELETE CASCADE
         );
         "#,
         r#"
         CREATE UNIQUE INDEX IF NOT EXISTS uq_sync_log_active
-            ON sync_log(zone_id, secondary_id) WHERE closed_at IS NULL;
+            ON sync_log(zone_id, secondary_id) WHERE active;
         "#,
         r#"
-        CREATE INDEX IF NOT EXISTS idx_sync_log_pair ON sync_log(zone_id, secondary_id, closed_at, id);
+        CREATE UNIQUE INDEX IF NOT EXISTS uq_sync_log_open
+            ON sync_log(zone_id, secondary_id) WHERE confirmed AND closed_at IS NULL;
         "#,
         r#"
-        CREATE INDEX IF NOT EXISTS idx_sync_log_opened ON sync_log(opened_at, id);
+        CREATE INDEX IF NOT EXISTS idx_sync_log_zone ON sync_log(zone_id);
+        "#,
+        r#"
+        CREATE INDEX IF NOT EXISTS idx_sync_log_checked ON sync_log(checked_at, id);
+        "#,
+        r#"
+        CREATE INDEX IF NOT EXISTS idx_sync_log_closed ON sync_log(closed_at) WHERE confirmed;
+        "#,
+        r#"
+        CREATE INDEX IF NOT EXISTS idx_sync_log_secondary ON sync_log(secondary_id, checked_at, id);
+        "#,
+        r#"
+        CREATE INDEX IF NOT EXISTS idx_sync_log_incident ON sync_log(incident_id);
         "#,
     ]
 }
@@ -364,8 +381,8 @@ pub(crate) fn table_creation_queries() -> Vec<&'static str> {
 pub(crate) fn default_policy_seed() -> &'static str {
     r#"
     INSERT INTO dnssec_policies (name, algorithm, denial, key_layout, signature_validity_days,
-        signature_refresh_days, zsk_lifetime_days, created_at)
-    SELECT 'default', 13, 'nsec3', 'csk', 14, 5, 0, ?
+        signature_refresh_days, created_at)
+    SELECT 'default', 13, 'nsec3', 'csk', 14, 5, ?
     WHERE NOT EXISTS (SELECT 1 FROM dnssec_policies WHERE name = 'default');
     "#
 }

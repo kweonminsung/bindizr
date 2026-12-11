@@ -1,6 +1,7 @@
 //! The logs over HTTP: what a management change leaves in the activity log, what
 //! a request leaves in the access log, whom each names, and who may read them.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use reqwest::{Method, StatusCode};
@@ -8,6 +9,7 @@ use serde_json::{Value, json};
 use tokio::net::UdpSocket;
 use tokio::time;
 
+use crate::api::common::{FakeSecondary, SERVED_SERIAL};
 use crate::common::{TestApp, TestAppOptions};
 
 /// List the activity logs selected by `query` and return the total for all pages.
@@ -174,15 +176,13 @@ async fn activity_log_records_management_changes_with_their_actor() {
     }
 
     let expected_operations = [
-        ("token", token_name.as_str(), vec!["token.create"]),
-        ("tsig_key", tsig_key_name.as_str(), vec!["tsig_key.create"]),
+        (token_name.as_str(), vec!["token.create"]),
+        (tsig_key_name.as_str(), vec!["tsig_key.create"]),
         (
-            "secondary",
             secondary_name.as_str(),
             vec!["secondary.delete", "secondary.update", "secondary.create"],
         ),
         (
-            "dnssec_policy",
             policy_name.as_str(),
             vec![
                 "dnssec_policy.delete",
@@ -190,36 +190,31 @@ async fn activity_log_records_management_changes_with_their_actor() {
                 "dnssec_policy.create",
             ],
         ),
-        (
-            "zone",
-            zone_name.as_str(),
-            vec!["zone.delete", "zone.create"],
-        ),
+        (zone_name.as_str(), vec!["zone.delete", "zone.create"]),
     ];
 
-    for (entity, name, operations) in expected_operations {
-        let (logs, total) = list_activity_logs(&app, &format!("entity={entity}&name={name}")).await;
+    for (name, operations) in expected_operations {
+        let (logs, total) = list_activity_logs(&app, &format!("name={name}")).await;
 
-        assert_eq!(total, operations.len() as u64, "{entity} {name}: {logs:?}");
+        assert_eq!(total, operations.len() as u64, "{name}: {logs:?}");
         let listed: Vec<&str> = logs
             .iter()
             .map(|log| log["operation"].as_str().unwrap())
             .collect();
 
-        assert_eq!(listed, operations, "{entity} {name}");
+        assert_eq!(listed, operations, "{name}");
         assert!(logs.iter().all(|log| log["actor"] == actor));
     }
 
     // The detail: what a change set, or what an update moved.
-    let (logs, _) = list_activity_logs(&app, &format!("entity=token&name={token_name}")).await;
+    let (logs, _) = list_activity_logs(&app, &format!("name={token_name}")).await;
 
     assert_eq!(
         logs[0]["detail"],
         format!("role_name {role_name}, expires_at never")
     );
 
-    let (logs, _) =
-        list_activity_logs(&app, &format!("entity=secondary&name={secondary_name}")).await;
+    let (logs, _) = list_activity_logs(&app, &format!("name={secondary_name}")).await;
 
     assert!(logs[0]["detail"].is_null(), "{logs:?}");
     assert_eq!(logs[1]["detail"], "enabled true -> false");
@@ -228,12 +223,11 @@ async fn activity_log_records_management_changes_with_their_actor() {
         "address 192.0.2.77:53, notify_tsig_key_name none"
     );
 
-    let (logs, _) =
-        list_activity_logs(&app, &format!("entity=dnssec_policy&name={policy_name}")).await;
+    let (logs, _) = list_activity_logs(&app, &format!("name={policy_name}")).await;
 
     assert_eq!(logs[1]["detail"], "signature_validity_days 14 -> 21");
 
-    let (logs, _) = list_activity_logs(&app, &format!("entity=zone&name={zone_name}")).await;
+    let (logs, _) = list_activity_logs(&app, &format!("name={zone_name}")).await;
 
     assert_eq!(
         logs[0]["detail"],
@@ -246,7 +240,7 @@ async fn activity_log_records_management_changes_with_their_actor() {
     // Any column, either direction; newest first by default.
     let (logs, _) = list_activity_logs(
         &app,
-        &format!("entity=secondary&name={secondary_name}&sort=operation&order=asc"),
+        &format!("name={secondary_name}&sort=operation&order=asc"),
     )
     .await;
     let listed: Vec<&str> = logs
@@ -272,14 +266,6 @@ async fn activity_log_records_management_changes_with_their_actor() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["code"], "INVALID_INPUT");
 
-    // The entity filter is the closed set; a time window is half-open and ordered.
-    let (status, body) = app
-        .send_request(Method::GET, "/logs/activity?entity=unrecognised", None)
-        .await;
-
-    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(body["code"], "INVALID_INPUT");
-
     let (_, total) = list_activity_logs(&app, "since=2100-01-01T00:00:00Z").await;
 
     assert_eq!(total, 0);
@@ -300,11 +286,10 @@ async fn activity_log_records_management_changes_with_their_actor() {
     assert_eq!(logs.len(), 1);
 }
 
-/// Verify that a change to a zone's DNSSEC settings, which no version holds,
-/// leaves an activity row saying what moved, even when no zone data changed.
+/// Verify that a change to the parent nameservers leaves a zone activity row.
 #[tokio::test]
 #[serial_test::serial(bindizr_e2e)]
-async fn activity_log_records_dnssec_settings_changes() {
+async fn activity_log_records_parent_nameserver_changes() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
@@ -312,7 +297,7 @@ async fn activity_log_records_dnssec_settings_changes() {
     let (status, body) = app
         .send_request(
             Method::PUT,
-            &format!("/zones/{zone_name}/dnssec"),
+            &format!("/zones/{zone_name}"),
             Some(json!({ "parent_ns_addrs": ["192.0.2.53"] })),
         )
         .await;
@@ -321,12 +306,12 @@ async fn activity_log_records_dnssec_settings_changes() {
 
     let (logs, total) = list_activity_logs(
         &app,
-        &format!("operation=dnssec.update&zone_name={zone_name}"),
+        &format!("operation=zone.update&zone_name={zone_name}"),
     )
     .await;
 
     assert_eq!(total, 1, "{logs:?}");
-    assert_eq!(logs[0]["operation"], "dnssec.update");
+    assert_eq!(logs[0]["operation"], "zone.update");
     assert_eq!(logs[0]["detail"], "parent_ns_addrs none -> 192.0.2.53");
 }
 
@@ -380,8 +365,11 @@ async fn activity_log_requires_log_read_in_all_zones() {
     // The reader sees the grant that admitted it, made by the admin token.
     app.set_auth_token(scoped_token);
 
-    let (logs, total) =
-        list_activity_logs(&app, &format!("entity=role_grant&name={scoped_name}")).await;
+    let (logs, total) = list_activity_logs(
+        &app,
+        &format!("operation=role_grant.create&name={scoped_name}"),
+    )
+    .await;
 
     assert_eq!(total, 1, "{logs:?}");
     assert_eq!(logs[0]["operation"], "role_grant.create");
@@ -791,14 +779,14 @@ async fn sync_log_validates_query_and_requires_log_read() {
     app.set_auth_token(admin_token);
 
     let (status, body) = app
-        .send_request(Method::GET, "/logs/sync?state=OPEN", None)
+        .send_request(Method::GET, "/logs/sync?status=UNREACHABLE", None)
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["items"], json!([]));
     assert_eq!(body["pagination"]["total"], 0);
 
     let (status, body) = app
-        .send_request(Method::GET, "/logs/sync?state=unknown", None)
+        .send_request(Method::GET, "/logs/sync?status=unknown", None)
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 
@@ -808,14 +796,17 @@ async fn sync_log_validates_query_and_requires_log_read() {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 
     let output = app
-        .run_cli_success(&["log", "sync", "--state", "open", "-o", "json"], None)
+        .run_cli_success(
+            &["log", "sync", "--status", "unreachable", "-o", "json"],
+            None,
+        )
         .await;
     let cli: Value = serde_json::from_str(&output).unwrap();
     assert_eq!(cli["items"], json!([]));
     assert_eq!(cli["pagination"]["total"], 0);
 }
 
-/// Verify that lifecycle filters and zone grants apply to the rows and pagination total.
+/// Verify that check filters and zone grants apply to the rows and pagination total.
 #[tokio::test]
 #[serial_test::serial(bindizr_e2e)]
 async fn sync_log_filters_rows_and_totals_before_paging() {
@@ -862,54 +853,60 @@ async fn sync_log_filters_rows_and_totals_before_paging() {
             .await;
         assert_eq!(status, StatusCode::CREATED, "{body}");
     }
+    let checks = "/logs/sync?status=UNREACHABLE&secondary_name=silent";
     time::timeout(Duration::from_secs(25), async {
         loop {
-            let (status, body) = app
-                .send_request(Method::GET, "/logs/sync?state=open", None)
-                .await;
+            let (status, body) = app.send_request(Method::GET, checks, None).await;
             assert_eq!(status, StatusCode::OK, "{body}");
-            if body["pagination"]["total"] == 2 {
+            let rows = body["items"].as_array().unwrap();
+            if [zone_name, hidden_zone_name.as_str()].iter().all(|zone| {
+                rows.iter()
+                    .any(|row| row["zone_name"] == *zone && row["incident_id"].is_number())
+            }) {
                 break;
             }
             time::sleep(Duration::from_millis(100)).await;
         }
     })
     .await
-    .expect("both silent zones should open incidents");
-    let (status, body) = app
-        .send_request(
-            Method::PUT,
-            &format!("/zones/{hidden_zone_name}"),
-            Some(json!({"enabled": false})),
-        )
-        .await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    .expect("both silent zones should produce confirmed checks");
 
-    for (query, total, expected_zone) in [
-        ("limit=1", 2, None),
-        ("limit=1&state=open", 1, Some(zone_name)),
-        ("limit=1&state=closed", 1, Some(hidden_zone_name.as_str())),
-    ] {
+    for zone in [zone_name, hidden_zone_name.as_str()] {
         let (status, body) = app
-            .send_request(Method::GET, &format!("/logs/sync?{query}"), None)
+            .send_request(
+                Method::PUT,
+                &format!("/zones/{zone}"),
+                Some(json!({"enabled": false})),
+            )
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["pagination"]["total"], total, "{query}: {body}");
-        assert_eq!(body["items"].as_array().unwrap().len(), 1);
-        if let Some(expected_zone_name) = expected_zone {
-            assert_eq!(body["items"][0]["zone_name"], expected_zone_name);
-            assert_eq!(
-                body["items"][0]["closed_at"].is_null(),
-                expected_zone_name == zone_name
-            );
-        }
     }
-    for query in ["state=unknown", "problems=true"] {
-        let (status, _) = app
-            .send_request(Method::GET, &format!("/logs/sync?{query}"), None)
-            .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
+    let (status, body) = app.send_request(Method::GET, checks, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rows = body["items"].as_array().unwrap();
+    for zone in [zone_name, hidden_zone_name.as_str()] {
+        let zone_checks: Vec<&Value> = rows.iter().filter(|row| row["zone_name"] == zone).collect();
+        assert!(zone_checks.len() >= 3, "{body}");
+        let check_times: BTreeSet<_> = zone_checks
+            .iter()
+            .map(|row| row["checked_at"].as_str().unwrap())
+            .collect();
+        assert_eq!(zone_checks.len(), check_times.len(), "{body}");
+        let confirmations: Vec<&Value> = zone_checks
+            .iter()
+            .copied()
+            .filter(|row| row["id"] == row["incident_id"])
+            .collect();
+        assert_eq!(confirmations.len(), 1, "{body}");
+        assert_eq!(confirmations[0]["close_reason"], "withdrawn");
+        assert!(confirmations[0]["closed_at"].is_string());
     }
+    let until = rows[0]["checked_at"].as_str().unwrap();
+    let visible_total = rows
+        .iter()
+        .filter(|row| row["zone_name"] == zone_name && row["checked_at"] != until)
+        .count();
+
     for query in [
         "secondary_name=silent&incident_id=1",
         "secondary_name=silent&bump_serial=true",
@@ -924,16 +921,28 @@ async fn sync_log_filters_rows_and_totals_before_paging() {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{query}");
     }
     app.set_auth_token(token);
-    for (query, total) in [("", 1), ("state=OPEN", 1), ("state=Closed", 0)] {
-        let (status, body) = app
-            .send_request(Method::GET, &format!("/logs/sync?{query}"), None)
-            .await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["pagination"]["total"], total, "{query}: {body}");
-        if total > 0 {
-            assert_eq!(body["items"][0]["zone_name"], zone_name);
-        }
-    }
+    let (status, body) = app
+        .send_request(
+            Method::GET,
+            &format!("{checks}&zone_name={hidden_zone_name}"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["pagination"]["total"], 0);
+    assert_eq!(body["items"], json!([]));
+
+    let (status, body) = app
+        .send_request(
+            Method::GET,
+            &format!("{checks}&until={until}&limit=1"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["pagination"]["total"], visible_total);
+    assert_eq!(body["items"].as_array().unwrap().len(), 1);
+    assert_eq!(body["items"][0]["zone_name"], zone_name);
     let (status, body) = app
         .send_request(
             Method::POST,
@@ -942,4 +951,127 @@ async fn sync_log_filters_rows_and_totals_before_paging() {
         )
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+}
+
+/// Verify that the same log keeps a transient failure and later matching SOAs.
+#[tokio::test]
+#[serial_test::serial(bindizr_e2e)]
+async fn sync_log_preserves_completed_checks_after_a_transient_failure() {
+    let app = TestApp::start_with_options(TestAppOptions {
+        sync_interval_secs: 1,
+        ..Default::default()
+    })
+    .await;
+    let zone_name = app.zone_name("sync.example");
+    let (status, body) = app
+        .send_request(
+            Method::POST,
+            "/zones",
+            Some(json!({
+                "name": zone_name,
+                "mname": "ns.sync.example",
+                "rname": "ops@sync.example",
+                "serial": SERVED_SERIAL,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+
+    let silent = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    let silent_address = silent.local_addr().unwrap().to_string();
+    app.create_secondary("ns2", &silent_address).await;
+    let checks = format!("/logs/sync?zone_name={zone_name}&secondary_name=ns2");
+    let mut failed = time::timeout(Duration::from_secs(12), async {
+        loop {
+            let (status, body) = app
+                .send_request(
+                    Method::GET,
+                    &format!("{checks}&status=unreachable&limit=1"),
+                    None,
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            if let Some(row) = body["items"].get(0) {
+                break row.clone();
+            }
+            time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("the timed-out SOA check should appear in the log");
+    assert_eq!(failed["active"], true);
+    assert!(failed["incident_id"].is_null());
+    assert_eq!(failed["address"], silent_address);
+    assert_eq!(failed["status"], "unreachable");
+    assert_eq!(failed["expected_serial"], SERVED_SERIAL);
+    assert!(failed["visible_serial"].is_null());
+    assert!(
+        failed["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("timeout"))
+    );
+
+    let secondary = FakeSecondary::start(None);
+    let (status, body) = app
+        .send_request(
+            Method::PUT,
+            "/secondaries/ns2",
+            Some(json!({"address": secondary.addr()})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    time::timeout(Duration::from_secs(12), async {
+        loop {
+            let (status, body) = app
+                .send_request(
+                    Method::GET,
+                    &format!("{checks}&status=IN_SYNC&limit=1"),
+                    None,
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            if body["pagination"]["total"].as_u64().unwrap() >= 2 {
+                let row = &body["items"][0];
+                assert_eq!(row["address"], secondary.addr());
+                assert_eq!(row["status"], "in_sync");
+                assert_eq!(row["visible_serial"], SERVED_SERIAL);
+                assert!(row["error"].is_null());
+                break;
+            }
+            time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("matching SOAs should accumulate one row per check");
+
+    let (status, body) = app.send_request(Method::GET, &checks, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rows = body["items"].as_array().unwrap();
+    assert_eq!(rows[0]["status"], "in_sync", "{body}");
+    failed["active"] = json!(false);
+    assert!(rows.contains(&failed), "{body}");
+    assert!(rows[0]["incident_id"].is_null(), "{body}");
+
+    let output = app
+        .run_cli_success(
+            &[
+                "log",
+                "sync",
+                "--zone",
+                &zone_name,
+                "--secondary",
+                "ns2",
+                "--status",
+                "in_sync",
+                "--limit",
+                "1",
+                "-o",
+                "json",
+            ],
+            None,
+        )
+        .await;
+    let cli: Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(cli["items"][0]["visible_serial"], SERVED_SERIAL);
+    assert!(cli["items"][0]["incident_id"].is_null());
 }

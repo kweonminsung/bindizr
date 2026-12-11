@@ -28,7 +28,6 @@ pub struct CreateApiTokenRequest {
 /// Query parameters of the API tokens listing: one role's, or every one.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
 pub struct ApiTokenFilter {
     /// Only the API tokens authenticating into this role.
     pub role_name: Option<String>,

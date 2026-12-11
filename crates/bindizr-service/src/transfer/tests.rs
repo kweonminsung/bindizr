@@ -63,6 +63,7 @@ async fn context(save: SavedTransfers, zone_names: &[&str]) -> (Context, Vec<Zon
             expire: None,
             minimum_ttl: None,
             description: None,
+            parent_ns_addrs: None,
             apex_ns: false,
             dry_run: false,
         };

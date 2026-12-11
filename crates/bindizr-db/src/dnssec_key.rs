@@ -1,5 +1,5 @@
 use bindizr_core::dns::Ttl;
-use bindizr_core::model::dnssec_key::{DnssecKey, DnssecKeyId, DnssecKeyRole, DnssecKeyState};
+use bindizr_core::model::dnssec_key::{DnssecKey, DnssecKeyId, DnssecKeyState};
 use bindizr_core::model::zone::ZoneId;
 use chrono::{DateTime, Utc};
 
@@ -47,36 +47,6 @@ pub async fn list_by_state_eligible_before(
         }
         Backend::Sqlite(pool) => {
             sqlite::dnssec_key::list_by_state_eligible_before(pool, state, cutoff).await
-        }
-    }
-}
-
-/// List zones whose keys exceeded their policy's ZSK lifetime in `state` and
-/// `role`. A zero lifetime disables scheduled rollover.
-pub async fn list_zone_ids_by_role_and_state_entered_beyond_zsk_lifetime(
-    db: &Db,
-    role: DnssecKeyRole,
-    state: DnssecKeyState,
-    cutoff: DateTime<Utc>,
-) -> Result<Vec<ZoneId>, DatabaseError> {
-    match &db.0 {
-        Backend::MySql(pool) => {
-            mysql::dnssec_key::list_zone_ids_by_role_and_state_entered_beyond_zsk_lifetime(
-                pool, role, state, cutoff,
-            )
-            .await
-        }
-        Backend::Postgres(pool) => {
-            postgres::dnssec_key::list_zone_ids_by_role_and_state_entered_beyond_zsk_lifetime(
-                pool, role, state, cutoff,
-            )
-            .await
-        }
-        Backend::Sqlite(pool) => {
-            sqlite::dnssec_key::list_zone_ids_by_role_and_state_entered_beyond_zsk_lifetime(
-                pool, role, state, cutoff,
-            )
-            .await
         }
     }
 }
