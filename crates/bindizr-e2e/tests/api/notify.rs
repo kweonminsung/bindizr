@@ -154,19 +154,29 @@ async fn targeted_notify_preserves_serial_and_records_delivery() {
     let other = FakeSecondary::start(None);
     app.create_secondary("selected", &selected.addr()).await;
     app.create_secondary("other", &other.addr()).await;
-    let logs_path = format!("/logs/sync?state=open&zone_name={zone_name}");
+    let logs_path = format!("/logs/sync?zone_name={zone_name}&status=lagging");
     time::timeout(Duration::from_secs(10), async {
         loop {
             let (status, body) = app.send_request(Method::GET, &logs_path, None).await;
             assert_eq!(status, StatusCode::OK, "{body}");
-            if body["pagination"]["total"] == 2 {
+            let rows = body["items"].as_array().unwrap();
+            if ["selected", "other"].iter().all(|name| {
+                rows.iter()
+                    .filter(|row| {
+                        row["secondary_name"] == *name
+                            && row["incident_id"].is_number()
+                            && row["closed_at"].is_null()
+                    })
+                    .count()
+                    >= 2
+            }) {
                 break;
             }
             time::sleep(Duration::from_millis(100)).await;
         }
     })
     .await
-    .expect("both lagging secondaries should have an open incident");
+    .expect("both lagging secondaries should have checks linked to their incident");
 
     let (status, body) = app
         .send_request(

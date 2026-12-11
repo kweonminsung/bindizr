@@ -13,7 +13,7 @@ use crate::dns::Serial;
 use crate::dns::name::ZoneName;
 
 id_newtype!(
-    /// The id of a synchronization incident.
+    /// The id of a synchronization log entry.
     SyncLogId,
     i64
 );
@@ -117,43 +117,6 @@ impl fmt::Display for SecondaryStatus {
 }
 
 stored_sync_value!(SecondaryStatus);
-
-/// Whether a synchronization incident is ongoing or has ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SyncLogState {
-    Open,
-    Closed,
-}
-
-impl SyncLogState {
-    /// All supported values in declaration order.
-    pub const ALL: [Self; 2] = [Self::Open, Self::Closed];
-
-    /// Return the canonical text representation.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Open => "open",
-            Self::Closed => "closed",
-        }
-    }
-}
-
-impl FromStr for SyncLogState {
-    type Err = ParseSyncValueError;
-
-    /// Parse a canonical sync log state name.
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        Self::ALL
-            .into_iter()
-            .find(|candidate| candidate.as_str() == value)
-            .ok_or_else(|| ParseSyncValueError {
-                field: "sync log state",
-                value: value.to_string(),
-                supported: Self::ALL.map(Self::as_str).join(", "),
-            })
-    }
-}
 
 /// Why an incident stopped being monitored as open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -262,14 +225,18 @@ pub struct SyncObservation {
     pub consecutive_failures: i64,
 }
 
-/// One outage from first abnormal observation to recovery or withdrawal.
+/// One completed SOA check with its confirmed incident, when applicable.
 #[derive(Debug, Clone, PartialEq, Eq, FromRow)]
 pub struct SyncLog {
     pub id: SyncLogId,
     pub zone_name: ZoneName,
     pub secondary_name: String,
-    pub first_observed_at: DateTime<Utc>,
-    pub opened_at: DateTime<Utc>,
+    pub address: String,
+    pub checked_at: DateTime<Utc>,
+    pub active: bool,
+    pub incident_id: Option<SyncLogId>,
+    pub first_observed_at: Option<DateTime<Utc>>,
+    pub opened_at: Option<DateTime<Utc>>,
     pub status: SecondaryStatus,
     pub expected_serial: Serial,
     pub visible_serial: Option<Serial>,

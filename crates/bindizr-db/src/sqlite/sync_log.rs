@@ -1,25 +1,23 @@
 use bindizr_core::dns::Serial;
-use bindizr_core::dns::name::ZoneName;
 use bindizr_core::model::secondary::SecondaryId;
-use bindizr_core::model::sync::{
-    SyncLog, SyncLogId, SyncLogState, SyncNotifyResult, SyncObservation,
-};
+use bindizr_core::model::sync::{SyncLog, SyncLogId, SyncNotifyResult};
 use bindizr_core::model::zone::ZoneId;
 use chrono::{DateTime, Utc};
 use sqlx::{Pool, QueryBuilder, Sqlite, Transaction};
 
 use crate::error::DatabaseError;
 use crate::sql;
-use crate::sync_log::{ActiveObservation, SyncLogFilter};
+use crate::sync_log::{ActiveObservation, NewSyncLog, SyncLogFilter};
 
-/// Select the same visible logs for both the count and the page.
+/// Apply the same restrictions to the count and page.
 fn build_log_query(select: &'static str, filter: &SyncLogFilter) -> QueryBuilder<Sqlite> {
     let mut query = QueryBuilder::new(select);
-    query.push(
-        " FROM sync_log l
-         JOIN secondaries s ON s.id = l.secondary_id
-         WHERE l.opened_at IS NOT NULL",
-    );
+    if let Some(since) = filter.since {
+        query.push(" AND l.checked_at >= ").push_bind(since);
+    }
+    if let Some(until) = filter.until {
+        query.push(" AND l.checked_at < ").push_bind(until);
+    }
     if let Some(role_id) = filter.scope_role_id {
         query
             .push(
@@ -38,22 +36,13 @@ fn build_log_query(select: &'static str, filter: &SyncLogFilter) -> QueryBuilder
     if let Some(secondary_name) = &filter.secondary_name {
         query.push(" AND s.name = ").push_bind(secondary_name);
     }
-    if let Some(since) = filter.since {
-        query.push(" AND l.opened_at >= ").push_bind(since);
-    }
-    if let Some(until) = filter.until {
-        query.push(" AND l.opened_at < ").push_bind(until);
-    }
-    if let Some(state) = filter.state {
-        query.push(match state {
-            SyncLogState::Open => " AND l.closed_at IS NULL",
-            SyncLogState::Closed => " AND l.closed_at IS NOT NULL",
-        });
+    if let Some(status) = filter.status {
+        query.push(" AND l.status = ").push_bind(status.as_str());
     }
     query
 }
 
-/// Read the pending or confirmed observation under the target locks.
+/// Read the active abnormal check under the target locks.
 pub(crate) async fn get_by_zone_id_and_secondary_id_active_tx(
     tx: &mut Transaction<'_, Sqlite>,
     zone_id: ZoneId,
@@ -61,10 +50,11 @@ pub(crate) async fn get_by_zone_id_and_secondary_id_active_tx(
 ) -> Result<Option<ActiveObservation>, DatabaseError> {
     Ok(sqlx::query_as::<_, ActiveObservation>(
         r#"
-        SELECT id, opened_at, round_serial, checked_at, status, expected_serial, visible_serial,
-            error, first_abnormal_at, consecutive_failures
+        SELECT id, COALESCE(incident_id, CASE WHEN confirmed THEN id END) AS incident_id,
+            round_serial, checked_at, status, expected_serial, visible_serial, error,
+            first_abnormal_at, consecutive_failures
         FROM sync_log
-        WHERE zone_id = ? AND secondary_id = ? AND closed_at IS NULL
+        WHERE zone_id = ? AND secondary_id = ? AND active
         "#,
     )
     .bind(zone_id)
@@ -73,81 +63,45 @@ pub(crate) async fn get_by_zone_id_and_secondary_id_active_tx(
     .await?)
 }
 
-/// Start tracking an abnormal observation, optionally confirming it immediately.
+/// Append one completed check.
 pub(crate) async fn create_tx(
     tx: &mut Transaction<'_, Sqlite>,
-    zone_id: ZoneId,
-    secondary_id: SecondaryId,
-    zone_name: &ZoneName,
-    first_observed_at: DateTime<Utc>,
-    observation: &SyncObservation,
-    opened_at: Option<DateTime<Utc>>,
+    log: &NewSyncLog<'_>,
 ) -> Result<(), DatabaseError> {
     sqlx::query(
         r#"
-        INSERT INTO sync_log (zone_id, secondary_id, zone_name, first_observed_at, first_abnormal_at,
-            round_serial, checked_at, opened_at, status, expected_serial, visible_serial, error,
-            consecutive_failures)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO sync_log (zone_id, secondary_id, zone_name, address, round_serial, checked_at,
+            status, expected_serial, visible_serial, error, first_abnormal_at, consecutive_failures,
+            active, confirmed, incident_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         "#,
     )
-    .bind(zone_id)
-    .bind(secondary_id)
-    .bind(zone_name)
-    .bind(first_observed_at)
-    .bind(first_observed_at)
-    .bind(observation.round_serial)
-    .bind(observation.checked_at)
-    .bind(opened_at)
-    .bind(observation.status.as_str())
-    .bind(observation.expected_serial)
-    .bind(observation.visible_serial)
-    .bind(&observation.error)
-    .bind(observation.consecutive_failures)
+    .bind(log.zone_id)
+    .bind(log.secondary_id)
+    .bind(log.zone_name)
+    .bind(log.address)
+    .bind(log.observation.round_serial)
+    .bind(log.observation.checked_at)
+    .bind(log.observation.status.as_str())
+    .bind(log.observation.expected_serial)
+    .bind(log.observation.visible_serial)
+    .bind(&log.observation.error)
+    .bind(log.observation.first_abnormal_at)
+    .bind(log.observation.consecutive_failures)
+    .bind(log.active)
+    .bind(log.confirmed)
+    .bind(log.incident_id)
     .execute(&mut **tx)
     .await?;
     Ok(())
 }
 
-/// Advance an uninterrupted observation, promoting a candidate in place.
-pub(crate) async fn update_tx(
-    tx: &mut Transaction<'_, Sqlite>,
-    sync_log_id: SyncLogId,
-    observation: &SyncObservation,
-    opened_at: Option<DateTime<Utc>>,
-) -> Result<(), DatabaseError> {
-    sqlx::query(
-        r#"
-        UPDATE sync_log
-        SET first_observed_at = CASE WHEN opened_at IS NULL THEN ? ELSE first_observed_at END,
-            opened_at = COALESCE(opened_at, ?),
-            first_abnormal_at = ?, round_serial = ?, checked_at = ?, consecutive_failures = ?,
-            status = ?, expected_serial = ?, visible_serial = ?, error = ?
-        WHERE id = ? AND closed_at IS NULL
-        "#,
-    )
-    .bind(observation.first_abnormal_at)
-    .bind(opened_at)
-    .bind(observation.first_abnormal_at)
-    .bind(observation.round_serial)
-    .bind(observation.checked_at)
-    .bind(observation.consecutive_failures)
-    .bind(observation.status.as_str())
-    .bind(observation.expected_serial)
-    .bind(observation.visible_serial)
-    .bind(&observation.error)
-    .bind(sync_log_id)
-    .execute(&mut **tx)
-    .await?;
-    Ok(())
-}
-
-/// Discard a candidate when the target recovers before confirmation.
-pub(crate) async fn delete_candidate_tx(
+/// Clear the active marker when a later check supersedes this one.
+pub(crate) async fn update_active_tx(
     tx: &mut Transaction<'_, Sqlite>,
     sync_log_id: SyncLogId,
 ) -> Result<(), DatabaseError> {
-    sqlx::query("DELETE FROM sync_log WHERE id = ? AND opened_at IS NULL")
+    sqlx::query("UPDATE sync_log SET active = FALSE WHERE id = ?")
         .bind(sync_log_id)
         .execute(&mut **tx)
         .await?;
@@ -165,7 +119,7 @@ pub(crate) async fn update_recovery_tx(
         r#"
         UPDATE sync_log
         SET closed_at = ?, close_reason = 'recovered', recovered_serial = ?
-        WHERE id = ? AND closed_at IS NULL AND opened_at IS NOT NULL
+        WHERE id = ? AND confirmed AND closed_at IS NULL
         "#,
     )
     .bind(closed_at)
@@ -176,20 +130,8 @@ pub(crate) async fn update_recovery_tx(
     Ok(())
 }
 
-/// Delete unconfirmed observations for the zone.
-pub(crate) async fn delete_many_by_zone_id_unconfirmed_tx(
-    tx: &mut Transaction<'_, Sqlite>,
-    zone_id: ZoneId,
-) -> Result<(), DatabaseError> {
-    sqlx::query("DELETE FROM sync_log WHERE zone_id = ? AND opened_at IS NULL")
-        .bind(zone_id)
-        .execute(&mut **tx)
-        .await?;
-    Ok(())
-}
-
-/// Mark the zone's open incidents as withdrawn.
-pub(crate) async fn update_closure_by_zone_id_tx(
+/// Withdraw the zone's open incidents and clear its active checks.
+pub(crate) async fn update_withdrawal_by_zone_id_tx(
     tx: &mut Transaction<'_, Sqlite>,
     zone_id: ZoneId,
     closed_at: DateTime<Utc>,
@@ -197,8 +139,10 @@ pub(crate) async fn update_closure_by_zone_id_tx(
     sqlx::query(
         r#"
         UPDATE sync_log
-        SET closed_at = ?, close_reason = 'withdrawn'
-        WHERE zone_id = ? AND closed_at IS NULL AND opened_at IS NOT NULL
+        SET close_reason = CASE WHEN confirmed AND closed_at IS NULL THEN 'withdrawn' ELSE close_reason END,
+            closed_at = CASE WHEN confirmed AND closed_at IS NULL THEN ? ELSE closed_at END,
+            active = FALSE
+        WHERE zone_id = ? AND (active OR (confirmed AND closed_at IS NULL))
         "#,
     )
     .bind(closed_at)
@@ -208,20 +152,8 @@ pub(crate) async fn update_closure_by_zone_id_tx(
     Ok(())
 }
 
-/// Delete unconfirmed observations for the secondary.
-pub(crate) async fn delete_many_by_secondary_id_unconfirmed_tx(
-    tx: &mut Transaction<'_, Sqlite>,
-    secondary_id: SecondaryId,
-) -> Result<(), DatabaseError> {
-    sqlx::query("DELETE FROM sync_log WHERE secondary_id = ? AND opened_at IS NULL")
-        .bind(secondary_id)
-        .execute(&mut **tx)
-        .await?;
-    Ok(())
-}
-
-/// Mark the secondary's open incidents as withdrawn.
-pub(crate) async fn update_closure_by_secondary_id_tx(
+/// Withdraw the secondary's open incidents and clear its active checks.
+pub(crate) async fn update_withdrawal_by_secondary_id_tx(
     tx: &mut Transaction<'_, Sqlite>,
     secondary_id: SecondaryId,
     closed_at: DateTime<Utc>,
@@ -229,8 +161,10 @@ pub(crate) async fn update_closure_by_secondary_id_tx(
     sqlx::query(
         r#"
         UPDATE sync_log
-        SET closed_at = ?, close_reason = 'withdrawn'
-        WHERE secondary_id = ? AND closed_at IS NULL AND opened_at IS NOT NULL
+        SET close_reason = CASE WHEN confirmed AND closed_at IS NULL THEN 'withdrawn' ELSE close_reason END,
+            closed_at = CASE WHEN confirmed AND closed_at IS NULL THEN ? ELSE closed_at END,
+            active = FALSE
+        WHERE secondary_id = ? AND (active OR (confirmed AND closed_at IS NULL))
         "#,
     )
     .bind(closed_at)
@@ -250,7 +184,7 @@ pub(crate) async fn update_notify_attempt_tx(
         r#"
         UPDATE sync_log
         SET notified_at = ?, notify_result = 'pending', notify_error = NULL
-        WHERE id = ? AND closed_at IS NULL AND opened_at IS NOT NULL
+        WHERE id = ? AND confirmed AND closed_at IS NULL
         "#,
     )
     .bind(notified_at)
@@ -269,7 +203,7 @@ pub(crate) async fn update_notify_result(
     notify_error: Option<&str>,
 ) -> Result<(), DatabaseError> {
     sqlx::query(
-        r#"UPDATE sync_log SET notify_result = ?, notify_error = ? WHERE id = ? AND notified_at = ?"#,
+        r#"UPDATE sync_log SET notify_result = ?, notify_error = ? WHERE id = ? AND confirmed AND notified_at = ?"#,
     )
     .bind(notify_result.as_str())
     .bind(notify_error)
@@ -280,16 +214,23 @@ pub(crate) async fn update_notify_result(
     Ok(())
 }
 
-/// Remove only closed incidents older than the cutoff.
+/// Remove old checks while retaining active checks and open incidents.
 pub(crate) async fn prune_older_than_tx(
     tx: &mut Transaction<'_, Sqlite>,
     cutoff: DateTime<Utc>,
 ) -> Result<u64, DatabaseError> {
-    Ok(sqlx::query(r#"DELETE FROM sync_log WHERE closed_at < ?"#)
-        .bind(cutoff)
-        .execute(&mut **tx)
-        .await?
-        .rows_affected())
+    Ok(sqlx::query(
+        r#"
+        DELETE FROM sync_log
+        WHERE NOT active
+          AND ((NOT confirmed AND checked_at < ?) OR (confirmed AND closed_at < ?))
+        "#,
+    )
+    .bind(cutoff)
+    .bind(cutoff)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected())
 }
 
 /// List the selected page with its secondary names.
@@ -298,13 +239,20 @@ pub(crate) async fn list_by_filter_with_secondary(
     filter: &SyncLogFilter,
 ) -> Result<Vec<SyncLog>, DatabaseError> {
     let mut query = build_log_query(
-        "SELECT l.id, l.zone_name, s.name AS secondary_name, l.first_observed_at, l.opened_at,
-             l.status, l.expected_serial, l.visible_serial, l.error, l.notified_at, l.notify_result, l.notify_error,
-             l.closed_at, l.close_reason, l.recovered_serial",
+        "SELECT l.id, l.zone_name, s.name AS secondary_name, l.address, l.checked_at,
+             l.status, l.expected_serial, l.visible_serial, l.error, l.active,
+             i.id AS incident_id, i.first_abnormal_at AS first_observed_at, i.checked_at AS opened_at,
+             i.notified_at, i.notify_result, i.notify_error, i.closed_at, i.close_reason, i.recovered_serial
+         FROM sync_log l
+         JOIN secondaries s ON s.id = l.secondary_id
+         LEFT JOIN sync_log i
+                ON i.id = COALESCE(l.incident_id, CASE WHEN l.confirmed THEN l.id END)
+               AND i.confirmed AND i.zone_id = l.zone_id AND i.secondary_id = l.secondary_id
+         WHERE TRUE",
         filter,
     );
     query
-        .push(" ORDER BY l.opened_at DESC, l.id DESC LIMIT ")
+        .push(" ORDER BY l.checked_at DESC, l.id DESC LIMIT ")
         .push_bind(sql::limit(filter.limit))
         .push(" OFFSET ")
         .push_bind(sql::offset(filter.offset));
@@ -312,22 +260,25 @@ pub(crate) async fn list_by_filter_with_secondary(
     Ok(query.build_query_as().fetch_all(pool).await?)
 }
 
-/// Count matching incidents within the caller’s readable zones.
+/// Count matching entries within the caller's readable zones.
 pub(crate) async fn count_by_filter(
     pool: &Pool<Sqlite>,
     filter: &SyncLogFilter,
 ) -> Result<u64, DatabaseError> {
-    let count = build_log_query("SELECT COUNT(*)", filter)
-        .build_query_scalar::<i64>()
-        .fetch_one(pool)
-        .await?;
+    let count = build_log_query(
+        "SELECT COUNT(*) FROM sync_log l JOIN secondaries s ON s.id = l.secondary_id WHERE TRUE",
+        filter,
+    )
+    .build_query_scalar::<i64>()
+    .fetch_one(pool)
+    .await?;
     Ok(count as u64)
 }
 
 /// Count ongoing synchronization incidents.
 pub(crate) async fn count_open(pool: &Pool<Sqlite>) -> Result<i64, DatabaseError> {
     Ok(sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM sync_log WHERE closed_at IS NULL AND opened_at IS NOT NULL",
+        "SELECT COUNT(*) FROM sync_log WHERE confirmed AND closed_at IS NULL",
     )
     .fetch_one(pool)
     .await?)

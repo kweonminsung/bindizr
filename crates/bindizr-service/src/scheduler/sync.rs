@@ -112,7 +112,7 @@ async fn sample(
         tx.transaction(),
         zone,
         &target.secondary,
-        probe.serial,
+        probe,
         checked_at,
         round,
         config,

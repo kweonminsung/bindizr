@@ -842,7 +842,8 @@ paths:
     get:
       tags:
       - Log
-      summary: Read the sync log. Requires log:read and filters by zone:read.
+      summary: List the synchronization log
+      description: Returns one row per completed scheduled SOA check. Checks from a confirmed incident include its confirmation, recovery, and latest NOTIFY details. Requires log:read and filters by zone:read.
       operationId: list_sync_logs
       parameters:
       - name: zone_name
@@ -855,26 +856,29 @@ paths:
         required: false
         schema:
           type: string
-      - name: state
+      - name: status
         in: query
-        description: Filter by incident state. Values ignore case. Omit to include both open and closed incidents.
+        description: Filter by SOA status. Values ignore case.
         required: false
         schema:
           type: string
-          description: Whether a synchronization incident is ongoing or has ended.
+          description: How the secondary SOA serial compares with the primary serial.
           enum:
-          - open
-          - closed
+          - in_sync
+          - lagging
+          - ahead
+          - reachable
+          - unreachable
       - name: since
         in: query
-        description: Only incidents opened at or after this time (RFC 3339).
+        description: Only checks completed at or after this time (RFC 3339).
         required: false
         schema:
           type: string
           format: date-time
       - name: until
         in: query
-        description: Only incidents opened before this time (RFC 3339).
+        description: Only checks completed before this time (RFC 3339).
         required: false
         schema:
           type: string
@@ -897,7 +901,7 @@ paths:
           minimum: 0
       responses:
         '200':
-          description: Read the sync log. Requires log:read and filters by zone:read.
+          description: The selected SOA checks
           content:
             application/json:
               schema:
@@ -6696,16 +6700,27 @@ components:
           type: array
           items:
             type: object
-            description: One outage from first abnormal observation to recovery or withdrawal.
+            description: One completed SOA check with incident details if confirmed.
             required:
             - id
             - zone_name
             - secondary_name
-            - first_observed_at
-            - opened_at
+            - address
+            - checked_at
+            - active
             - status
             - expected_serial
             properties:
+              active:
+                type: boolean
+                description: Whether this is the zone and secondary's active abnormal check.
+              address:
+                type: string
+                description: The endpoint used or the configured target if resolution failed.
+              checked_at:
+                type: string
+                format: date-time
+                description: When the check completed.
               close_reason:
                 oneOf:
                 - $ref: '#/components/schemas/SyncCloseReason'
@@ -6722,11 +6737,20 @@ components:
               expected_serial:
                 $ref: '#/components/schemas/Serial'
               first_observed_at:
-                type: string
+                type:
+                - string
+                - 'null'
                 format: date-time
+                description: Time of the first abnormal observation for an incident.
               id:
                 type: integer
                 format: int64
+              incident_id:
+                type:
+                - integer
+                - 'null'
+                format: int64
+                description: ID of the check that confirmed the incident this check belongs to.
               notified_at:
                 type:
                 - string
@@ -6742,8 +6766,11 @@ components:
                 - $ref: '#/components/schemas/SyncNotifyResult'
                 - type: 'null'
               opened_at:
-                type: string
+                type:
+                - string
+                - 'null'
                 format: date-time
+                description: Time the incident met the confirmation threshold.
               recovered_serial:
                 oneOf:
                 - $ref: '#/components/schemas/Serial'
@@ -7607,16 +7634,27 @@ components:
       - withdrawn
     SyncLog:
       type: object
-      description: One outage from first abnormal observation to recovery or withdrawal.
+      description: One completed SOA check with incident details if confirmed.
       required:
       - id
       - zone_name
       - secondary_name
-      - first_observed_at
-      - opened_at
+      - address
+      - checked_at
+      - active
       - status
       - expected_serial
       properties:
+        active:
+          type: boolean
+          description: Whether this is the zone and secondary's active abnormal check.
+        address:
+          type: string
+          description: The endpoint used or the configured target if resolution failed.
+        checked_at:
+          type: string
+          format: date-time
+          description: When the check completed.
         close_reason:
           oneOf:
           - $ref: '#/components/schemas/SyncCloseReason'
@@ -7633,11 +7671,20 @@ components:
         expected_serial:
           $ref: '#/components/schemas/Serial'
         first_observed_at:
-          type: string
+          type:
+          - string
+          - 'null'
           format: date-time
+          description: Time of the first abnormal observation for an incident.
         id:
           type: integer
           format: int64
+        incident_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: ID of the check that confirmed the incident this check belongs to.
         notified_at:
           type:
           - string
@@ -7653,8 +7700,11 @@ components:
           - $ref: '#/components/schemas/SyncNotifyResult'
           - type: 'null'
         opened_at:
-          type: string
+          type:
+          - string
+          - 'null'
           format: date-time
+          description: Time the incident met the confirmation threshold.
         recovered_serial:
           oneOf:
           - $ref: '#/components/schemas/Serial'

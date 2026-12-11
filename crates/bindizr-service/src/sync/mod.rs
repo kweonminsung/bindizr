@@ -4,21 +4,22 @@ use bindizr_core::config::SyncLogConfig;
 use bindizr_core::dns::Serial;
 use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::secondary::Secondary;
-use bindizr_core::model::sync::{
-    SecondaryStatus, SyncLogId, SyncLogState, SyncNotifyResult, SyncObservation,
-};
+use bindizr_core::model::sync::{SecondaryStatus, SyncLogId, SyncNotifyResult, SyncObservation};
 use bindizr_core::model::zone::Zone;
 use bindizr_db::LockLevel;
+use bindizr_db::sync_log::{ActiveObservation, NewSyncLog};
 use bindizr_db::system::JobState;
 use chrono::{DateTime, TimeDelta, Utc};
 
 use crate::authorization::Caller;
-use crate::dns_client::soa::ProbeSoaError;
+use crate::dns_client::soa::{ProbeSoaError, SoaProbe};
 use crate::error::ServiceError;
 use crate::types::{PaginatedResponse, SyncLogFilter, SyncLogResponse};
 use crate::{Context, Transaction, pagination, probe, scheduler, secondary, text, zone};
 
-/// List incident history within the caller's readable zones.
+const DEFAULT_PAGE_LIMIT: u32 = 50;
+
+/// List SOA checks within the caller's readable zones.
 pub async fn list(
     cx: &Context,
     caller: &Caller,
@@ -40,10 +41,10 @@ pub async fn list(
             .map(secondary::normalize_name)
             .transpose()?,
         scope_role_id: caller.scope_role_id(),
-        state: text::parse_optional_filter::<SyncLogState>(filter.state.as_deref())?,
+        status: text::parse_optional_filter::<SecondaryStatus>(filter.status.as_deref())?,
         since: filter.since,
         until: filter.until,
-        limit: filter.limit,
+        limit: filter.limit.or(Some(DEFAULT_PAGE_LIMIT)),
         offset: filter.offset,
     };
     let total = bindizr_db::sync_log::count_by_filter(cx.db(), &filter).await?;
@@ -94,14 +95,19 @@ pub(crate) async fn reserve_notify_attempt_tx(
     zone: &Zone,
     secondary: &Secondary,
 ) -> Result<NotifyAttempt, ServiceError> {
-    let active_observation =
-        bindizr_db::sync_log::get_by_zone_id_and_secondary_id_active_tx(tx, zone.id, secondary.id)
-            .await?
-            .filter(|active_observation| active_observation.opened_at.is_some())
-            .ok_or_else(|| ServiceError::invalid_input("no open synchronization incident"))?;
+    let Some(ActiveObservation {
+        incident_id: Some(sync_log_id),
+        observation,
+        ..
+    }) = bindizr_db::sync_log::get_by_zone_id_and_secondary_id_active_tx(tx, zone.id, secondary.id)
+        .await?
+    else {
+        return Err(ServiceError::invalid_input(
+            "no open synchronization incident",
+        ));
+    };
 
     let interval_secs = cx.config().sync_log.interval_secs;
-    let observation = active_observation.observation;
     let is_current_lag = interval_secs > 0
         && zone.enabled
         && secondary.enabled
@@ -119,7 +125,6 @@ pub(crate) async fn reserve_notify_attempt_tx(
     }
 
     let notified_at = Utc::now();
-    let sync_log_id = active_observation.id;
     if !bindizr_db::sync_log::update_notify_attempt_tx(tx, sync_log_id, notified_at).await? {
         return Err(ServiceError::invalid_input(
             "no open synchronization incident",
@@ -131,7 +136,7 @@ pub(crate) async fn reserve_notify_attempt_tx(
     })
 }
 
-/// Withdraw incidents and clear pending observations when a zone changes identity or stops serving.
+/// Withdraw incidents and stop tracking active checks when a zone changes identity or stops serving.
 pub(crate) async fn withdraw_on_zone_update_tx(
     tx: &mut Transaction<'_>,
     current_zone: &Zone,
@@ -139,13 +144,13 @@ pub(crate) async fn withdraw_on_zone_update_tx(
 ) -> Result<(), ServiceError> {
     if !candidate_zone.enabled || candidate_zone.name != current_zone.name {
         let closed_at = Utc::now();
-        bindizr_db::sync_log::delete_many_by_zone_id_unconfirmed_tx(tx, current_zone.id).await?;
-        bindizr_db::sync_log::update_closure_by_zone_id_tx(tx, current_zone.id, closed_at).await?;
+        bindizr_db::sync_log::update_withdrawal_by_zone_id_tx(tx, current_zone.id, closed_at)
+            .await?;
     }
     Ok(())
 }
 
-/// Withdraw incidents and clear pending observations when a secondary moves or is disabled.
+/// Withdraw incidents and stop tracking active checks when a secondary moves or is disabled.
 pub(crate) async fn withdraw_on_secondary_update_tx(
     tx: &mut Transaction<'_>,
     current_secondary: &Secondary,
@@ -153,9 +158,7 @@ pub(crate) async fn withdraw_on_secondary_update_tx(
 ) -> Result<(), ServiceError> {
     if !candidate_secondary.enabled || candidate_secondary.address != current_secondary.address {
         let closed_at = Utc::now();
-        bindizr_db::sync_log::delete_many_by_secondary_id_unconfirmed_tx(tx, current_secondary.id)
-            .await?;
-        bindizr_db::sync_log::update_closure_by_secondary_id_tx(
+        bindizr_db::sync_log::update_withdrawal_by_secondary_id_tx(
             tx,
             current_secondary.id,
             closed_at,
@@ -203,83 +206,79 @@ fn is_current_round(state: JobState, now: i64, observed_serial: i64, interval_se
         && is_within_round_gap(state.last_completed_at, now, interval_secs)
 }
 
-/// Save a probe while the zone serial and registered target still match its inputs.
+/// Save a completed check and update the incident when the probe inputs are current.
 pub(crate) async fn save_observation_tx(
     tx: &mut Transaction<'_>,
     zone: &Zone,
     secondary: &Secondary,
-    probe_result: Result<Serial, ProbeSoaError>,
+    probe: SoaProbe,
     checked_at: DateTime<Utc>,
     round: Round,
     config: &SyncLogConfig,
 ) -> Result<(), ServiceError> {
-    let Some(zone) = bindizr_db::zone::get_tx(tx, zone.id, LockLevel::Shared)
+    let Some(current_zone) = bindizr_db::zone::get_tx(tx, zone.id, LockLevel::Shared).await? else {
+        return Ok(());
+    };
+    let Some(current_secondary) = bindizr_db::secondary::get_by_name_tx(tx, &secondary.name)
         .await?
-        .filter(|current_zone| {
-            current_zone.enabled
-                && current_zone.name == zone.name
-                && current_zone.serial == zone.serial
-        })
+        .filter(|current_secondary| current_secondary.id == secondary.id)
     else {
         return Ok(());
     };
-    let registered_secondary = bindizr_db::secondary::get_by_name_tx(tx, &secondary.name).await?;
-    if registered_secondary.is_none_or(|current_secondary| {
-        !current_secondary.enabled
-            || current_secondary.id != secondary.id
-            || current_secondary.address != secondary.address
-    }) {
-        return Ok(());
-    }
 
-    let active_observation =
+    let is_current = current_zone.enabled
+        && current_zone.name == zone.name
+        && current_zone.serial == zone.serial
+        && current_secondary.enabled
+        && current_secondary.address == secondary.address;
+    let active_observation = if is_current {
         bindizr_db::sync_log::get_by_zone_id_and_secondary_id_active_tx(tx, zone.id, secondary.id)
-            .await?;
+            .await?
+    } else {
+        None
+    };
     let previous_observation = active_observation
         .as_ref()
         .map(|active| &active.observation);
     let observation = build_observation(
-        probe_result,
+        probe.serial,
         zone.serial,
         previous_observation,
         checked_at,
         round,
     );
-
-    match (active_observation, observation.first_abnormal_at) {
-        (Some(active), None) if active.opened_at.is_some() => {
-            bindizr_db::sync_log::update_recovery_tx(
-                tx,
-                active.id,
-                checked_at,
-                observation.expected_serial,
-            )
-            .await?;
-        }
-        (Some(active), None) => {
-            bindizr_db::sync_log::delete_candidate_tx(tx, active.id).await?;
-        }
-        (Some(active), Some(first_abnormal_at)) => {
-            let opened_at =
-                is_persistent(&observation, first_abnormal_at, config).then_some(checked_at);
-            bindizr_db::sync_log::update_tx(tx, active.id, &observation, opened_at).await?;
-        }
-        (None, Some(first_abnormal_at)) => {
-            let opened_at =
-                is_persistent(&observation, first_abnormal_at, config).then_some(checked_at);
-            bindizr_db::sync_log::create_tx(
-                tx,
-                zone.id,
-                secondary.id,
-                &zone.name,
-                first_abnormal_at,
-                &observation,
-                opened_at,
-            )
-            .await?;
-        }
-        (None, None) => {}
+    let active = is_current && observation.first_abnormal_at.is_some();
+    let incident_id = active_observation
+        .as_ref()
+        .and_then(|previous| previous.incident_id);
+    if let Some(previous) = active_observation {
+        bindizr_db::sync_log::update_active_tx(tx, previous.id).await?;
     }
+    if !active && let Some(incident_id) = incident_id {
+        bindizr_db::sync_log::update_recovery_tx(tx, incident_id, checked_at, zone.serial).await?;
+    }
+
+    let confirmed = active
+        && incident_id.is_none()
+        && observation
+            .first_abnormal_at
+            .is_some_and(|first_abnormal_at| {
+                is_persistent(&observation, first_abnormal_at, config)
+            });
+    bindizr_db::sync_log::create_tx(
+        tx,
+        &NewSyncLog {
+            zone_id: zone.id,
+            secondary_id: secondary.id,
+            zone_name: &zone.name,
+            address: &probe.address,
+            observation: &observation,
+            active,
+            confirmed,
+            incident_id: incident_id.filter(|_| active),
+        },
+    )
+    .await?;
     Ok(())
 }
 

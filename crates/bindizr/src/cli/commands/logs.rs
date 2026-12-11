@@ -14,21 +14,21 @@ use crate::socket::types::DaemonCommand;
 /// Subcommands for reading the logs.
 #[derive(Debug, Clone, PartialEq, Eq, Subcommand)]
 pub(crate) enum LogCommand {
-    /// List synchronization incidents and recovery times
+    /// List scheduled SOA checks and their incident details
     Sync {
-        /// Zone whose incidents to list
+        /// Zone whose checks to list
         #[arg(long)]
         zone: Option<String>,
-        /// Secondary whose incidents to list
+        /// Secondary whose checks to list
         #[arg(long)]
         secondary: Option<String>,
-        /// Filter by incident state (default: both)
-        #[arg(long, value_name = "open|closed")]
-        state: Option<String>,
-        /// Only incidents opened at or after this time
+        /// Filter by SOA status (in_sync, lagging, ahead, reachable, or unreachable)
+        #[arg(long, value_name = "STATUS")]
+        status: Option<String>,
+        /// Only checks completed at or after this time
         #[arg(long, value_name = "TIME", value_parser = time::parse_time)]
         since: Option<DateTime<Utc>>,
-        /// Only incidents opened before this time
+        /// Only checks completed before this time
         #[arg(long, value_name = "TIME", value_parser = time::parse_time)]
         until: Option<DateTime<Utc>>,
         /// Maximum number of rows to return
@@ -208,7 +208,7 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
         LogCommand::Sync {
             zone: zone_name,
             secondary: secondary_name,
-            state,
+            status,
             since,
             until,
             limit,
@@ -218,7 +218,7 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
             let filter = SyncLogFilter {
                 zone_name,
                 secondary_name,
-                state,
+                status,
                 since,
                 until,
                 limit,

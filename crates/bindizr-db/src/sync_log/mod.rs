@@ -3,7 +3,7 @@ use bindizr_core::dns::name::ZoneName;
 use bindizr_core::model::role::RoleId;
 use bindizr_core::model::secondary::SecondaryId;
 use bindizr_core::model::sync::{
-    SyncLog, SyncLogId, SyncLogState, SyncNotifyResult, SyncObservation,
+    SecondaryStatus, SyncLog, SyncLogId, SyncNotifyResult, SyncObservation,
 };
 use bindizr_core::model::zone::ZoneId;
 use chrono::{DateTime, Utc};
@@ -19,23 +19,36 @@ pub struct SyncLogFilter {
     pub zone_name: Option<ZoneName>,
     pub secondary_name: Option<String>,
     pub scope_role_id: Option<RoleId>,
-    pub state: Option<SyncLogState>,
+    pub status: Option<SecondaryStatus>,
     pub since: Option<DateTime<Utc>>,
     pub until: Option<DateTime<Utc>>,
     pub limit: Option<u32>,
     pub offset: Option<u64>,
 }
 
-/// A pending or confirmed row holding the latest abnormal observation.
+/// One probe result with its tracking state at the time of insertion.
+#[derive(Debug)]
+pub struct NewSyncLog<'a> {
+    pub zone_id: ZoneId,
+    pub secondary_id: SecondaryId,
+    pub zone_name: &'a ZoneName,
+    pub address: &'a str,
+    pub observation: &'a SyncObservation,
+    pub active: bool,
+    pub confirmed: bool,
+    pub incident_id: Option<SyncLogId>,
+}
+
+/// The latest tracked abnormal check and the incident it belongs to, if confirmed.
 #[derive(Debug, FromRow)]
 pub struct ActiveObservation {
     pub id: SyncLogId,
-    pub opened_at: Option<DateTime<Utc>>,
+    pub incident_id: Option<SyncLogId>,
     #[sqlx(flatten)]
     pub observation: SyncObservation,
 }
 
-/// Read the pending or confirmed observation under the target locks.
+/// Read the active abnormal check under the target locks.
 pub async fn get_by_zone_id_and_secondary_id_active_tx(
     tx: &mut Transaction<'_>,
     zone_id: ZoneId,
@@ -57,87 +70,29 @@ pub async fn get_by_zone_id_and_secondary_id_active_tx(
     }
 }
 
-/// Begin tracking an abnormal observation.
+/// Append one completed check.
 pub async fn create_tx(
     tx: &mut Transaction<'_>,
-    zone_id: ZoneId,
-    secondary_id: SecondaryId,
-    zone_name: &ZoneName,
-    first_observed_at: DateTime<Utc>,
-    observation: &SyncObservation,
-    opened_at: Option<DateTime<Utc>>,
+    log: &NewSyncLog<'_>,
 ) -> Result<(), DatabaseError> {
     match &mut tx.0 {
-        TransactionKind::MySql(tx) => {
-            mysql::sync_log::create_tx(
-                tx,
-                zone_id,
-                secondary_id,
-                zone_name,
-                first_observed_at,
-                observation,
-                opened_at,
-            )
-            .await
-        }
-        TransactionKind::Postgres(tx) => {
-            postgres::sync_log::create_tx(
-                tx,
-                zone_id,
-                secondary_id,
-                zone_name,
-                first_observed_at,
-                observation,
-                opened_at,
-            )
-            .await
-        }
-        TransactionKind::Sqlite(tx) => {
-            sqlite::sync_log::create_tx(
-                tx,
-                zone_id,
-                secondary_id,
-                zone_name,
-                first_observed_at,
-                observation,
-                opened_at,
-            )
-            .await
-        }
+        TransactionKind::MySql(tx) => mysql::sync_log::create_tx(tx, log).await,
+        TransactionKind::Postgres(tx) => postgres::sync_log::create_tx(tx, log).await,
+        TransactionKind::Sqlite(tx) => sqlite::sync_log::create_tx(tx, log).await,
     }
 }
 
-/// Update the latest observation and confirm a candidate when due.
-pub async fn update_tx(
-    tx: &mut Transaction<'_>,
-    sync_log_id: SyncLogId,
-    observation: &SyncObservation,
-    opened_at: Option<DateTime<Utc>>,
-) -> Result<(), DatabaseError> {
-    match &mut tx.0 {
-        TransactionKind::MySql(tx) => {
-            mysql::sync_log::update_tx(tx, sync_log_id, observation, opened_at).await
-        }
-        TransactionKind::Postgres(tx) => {
-            postgres::sync_log::update_tx(tx, sync_log_id, observation, opened_at).await
-        }
-        TransactionKind::Sqlite(tx) => {
-            sqlite::sync_log::update_tx(tx, sync_log_id, observation, opened_at).await
-        }
-    }
-}
-
-/// Discard a candidate after recovery.
-pub async fn delete_candidate_tx(
+/// Clear the active marker when a later check supersedes this one.
+pub async fn update_active_tx(
     tx: &mut Transaction<'_>,
     sync_log_id: SyncLogId,
 ) -> Result<(), DatabaseError> {
     match &mut tx.0 {
-        TransactionKind::MySql(tx) => mysql::sync_log::delete_candidate_tx(tx, sync_log_id).await,
+        TransactionKind::MySql(tx) => mysql::sync_log::update_active_tx(tx, sync_log_id).await,
         TransactionKind::Postgres(tx) => {
-            postgres::sync_log::delete_candidate_tx(tx, sync_log_id).await
+            postgres::sync_log::update_active_tx(tx, sync_log_id).await
         }
-        TransactionKind::Sqlite(tx) => sqlite::sync_log::delete_candidate_tx(tx, sync_log_id).await,
+        TransactionKind::Sqlite(tx) => sqlite::sync_log::update_active_tx(tx, sync_log_id).await,
     }
 }
 
@@ -162,76 +117,42 @@ pub async fn update_recovery_tx(
     }
 }
 
-/// Delete unconfirmed observations for the zone.
-pub async fn delete_many_by_zone_id_unconfirmed_tx(
-    tx: &mut Transaction<'_>,
-    zone_id: ZoneId,
-) -> Result<(), DatabaseError> {
-    match &mut tx.0 {
-        TransactionKind::MySql(tx) => {
-            mysql::sync_log::delete_many_by_zone_id_unconfirmed_tx(tx, zone_id).await
-        }
-        TransactionKind::Postgres(tx) => {
-            postgres::sync_log::delete_many_by_zone_id_unconfirmed_tx(tx, zone_id).await
-        }
-        TransactionKind::Sqlite(tx) => {
-            sqlite::sync_log::delete_many_by_zone_id_unconfirmed_tx(tx, zone_id).await
-        }
-    }
-}
-
-/// Mark the zone's open incidents as withdrawn.
-pub async fn update_closure_by_zone_id_tx(
+/// Withdraw the zone's open incidents and clear its active checks.
+pub async fn update_withdrawal_by_zone_id_tx(
     tx: &mut Transaction<'_>,
     zone_id: ZoneId,
     closed_at: DateTime<Utc>,
 ) -> Result<(), DatabaseError> {
     match &mut tx.0 {
         TransactionKind::MySql(tx) => {
-            mysql::sync_log::update_closure_by_zone_id_tx(tx, zone_id, closed_at).await
+            mysql::sync_log::update_withdrawal_by_zone_id_tx(tx, zone_id, closed_at).await
         }
         TransactionKind::Postgres(tx) => {
-            postgres::sync_log::update_closure_by_zone_id_tx(tx, zone_id, closed_at).await
+            postgres::sync_log::update_withdrawal_by_zone_id_tx(tx, zone_id, closed_at).await
         }
         TransactionKind::Sqlite(tx) => {
-            sqlite::sync_log::update_closure_by_zone_id_tx(tx, zone_id, closed_at).await
+            sqlite::sync_log::update_withdrawal_by_zone_id_tx(tx, zone_id, closed_at).await
         }
     }
 }
 
-/// Delete unconfirmed observations for the secondary.
-pub async fn delete_many_by_secondary_id_unconfirmed_tx(
-    tx: &mut Transaction<'_>,
-    secondary_id: SecondaryId,
-) -> Result<(), DatabaseError> {
-    match &mut tx.0 {
-        TransactionKind::MySql(tx) => {
-            mysql::sync_log::delete_many_by_secondary_id_unconfirmed_tx(tx, secondary_id).await
-        }
-        TransactionKind::Postgres(tx) => {
-            postgres::sync_log::delete_many_by_secondary_id_unconfirmed_tx(tx, secondary_id).await
-        }
-        TransactionKind::Sqlite(tx) => {
-            sqlite::sync_log::delete_many_by_secondary_id_unconfirmed_tx(tx, secondary_id).await
-        }
-    }
-}
-
-/// Mark the secondary's open incidents as withdrawn.
-pub async fn update_closure_by_secondary_id_tx(
+/// Withdraw the secondary's open incidents and clear its active checks.
+pub async fn update_withdrawal_by_secondary_id_tx(
     tx: &mut Transaction<'_>,
     secondary_id: SecondaryId,
     closed_at: DateTime<Utc>,
 ) -> Result<(), DatabaseError> {
     match &mut tx.0 {
         TransactionKind::MySql(tx) => {
-            mysql::sync_log::update_closure_by_secondary_id_tx(tx, secondary_id, closed_at).await
+            mysql::sync_log::update_withdrawal_by_secondary_id_tx(tx, secondary_id, closed_at).await
         }
         TransactionKind::Postgres(tx) => {
-            postgres::sync_log::update_closure_by_secondary_id_tx(tx, secondary_id, closed_at).await
+            postgres::sync_log::update_withdrawal_by_secondary_id_tx(tx, secondary_id, closed_at)
+                .await
         }
         TransactionKind::Sqlite(tx) => {
-            sqlite::sync_log::update_closure_by_secondary_id_tx(tx, secondary_id, closed_at).await
+            sqlite::sync_log::update_withdrawal_by_secondary_id_tx(tx, secondary_id, closed_at)
+                .await
         }
     }
 }
@@ -297,7 +218,7 @@ pub async fn update_notify_result(
     }
 }
 
-/// Remove only closed incidents older than the cutoff.
+/// Remove old checks while retaining active checks and open incidents.
 pub async fn prune_older_than_tx(
     tx: &mut Transaction<'_>,
     cutoff: DateTime<Utc>,
@@ -325,7 +246,7 @@ pub async fn list_by_filter_with_secondary(
     }
 }
 
-/// Count matching incidents within the caller's readable zones.
+/// Count matching entries within the caller's readable zones.
 pub async fn count_by_filter(db: &Db, filter: &SyncLogFilter) -> Result<u64, DatabaseError> {
     match &db.0 {
         Backend::MySql(pool) => mysql::sync_log::count_by_filter(pool, filter).await,

@@ -99,7 +99,7 @@ bindizr:
     # all | denied | none; denied keeps 401/403, TSIG rejections and REFUSED alone.
     save: all
     maxDays: 30
-  # Periodic SOA observations of each active zone and secondary.
+  # Scheduled SOA checks and synchronization incidents.
   syncLog:
     intervalSecs: 60
     lagGraceSecs: 300
