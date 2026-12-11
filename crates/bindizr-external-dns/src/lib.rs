@@ -84,8 +84,14 @@ pub async fn execute() {
     });
 
     // Bind both endpoints before either server starts accepting requests.
-    let (webhook_listener, webhook_addr) = bind_listener(adapter_config.listen_addr).await;
-    let (health_listener, health_addr) = bind_listener(adapter_config.health_listen_addr).await;
+    let bind = |addr: SocketAddr| async move {
+        TcpListener::bind(addr).await.unwrap_or_else(|error| {
+            log::error!("Failed to bind {addr}: {error:?}");
+            process::exit(1);
+        })
+    };
+    let webhook_listener = bind(adapter_config.listen_addr).await;
+    let health_listener = bind(adapter_config.health_listen_addr).await;
 
     let listen = |signal, kind| {
         listen_for_signal(signal, kind).unwrap_or_else(|error| {
@@ -96,6 +102,12 @@ pub async fn execute() {
     let mut interrupt = listen("SIGINT", SignalKind::interrupt());
     let mut terminate = listen("SIGTERM", SignalKind::terminate());
 
+    let webhook_addr = webhook_listener
+        .local_addr()
+        .unwrap_or(adapter_config.listen_addr);
+    let health_addr = health_listener
+        .local_addr()
+        .unwrap_or(adapter_config.health_listen_addr);
     log::info!(
         "ExternalDNS webhook listening on http://{webhook_addr} (bindizr: {})",
         adapter_config.bindizr_url
@@ -158,19 +170,6 @@ pub async fn execute() {
     if failed {
         process::exit(1);
     }
-}
-
-/// Bind a listener and report the actual address the OS assigned.
-async fn bind_listener(addr: SocketAddr) -> (TcpListener, SocketAddr) {
-    let listener = TcpListener::bind(addr).await.unwrap_or_else(|error| {
-        log::error!("Failed to bind {addr}: {error:?}");
-        process::exit(1);
-    });
-    let bound = listener.local_addr().unwrap_or_else(|error| {
-        log::error!("Failed to read bound address for {addr}: {error:?}");
-        process::exit(1);
-    });
-    (listener, bound)
 }
 
 /// Why an operating-system shutdown signal could not be observed.
