@@ -8,6 +8,7 @@ mod zone_history;
 
 use std::sync::Arc;
 
+use bindizr_core::config::SyncLogConfig;
 use bindizr_core::metrics::{Metrics, SchedulerResult};
 use bindizr_db::LockLevel;
 use bindizr_db::system::{self, JobState};
@@ -27,7 +28,7 @@ const SYNC_JOB_NAME: &str = "sync";
 /// Independently scheduled work and its stable key in the system table.
 #[derive(Debug, Clone, Copy)]
 enum Job {
-    Sync,
+    Sync(SyncLogConfig),
     Dnssec,
     ZoneHistory,
     Log,
@@ -37,7 +38,7 @@ impl Job {
     /// Return the job's key in the system table.
     fn as_str(self) -> &'static str {
         match self {
-            Self::Sync => SYNC_JOB_NAME,
+            Self::Sync(_) => SYNC_JOB_NAME,
             Self::Dnssec => "dnssec",
             Self::ZoneHistory => "zone_history",
             Self::Log => "log",
@@ -47,7 +48,7 @@ impl Job {
     /// Count a maintenance pass at the metric for its job.
     fn track_result(self, metrics: &Metrics, result: SchedulerResult) {
         match self {
-            Self::Sync => {}
+            Self::Sync(_) => {}
             Self::Dnssec => metrics.track_dnssec_scheduler(result),
             Self::ZoneHistory => metrics.track_zone_history_scheduler(result),
             Self::Log => metrics.track_log_scheduler(result),
@@ -83,10 +84,10 @@ pub fn spawn(cx: Arc<Context>, period_rx: Receiver<u64>) -> SchedulerWorker {
 
     let task = tokio::spawn(async move {
         tokio::join!(
-            run_periodic(&cx, Job::Dnssec, period_rx.clone(), &stop),
-            run_periodic(&cx, Job::ZoneHistory, period_rx.clone(), &stop),
-            run_periodic(&cx, Job::Log, period_rx.clone(), &stop),
-            run_periodic(&cx, Job::Sync, period_rx, &stop),
+            run_maintenance(&cx, Job::Dnssec, period_rx.clone(), &stop),
+            run_maintenance(&cx, Job::ZoneHistory, period_rx.clone(), &stop),
+            run_maintenance(&cx, Job::Log, period_rx, &stop),
+            sync::run(&cx, &stop),
         );
     });
 
@@ -110,74 +111,66 @@ pub(crate) async fn find_sync_state_tx(
     Ok(lease::read_state_tx(tx, SYNC_JOB_NAME, LockLevel::Shared).await?)
 }
 
-/// Try to claim work immediately, after reload, and while another replica is working.
-async fn run_periodic(
+/// Watch the reloadable period and let a started maintenance pass drain.
+async fn run_maintenance(
     cx: &Arc<Context>,
     job: Job,
     mut period_rx: Receiver<u64>,
     stop: &CancellationToken,
 ) {
-    let monitoring = matches!(job, Job::Sync);
     while !stop.is_cancelled() {
-        let sync_config = cx.config().sync_log;
-        let period = if monitoring {
-            u64::from(sync_config.interval_secs)
-        } else {
-            *period_rx.borrow_and_update()
-        };
+        let period = *period_rx.borrow_and_update();
         if period > 0 {
-            let pass_cx = Arc::clone(cx);
-            let stop_work = if monitoring {
-                stop.child_token()
-            } else {
-                CancellationToken::new()
-            };
-            let result = tokio::spawn(async move {
-                let Some(lease) =
-                    Lease::claim(pass_cx.db(), job.as_str(), period, LEASE_DURATION).await?
-                else {
-                    return Ok(None);
-                };
-                let run = Run::new(lease, stop_work);
-                run_leased(pass_cx.db(), &run, async {
-                    let result = match job {
-                        Job::Sync => {
-                            sync::scan(&pass_cx, sync_config, &run).await?;
-                            SchedulerResult::Ok
-                        }
-                        Job::Dnssec => dnssec::maintain(&pass_cx, &run).await,
-                        Job::ZoneHistory => zone_history::prune(&pass_cx, &run).await,
-                        Job::Log => logs::prune(&pass_cx, &run).await,
-                    };
-                    Ok((!run.is_cancelled()).then_some(result))
-                })
-                .await
-            })
-            .await;
-            match result {
-                Ok(Ok(Some(result))) => job.track_result(cx.metrics(), result),
-                Ok(Ok(None)) => {}
-                Ok(Err(error)) => {
-                    log::error!("Scheduler {} failed: {error:?}", job.as_str());
-                    job.track_result(cx.metrics(), SchedulerResult::Failed);
-                }
-                Err(error) => {
-                    log::error!("Scheduler {} did not finish: {error:?}", job.as_str());
-                    job.track_result(cx.metrics(), SchedulerResult::Panicked);
-                }
-            }
+            run_job(cx, job, period, CancellationToken::new()).await;
         }
 
         tokio::select! {
             biased;
             () = stop.cancelled() => break,
-            changed = period_rx.changed(), if !monitoring => {
+            changed = period_rx.changed() => {
                 if changed.is_err() {
                     break;
                 }
             }
-            () = time::sleep(time::Duration::from_secs(period.clamp(1, 5))),
-                if monitoring || period != 0 => {}
+            () = time::sleep(time::Duration::from_secs(period.clamp(1, 5))), if period != 0 => {}
+        }
+    }
+}
+
+/// Claim and supervise a pass under its lease, reporting the completed job result.
+async fn run_job(cx: &Arc<Context>, job: Job, period: u64, stop_work: CancellationToken) {
+    let pass_cx = Arc::clone(cx);
+    let result = tokio::spawn(async move {
+        let Some(lease) = Lease::claim(pass_cx.db(), job.as_str(), period, LEASE_DURATION).await?
+        else {
+            return Ok(None);
+        };
+        let run = Run::new(lease, stop_work);
+        run_leased(pass_cx.db(), &run, async {
+            let result = match job {
+                Job::Sync(config) => {
+                    sync::scan(&pass_cx, config, &run).await?;
+                    SchedulerResult::Ok
+                }
+                Job::Dnssec => dnssec::maintain(&pass_cx, &run).await,
+                Job::ZoneHistory => zone_history::prune(&pass_cx, &run).await,
+                Job::Log => logs::prune(&pass_cx, &run).await,
+            };
+            Ok((!run.is_cancelled()).then_some(result))
+        })
+        .await
+    })
+    .await;
+    match result {
+        Ok(Ok(Some(result))) => job.track_result(cx.metrics(), result),
+        Ok(Ok(None)) => {}
+        Ok(Err(error)) => {
+            log::error!("Scheduler {} failed: {error:?}", job.as_str());
+            job.track_result(cx.metrics(), SchedulerResult::Failed);
+        }
+        Err(error) => {
+            log::error!("Scheduler {} did not finish: {error:?}", job.as_str());
+            job.track_result(cx.metrics(), SchedulerResult::Panicked);
         }
     }
 }

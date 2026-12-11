@@ -6,11 +6,30 @@ use bindizr_core::config::SyncLogConfig;
 use bindizr_core::model::zone::Zone;
 use chrono::Utc;
 use tokio::task::JoinSet;
+use tokio::time;
+use tokio_util::sync::CancellationToken;
 
 use crate::error::ServiceError;
-use crate::scheduler::Run;
+use crate::scheduler::{Job, Run, run_job};
 use crate::secondary::SecondaryTarget;
 use crate::{Context, probe, secondary, sync, zone};
+
+/// Poll the monitoring period and stop read-only probes when the scheduler stops.
+pub(crate) async fn run(cx: &Arc<Context>, stop: &CancellationToken) {
+    while !stop.is_cancelled() {
+        let config = cx.config().sync_log;
+        let period = u64::from(config.interval_secs);
+        if period > 0 {
+            run_job(cx, Job::Sync(config), period, stop.child_token()).await;
+        }
+
+        tokio::select! {
+            biased;
+            () = stop.cancelled() => break,
+            () = time::sleep(time::Duration::from_secs(period.clamp(1, 5))) => {}
+        }
+    }
+}
 
 /// Resolve each target once, limiting outstanding probes across all zones.
 pub(crate) async fn scan(
@@ -19,20 +38,28 @@ pub(crate) async fn scan(
     run: &Run,
 ) -> Result<(), ServiceError> {
     let round = sync::Round::from_state(run.state(), config.interval_secs);
-    let zones = zone::list_enabled(cx).await?;
-    let targets = if zones.is_empty() {
-        Vec::new()
-    } else {
-        secondary::resolve_enabled(cx).await?
+    let prepare = async {
+        let zones = zone::list_enabled(cx).await?;
+        let targets = if zones.is_empty() {
+            Vec::new()
+        } else {
+            secondary::resolve_enabled(cx).await?
+        };
+        Ok::<_, ServiceError>((zones, targets))
+    };
+    let (zones, targets) = tokio::select! {
+        biased;
+        () = run.cancelled() => return Ok(()),
+        result = prepare => result?,
     };
     let mut tasks = JoinSet::new();
     'zones: for zone in zones {
         for target in &targets {
-            if run.is_cancelled() {
-                break 'zones;
-            }
             if tasks.len() >= 16 {
                 join_one(&mut tasks).await?;
+            }
+            if run.is_cancelled() {
+                break 'zones;
             }
             let cx = Arc::clone(cx);
             let zone = zone.clone();
@@ -66,7 +93,12 @@ async fn sample(
     round: sync::Round,
     run: &Run,
 ) -> Result<(), ServiceError> {
-    let probe = probe::probe_resolved(&zone.name, target, cx.config().dns.notify.timeout()).await?;
+    let timeout = cx.config().dns.notify.timeout();
+    let probe = tokio::select! {
+        biased;
+        () = run.cancelled() => return Ok(()),
+        result = probe::probe_resolved(&zone.name, target, timeout) => result?,
+    };
     let now = Utc::now();
     let Some(mut tx) = run
         .begin_tx(cx.db(), "failed to save SOA observation")

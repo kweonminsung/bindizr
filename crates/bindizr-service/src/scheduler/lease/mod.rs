@@ -210,6 +210,11 @@ impl Run {
         self.stop.is_cancelled()
     }
 
+    /// Wait until the run stops taking new work.
+    pub(crate) async fn cancelled(&self) {
+        self.stop.cancelled().await;
+    }
+
     /// Open one transaction fenced by this run's lease.
     pub(crate) async fn begin_tx(
         &self,

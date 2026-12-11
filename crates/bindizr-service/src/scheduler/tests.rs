@@ -6,13 +6,14 @@ use bindizr_core::model::zone_version::VersionFilter;
 use bindizr_db::Db;
 use chrono::Utc;
 use serde_json::json;
+use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, watch};
 use tokio::task;
 
 use super::*;
 use crate::authorization::Caller;
-use crate::types::UpdateZoneRequest;
-use crate::zone;
+use crate::types::{CreateSecondaryRequest, UpdateZoneRequest};
+use crate::{secondary, zone};
 
 /// Verify that only the current owner may prune zone history.
 #[tokio::test]
@@ -132,6 +133,51 @@ async fn stop_joins_disabled_worker_without_starting_a_pass() {
             .unwrap()
             .contains("bindizr_dnssec_scheduler_runs_total{result=\"ok\"} 0")
     );
+}
+
+/// Verify that shutdown cancels an unanswered SOA probe and leaves the round incomplete.
+#[tokio::test]
+async fn stop_cancels_an_unanswered_monitoring_probe() {
+    let (cx, period_rx) = context(0).await;
+    let caller = Caller::socket();
+    let request = serde_json::from_value(json!({
+        "name": "monitoring.example",
+        "mname": "ns.monitoring.example",
+        "rname": "ops@monitoring.example",
+    }))
+    .unwrap();
+    zone::create(&cx, &caller, &request).await.unwrap();
+
+    let peer = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    secondary::create(
+        &cx,
+        &caller,
+        &CreateSecondaryRequest {
+            name: "unanswered".to_string(),
+            address: peer.local_addr().unwrap().to_string(),
+            notify_tsig_key_name: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    let mut config = (*cx.config()).clone();
+    config.sync_log.interval_secs = 1;
+    config.dns.notify.timeout_secs = 30;
+    cx.set_config(config);
+    let worker = spawn(cx.clone(), period_rx);
+    time::timeout(Duration::from_secs(5), peer.recv_from(&mut [0; 512]))
+        .await
+        .expect("monitoring should send its SOA probe")
+        .unwrap();
+
+    time::timeout(Duration::from_secs(2), worker.stop())
+        .await
+        .expect("shutdown should not wait for the remote probe timeout")
+        .unwrap();
+    let state = system::get(cx.db(), SYNC_JOB_NAME).await.unwrap().unwrap();
+    assert_eq!(state.expires_at, 0);
+    assert_eq!(state.last_completed_at, 0);
 }
 
 /// Verify that each pruning job finishes when its cutoff cannot be represented.
