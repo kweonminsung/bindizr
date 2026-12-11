@@ -1,6 +1,6 @@
 //! Lifecycle of the shared BIND9 Compose stack.
 
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File};
 use std::net::IpAddr;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -215,14 +215,11 @@ impl ComposeStack {
     }
 }
 
-/// Hold the project lock until the test process exits.
+/// Hold one host-wide project lock even when processes use different `TMPDIR` values.
 fn lock_compose_run() -> io::Result<File> {
-    let path = env::temp_dir().join(format!("{COMPOSE_PROJECT_NAME}.lock"));
-    let lock = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(path)?;
+    let path = format!("/tmp/{COMPOSE_PROJECT_NAME}-lock");
+    fs::create_dir_all(&path)?;
+    let lock = File::open(path)?;
     lock.try_lock()?;
     Ok(lock)
 }
