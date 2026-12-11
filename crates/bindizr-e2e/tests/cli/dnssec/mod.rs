@@ -15,17 +15,20 @@ async fn zone_dnssec_supports_enable_sign_and_disable() {
 
     app.create_zone_cli(&zone_name, "3600").await;
 
+    app.run_cli_success(
+        &[
+            "zone",
+            "update",
+            &zone_name,
+            "--parent-ns-addrs",
+            "127.0.0.1:9",
+        ],
+        None,
+    )
+    .await;
+
     let enabled = app
-        .run_cli_success(
-            &[
-                "dnssec",
-                "enable",
-                &zone_name,
-                "--parent-ns-addrs",
-                "127.0.0.1:9",
-            ],
-            None,
-        )
+        .run_cli_success(&["dnssec", "enable", &zone_name], None)
         .await;
 
     assert!(enabled.contains("DNSSEC enabled"), "{enabled}");
@@ -54,8 +57,8 @@ async fn zone_dnssec_supports_enable_sign_and_disable() {
             &policy_name,
             "--signature-validity-days",
             "30",
-            "--zsk-lifetime-days",
-            "90",
+            "--signature-refresh-days",
+            "10",
         ],
         None,
     )
@@ -69,7 +72,7 @@ async fn zone_dnssec_supports_enable_sign_and_disable() {
 
     // The policy row of the status output carries the new timing.
     assert!(
-        moved.contains(&policy_name) && moved.contains("30d") && moved.contains("90d"),
+        moved.contains(&policy_name) && moved.contains("30d") && moved.contains("10d"),
         "{moved}"
     );
     assert!(!moved.contains("published"), "{moved}");

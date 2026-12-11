@@ -70,11 +70,16 @@ async fn scoped_mutations_authorize_targets_before_reporting_bad_values() {
             None,
         ),
         (
-            Method::POST,
-            dnssec_path.clone(),
+            Method::PUT,
+            format!("/zones/{zone_name}"),
             Some(json!({"parent_ns_addrs": ["ns.parent.example:not-a-port"]})),
         ),
-        (Method::PUT, dnssec_path.clone(), Some(json!({}))),
+        (Method::POST, dnssec_path.clone(), Some(json!({}))),
+        (
+            Method::PUT,
+            dnssec_path.clone(),
+            Some(json!({"policy_name": " "})),
+        ),
         (
             Method::POST,
             format!("{dnssec_path}/rollover"),
@@ -117,6 +122,82 @@ async fn scoped_mutations_authorize_targets_before_reporting_bad_values() {
     assert_eq!(app.read_zone_serial(&zone_name).await, serial);
 }
 
+/// Verify that parent nameservers can be set with DNSSEC manage permission while other zone fields require zone update.
+#[tokio::test]
+#[serial_test::serial(bindizr_e2e)]
+async fn zone_parent_nameserver_updates_require_dnssec_manage() {
+    let mut app = TestApp::start_with_options(TestAppOptions {
+        authentication_required: true,
+        ..Default::default()
+    })
+    .await;
+    let (_, admin_token) = app.create_api_token().await;
+    app.set_auth_token(admin_token.clone());
+    let zone_name = app.zone_name("parent-ns-permissions.example");
+    let path = format!("/zones/{zone_name}");
+    let (status, body) = app
+        .send_request(
+            Method::POST,
+            "/zones",
+            Some(json!({
+                "name": zone_name,
+                "mname": format!("ns1.{zone_name}"),
+                "rname": "admin@example.com",
+                "parent_ns_addrs": ["192.0.2.53"]
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let serial = body["zone"]["serial"].clone();
+
+    for (suffix, action, expected) in [
+        ("zone", "zone:update", StatusCode::FORBIDDEN),
+        ("dnssec", "dnssec:manage", StatusCode::OK),
+    ] {
+        app.set_auth_token(admin_token.clone());
+        let role = format!("{}-{suffix}", app.namespace());
+        let (role_name, token) = app.create_named_scoped_api_token(&role).await;
+        let (status, body) = app
+            .send_request(
+                Method::POST,
+                &format!("/roles/{role_name}/grants"),
+                Some(json!({"zone_name": zone_name, "actions": [action]})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        app.set_auth_token(token);
+
+        let (status, body) = app
+            .send_request(
+                Method::PUT,
+                &path,
+                Some(json!({"parent_ns_addrs": ["192.0.2.54"], "description": "denied"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+
+        let (status, body) = app
+            .send_request(
+                Method::PUT,
+                &path,
+                Some(json!({"parent_ns_addrs": ["192.0.2.54"]})),
+            )
+            .await;
+        assert_eq!(status, expected, "{body}");
+        if status == StatusCode::OK {
+            assert_eq!(body["zone"]["serial"], serial);
+            assert!(body["zone"]["description"].is_null());
+        }
+    }
+
+    app.set_auth_token(admin_token);
+    let (status, body) = app
+        .send_request(Method::GET, &format!("{path}/dnssec"), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["parent_ns_addrs"], json!(["192.0.2.54"]));
+}
+
 /// Verify that signed listings preserve per-zone grants and paging across both
 /// record planes, including matching signatures under a name-only grant.
 #[tokio::test]
@@ -147,11 +228,14 @@ async fn signed_record_listing_preserves_scoped_grants_and_pagination() {
 
         assert_eq!(status, StatusCode::CREATED, "{body}");
 
+        app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+            .await;
+
         let (status, body) = app
             .send_request(
                 Method::POST,
                 &format!("/zones/{zone_name}/dnssec"),
-                Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+                Some(json!({})),
             )
             .await;
 

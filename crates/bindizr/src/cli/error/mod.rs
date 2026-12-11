@@ -190,10 +190,10 @@ impl CliError {
                 "Delete or recreate the tokens and TSIG keys in the role ('bindizr token list', 'bindizr tsig-key list') before deleting it.",
             ),
             ErrorCode::DnssecPolicyInUse => Some(
-                "Move those zones onto another policy with 'bindizr dnssec set --policy', or disable DNSSEC on them.",
+                "Move those zones onto another policy with 'bindizr dnssec set <NAME> --policy <POLICY>', or disable DNSSEC on them.",
             ),
             ErrorCode::DnssecNotEnabled => Some(
-                "Run 'bindizr dnssec enable <NAME> --parent-ns-addrs <ADDRS>' to sign the zone first.",
+                "Save the parent nameservers with 'bindizr zone update <NAME> --parent-ns-addrs <ADDRS>', then run 'bindizr dnssec enable <NAME>'.",
             ),
             ErrorCode::DnssecRolloverInProgress => Some(
                 "Run 'bindizr dnssec status <NAME>' to see which key is rolling and what it waits on.",
@@ -209,7 +209,7 @@ impl CliError {
                 Some("Run 'bindizr role grants <NAME>' to see a role's grant IDs.")
             }
             ErrorCode::DnssecAlreadyEnabled => Some(
-                "Run 'bindizr dnssec status <NAME>' to see the settings, or 'bindizr dnssec set' to change them.",
+                "Run 'bindizr dnssec status <NAME>' to see the settings. Use 'bindizr dnssec set <NAME> --policy <POLICY>' to change the policy.",
             ),
             ErrorCode::InvalidRecordName => Some(
                 "Record names are relative to the zone: '@' is the apex, and a fully qualified name must end in the zone.",

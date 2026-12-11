@@ -38,6 +38,7 @@ give it only where you would give `admin`.
 | `zone import --create` | `zone:create`, and the mode's record actions in a grant without `--zone` |
 | `zone import --from-catalog` | The mode's record actions in a grant without `--zone`, since a catalog names every zone its server provisions |
 | Renaming a zone | `zone:update`, and `zone:create` in all zones |
+| Setting parent nameservers | `dnssec:manage` on the zone, or in all zones when creating it. Including other zone fields in an update also requires `zone:update`. |
 | Rollback | `zone:update`, plus `record:read`, `record:create` and `record:delete` with no narrowing |
 | `notify` | `zone:update`; for the catalog zone or all zones, `zone:update` in all zones |
 | DNSSEC policies | `dnssec:read` to list or show, `dnssec:manage` to change, both in all zones |

@@ -48,6 +48,7 @@ async fn zone_notify_preserves_failure_causes_and_completes_other_requests() {
             expire: None,
             minimum_ttl: None,
             description: None,
+            parent_ns_addrs: None,
             apex_ns: true,
             dry_run: false,
         },

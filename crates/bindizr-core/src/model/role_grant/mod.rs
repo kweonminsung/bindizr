@@ -47,8 +47,9 @@ pub struct ParseActionError {
 ///   when nsupdate replaces a CNAME, DNAME, or matching WKS record
 /// - `dnssec:read` — read DNSSEC status and check the parent DS; in all zones,
 ///   also read signing policies
-/// - `dnssec:manage` — enable, disable and re-sign, manage keys and rollovers;
-///   in all zones, also change signing policies
+/// - `dnssec:manage` — set parent nameservers, enable, disable and re-sign,
+///   manage keys and rollovers. A grant in all zones also permits changing
+///   signing policies.
 /// - `secondary:read` — list and read secondaries; all zones only
 /// - `secondary:manage` — register, change, check and remove secondaries; all zones only
 /// - `access:manage` — manage roles, API tokens and TSIG keys; all zones only,

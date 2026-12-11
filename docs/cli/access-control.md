@@ -105,7 +105,7 @@ deny rules. How grants combine, and what each operation needs, is in
 | `record:update` | Retiming records by nsupdate and changing existing records. A move or type change requires this action at both the original and resulting name and type. A caller without `record:read` must supply every field. |
 | `record:delete` | Deleting records, found by id without `record:read`; also required for nsupdate CNAME, DNAME, or matching WKS replacement |
 | `dnssec:read` | DNSSEC status, `dnssec check-ds`; listing DNSSEC policies |
-| `dnssec:manage` | Every other DNSSEC operation; changing DNSSEC policies |
+| `dnssec:manage` | Parent nameserver settings, signing, keys and rollovers. Changing DNSSEC policies requires a grant in all zones. |
 | `secondary:read` | Listing secondaries and their details — needs all zones |
 | `secondary:manage` | Creating, updating, deleting, and checking secondaries — needs all zones |
 | `access:manage` | Tokens, TSIG keys, and roles — needs all zones |

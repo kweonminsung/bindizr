@@ -56,6 +56,7 @@ async fn transfer_log_excludes_record_values_when_encoding_fails() {
             expire: None,
             minimum_ttl: None,
             description: None,
+            parent_ns_addrs: None,
             apex_ns: true,
             dry_run: false,
         },

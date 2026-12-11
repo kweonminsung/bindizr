@@ -763,11 +763,14 @@ async fn signed_zone_propagates_dnssec_records_and_signed_ixfr() {
     assert_eq!(status, StatusCode::CREATED);
 
     // Phase 2: enable DNSSEC.
+    app.configure_parent_nameservers(&zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, _) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 
@@ -866,11 +869,14 @@ async fn nsec3_zone_propagates_nsec3param_and_cds() {
 
     assert_eq!(status, StatusCode::CREATED);
 
+    app.configure_parent_nameservers(&zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, _) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "policy_name": policy_name, "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({ "policy_name": policy_name })),
         )
         .await;
 
@@ -1252,11 +1258,14 @@ async fn soa_signatures_share_the_soa_owner() {
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 

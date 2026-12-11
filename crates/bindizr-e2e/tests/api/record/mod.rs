@@ -2531,11 +2531,14 @@ async fn signed_record_listing_paginates_derived_records() {
 
     assert_eq!(status, StatusCode::CREATED);
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, _) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 
@@ -2675,11 +2678,14 @@ async fn signed_record_listing_filters_derived_records_by_name() {
 
     assert_eq!(status, StatusCode::CREATED, "{body}");
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 

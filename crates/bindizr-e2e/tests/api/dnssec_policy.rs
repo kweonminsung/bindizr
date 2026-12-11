@@ -224,13 +224,15 @@ async fn dnssec_policy_rejects_deletion_when_in_use() {
 
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
 
     // A missing policy cannot establish the zone's signing configuration.
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "policy_name": format!("{}-missing", app.namespace()), "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({ "policy_name": format!("{}-missing", app.namespace()) })),
         )
         .await;
 
@@ -242,7 +244,7 @@ async fn dnssec_policy_rejects_deletion_when_in_use() {
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "policy_name": policy_name, "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({ "policy_name": policy_name })),
         )
         .await;
 
@@ -290,11 +292,14 @@ async fn zone_moves_between_policies_and_rolls_algorithm() {
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({})),
         )
         .await;
 
@@ -371,11 +376,14 @@ async fn zone_moves_between_denial_chains_without_going_insecure() {
 
     assert_eq!(status, StatusCode::CREATED);
 
+    app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "policy_name": nsec_policy_name, "parent_ns_addrs": ["127.0.0.1:9"] })),
+            Some(json!({ "policy_name": nsec_policy_name })),
         )
         .await;
 

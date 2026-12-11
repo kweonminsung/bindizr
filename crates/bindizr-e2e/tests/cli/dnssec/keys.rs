@@ -66,8 +66,8 @@ async fn zone_dnssec_keys_round_trip_export_and_import() {
     app.create_zone_cli(&zone_name, "3600").await;
     app.run_cli_success(
         &[
-            "dnssec",
-            "enable",
+            "zone",
+            "update",
             &zone_name,
             "--parent-ns-addrs",
             "127.0.0.1:9",
@@ -75,6 +75,9 @@ async fn zone_dnssec_keys_round_trip_export_and_import() {
         None,
     )
     .await;
+
+    app.run_cli_success(&["dnssec", "enable", &zone_name], None)
+        .await;
 
     let key_tag = common::read_signing_key_tag(&app, &zone_name).await;
 
@@ -200,14 +203,18 @@ async fn zone_dnssec_split_key_import_restores_both_roles() {
     .await;
     app.run_cli_success(
         &[
-            "dnssec",
-            "enable",
+            "zone",
+            "update",
             &zone_name,
-            "--policy",
-            &policy_name,
             "--parent-ns-addrs",
             "127.0.0.1:9",
         ],
+        None,
+    )
+    .await;
+
+    app.run_cli_success(
+        &["dnssec", "enable", &zone_name, "--policy", &policy_name],
         None,
     )
     .await;
@@ -316,8 +323,8 @@ async fn zone_dnssec_key_import_preserves_rollover_state() {
     app.create_zone_cli(&zone_name, "3600").await;
     app.run_cli_success(
         &[
-            "dnssec",
-            "enable",
+            "zone",
+            "update",
             &zone_name,
             "--parent-ns-addrs",
             "127.0.0.1:9",
@@ -325,6 +332,9 @@ async fn zone_dnssec_key_import_preserves_rollover_state() {
         None,
     )
     .await;
+
+    app.run_cli_success(&["dnssec", "enable", &zone_name], None)
+        .await;
     app.run_cli_success(&["dnssec", "rollover", "start", &zone_name], None)
         .await;
 

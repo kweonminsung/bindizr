@@ -199,11 +199,14 @@ async fn soa_queries_return_current_signatures_when_dnssec_is_requested() {
 
     for stage in 0..3 {
         if stage == 1 {
+            app.configure_parent_nameservers(zone_name, &["127.0.0.1:9"])
+                .await;
+
             let (status, _) = app
                 .send_request(
                     Method::POST,
                     &format!("/zones/{zone_name}/dnssec"),
-                    Some(json!({ "parent_ns_addrs": ["127.0.0.1:9"] })),
+                    Some(json!({})),
                 )
                 .await;
 

@@ -286,11 +286,10 @@ async fn activity_log_records_management_changes_with_their_actor() {
     assert_eq!(logs.len(), 1);
 }
 
-/// Verify that a change to a zone's DNSSEC settings, which no version holds,
-/// leaves an activity row saying what moved, even when no zone data changed.
+/// Verify that a change to the parent nameservers leaves a zone activity row.
 #[tokio::test]
 #[serial_test::serial(bindizr_e2e)]
-async fn activity_log_records_dnssec_settings_changes() {
+async fn activity_log_records_parent_nameserver_changes() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
@@ -298,7 +297,7 @@ async fn activity_log_records_dnssec_settings_changes() {
     let (status, body) = app
         .send_request(
             Method::PUT,
-            &format!("/zones/{zone_name}/dnssec"),
+            &format!("/zones/{zone_name}"),
             Some(json!({ "parent_ns_addrs": ["192.0.2.53"] })),
         )
         .await;
@@ -307,12 +306,12 @@ async fn activity_log_records_dnssec_settings_changes() {
 
     let (logs, total) = list_activity_logs(
         &app,
-        &format!("operation=dnssec.update&zone_name={zone_name}"),
+        &format!("operation=zone.update&zone_name={zone_name}"),
     )
     .await;
 
     assert_eq!(total, 1, "{logs:?}");
-    assert_eq!(logs[0]["operation"], "dnssec.update");
+    assert_eq!(logs[0]["operation"], "zone.update");
     assert_eq!(logs[0]["detail"], "parent_ns_addrs none -> 192.0.2.53");
 }
 

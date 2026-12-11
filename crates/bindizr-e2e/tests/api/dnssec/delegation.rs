@@ -24,11 +24,14 @@ async fn dnssec_disable_rejects_invalid_parent_responses_without_changes() {
     let zone_name = zone["name"].as_str().unwrap();
     let parent = FakeParent::start();
 
+    app.configure_parent_nameservers(zone_name, &[&parent.addr()])
+        .await;
+
     let (status, _) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": [parent.addr()] })),
+            Some(json!({})),
         )
         .await;
 
@@ -127,11 +130,14 @@ async fn dnssec_rollover_advance_checks_the_parent_even_when_the_holddown_is_ski
     assert_eq!(status, StatusCode::CREATED);
     let zone_name = zone_name.as_str();
 
+    app.configure_parent_nameservers(zone_name, &[&parent.addr()])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": [parent.addr()] })),
+            Some(json!({})),
         )
         .await;
 
@@ -249,11 +255,14 @@ async fn dnssec_disable_waits_for_the_parent_to_drop_the_ds() {
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
 
+    app.configure_parent_nameservers(zone_name, &[&parent.addr()])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": [parent.addr()] })),
+            Some(json!({})),
         )
         .await;
 
@@ -357,11 +366,14 @@ async fn dnssec_disable_rejects_unreachable_parent() {
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
 
+    app.configure_parent_nameservers(zone_name, &[&closed_parent_addr()])
+        .await;
+
     let (status, _) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": [closed_parent_addr()] })),
+            Some(json!({})),
         )
         .await;
 
@@ -375,7 +387,7 @@ async fn dnssec_disable_rejects_unreachable_parent() {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     assert_eq!(body["code"], "DNSSEC_DS_UNVERIFIED");
 
-    // A settings change must name something to change.
+    // Policy updates require a policy name.
     let (status, body) = app
         .send_request(
             Method::PUT,
@@ -385,19 +397,25 @@ async fn dnssec_disable_rejects_unreachable_parent() {
         .await;
 
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-    assert_eq!(body["code"], "INVALID_INPUT");
+    assert_eq!(body["code"], "INVALID_JSON_BODY");
 
     let parent = FakeParent::start();
+    let serial = app.read_zone_serial(zone_name).await;
 
     let (status, body) = app
         .send_request(
             Method::PUT,
-            &format!("/zones/{zone_name}/dnssec"),
+            &format!("/zones/{zone_name}"),
             // Entries are trimmed and empty ones dropped.
             Some(json!({ "parent_ns_addrs": [format!(" {} ", parent.addr()), ""] })),
         )
         .await;
 
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["zone"]["serial"], serial);
+    let (status, body) = app
+        .send_request(Method::GET, &format!("/zones/{zone_name}/dnssec"), None)
+        .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["parent_ns_addrs"], json!([parent.addr()]));
 
@@ -405,23 +423,13 @@ async fn dnssec_disable_rejects_unreachable_parent() {
     let (status, body) = app
         .send_request(
             Method::PUT,
-            &format!("/zones/{zone_name}/dnssec"),
+            &format!("/zones/{zone_name}"),
             Some(json!({ "parent_ns_addrs": [] })),
         )
         .await;
 
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     assert_eq!(body["code"], "INVALID_INPUT");
-
-    let (status, _) = app
-        .send_request(
-            Method::PUT,
-            &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": [parent.addr()] })),
-        )
-        .await;
-
-    assert_eq!(status, StatusCode::OK);
 
     let (status, _) = app
         .send_request(Method::DELETE, &format!("/zones/{zone_name}/dnssec"), None)
@@ -433,11 +441,14 @@ async fn dnssec_disable_rejects_unreachable_parent() {
 
     app.create_named_zone(&zone_name).await;
 
+    app.configure_parent_nameservers(&zone_name, &[&closed_parent_addr()])
+        .await;
+
     let (status, _) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": [closed_parent_addr()] })),
+            Some(json!({})),
         )
         .await;
 
@@ -482,11 +493,14 @@ async fn dnssec_rollover_advance_requires_the_exact_ds_on_every_parent_server() 
 
     let parent_ns_addrs = [first_parent.addr(), second_parent.addr()];
 
+    app.configure_parent_nameservers(zone_name, &[&parent_ns_addrs[0], &parent_ns_addrs[1]])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": parent_ns_addrs })),
+            Some(json!({})),
         )
         .await;
 
@@ -610,11 +624,14 @@ async fn dnssec_rollover_advance_accepts_the_sha1_ds_a_parent_computed_itself() 
     assert_eq!(status, StatusCode::CREATED);
     let zone_name = zone_name.as_str();
 
+    app.configure_parent_nameservers(zone_name, &[&parent.addr()])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": [parent.addr()] })),
+            Some(json!({})),
         )
         .await;
 
@@ -712,11 +729,14 @@ async fn dnssec_rollover_advance_separates_an_unverifiable_digest_type_from_a_mi
     assert_eq!(status, StatusCode::CREATED);
     let zone_name = zone_name.as_str();
 
+    app.configure_parent_nameservers(zone_name, &[&parent.addr()])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": [parent.addr()] })),
+            Some(json!({})),
         )
         .await;
 
@@ -810,11 +830,14 @@ async fn dnssec_check_ds_reports_an_unverifiable_digest_at_any_one_parent_server
 
     let parent_ns_addrs = [first_parent.addr(), second_parent.addr()];
 
+    app.configure_parent_nameservers(zone_name, &[&parent_ns_addrs[0], &parent_ns_addrs[1]])
+        .await;
+
     let (status, body) = app
         .send_request(
             Method::POST,
             &format!("/zones/{zone_name}/dnssec"),
-            Some(json!({ "parent_ns_addrs": parent_ns_addrs })),
+            Some(json!({})),
         )
         .await;
 

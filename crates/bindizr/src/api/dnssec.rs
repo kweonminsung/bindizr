@@ -68,7 +68,7 @@ pub(crate) async fn get_dnssec_status(
         path = "/zones/{name}/dnssec",
         tag = "DNSSEC",
         summary = "Enable DNSSEC for a zone",
-        description = "Generates the zone's signing key(s) as the named DNSSEC policy prescribes (the built-in `default` policy — an ECDSA P-256 CSK with NSEC3 denial — when `policy_name` is omitted) and signs the whole zone. The response includes the DS records to register in the parent zone. `parent_ns_addrs` is required: it names the parent zone's nameservers that every later DS check asks.",
+        description = "Generates signing keys under the selected DNSSEC policy and signs the zone. Omitting `policy_name` uses the built-in `default` policy, an ECDSA P-256 CSK with NSEC3 denial. Set `parent_ns_addrs` on the zone before enabling DNSSEC. The response includes the DS records to register in the parent zone.",
         params(
             ("name" = String, Path, description = "The name of the DNS zone.")
         ),
@@ -348,7 +348,7 @@ pub(crate) async fn check_dnssec_ds(
         path = "/zones/{name}/dnssec",
         tag = "DNSSEC",
         summary = "Change a zone's DNSSEC settings",
-        description = "Applies the given fields in one transaction; an omitted field keeps its value. `policy_name` moves a signed zone to another policy: the key layout must match the current policy's (it is fixed while signed; disable and re-enable to change it), a different denial mode replaces the chain under one serial, and a different algorithm starts an algorithm rollover that double-signs the zone until the old keys are removed after promotion and cache drain (RFC 6840, Section 5.11). `parent_ns_addrs` names the parent zone's nameservers asked for the zone's DS, as `host[:port]` entries; the list must name at least one server, and it applies to unsigned zones too.",
+        description = "Moves a signed zone to the named policy. The key layout must match the current policy. A different denial mode replaces the chain under one serial. A different algorithm starts a rollover that double-signs the zone until the old keys are removed after promotion and cache drain (RFC 6840, Section 5.11).",
         params(
             ("name" = String, Path, description = "The name of the DNS zone.")
         ),

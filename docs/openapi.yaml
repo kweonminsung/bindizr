@@ -3301,7 +3301,7 @@ paths:
       tags:
       - Zone
       summary: Update a specific DNS zone
-      description: Applies the given fields and keeps the rest; a different `name` renames the zone, which also needs `zone:create` in all zones. The serial advances by itself and cannot be set here.
+      description: Applies the given fields and keeps the rest. A different `name` renames the zone and also requires `zone:create` in all zones. Updating `parent_ns_addrs` alone requires `dnssec:manage` on the zone and preserves the serial. Other zone fields require `zone:update` and advance the serial automatically.
       operationId: update_zone
       parameters:
       - name: name
@@ -3482,7 +3482,7 @@ paths:
       tags:
       - DNSSEC
       summary: Change a zone's DNSSEC settings
-      description: 'Applies the given fields in one transaction; an omitted field keeps its value. `policy_name` moves a signed zone to another policy: the key layout must match the current policy''s (it is fixed while signed; disable and re-enable to change it), a different denial mode replaces the chain under one serial, and a different algorithm starts an algorithm rollover that double-signs the zone until the old keys are removed after promotion and cache drain (RFC 6840, Section 5.11). `parent_ns_addrs` names the parent zone''s nameservers asked for the zone''s DS, as `host[:port]` entries; the list must name at least one server, and it applies to unsigned zones too.'
+      description: Moves a signed zone to the named policy. The key layout must match the current policy. A different denial mode replaces the chain under one serial. A different algorithm starts a rollover that double-signs the zone until the old keys are removed after promotion and cache drain (RFC 6840, Section 5.11).
       operationId: update_dnssec_settings
       parameters:
       - name: name
@@ -3556,7 +3556,7 @@ paths:
       tags:
       - DNSSEC
       summary: Enable DNSSEC for a zone
-      description: 'Generates the zone''s signing key(s) as the named DNSSEC policy prescribes (the built-in `default` policy — an ECDSA P-256 CSK with NSEC3 denial — when `policy_name` is omitted) and signs the whole zone. The response includes the DS records to register in the parent zone. `parent_ns_addrs` is required: it names the parent zone''s nameservers that every later DS check asks.'
+      description: Generates signing keys under the selected DNSSEC policy and signs the zone. Omitting `policy_name` uses the built-in `default` policy, an ECDSA P-256 CSK with NSEC3 denial. Set `parent_ns_addrs` on the zone before enabling DNSSEC. The response includes the DS records to register in the parent zone.
       operationId: enable_dnssec
       parameters:
       - name: name
@@ -4621,8 +4621,9 @@ components:
           when nsupdate replaces a CNAME, DNAME, or matching WKS record
         - `dnssec:read` — read DNSSEC status and check the parent DS; in all zones,
           also read signing policies
-        - `dnssec:manage` — enable, disable and re-sign, manage keys and rollovers;
-          in all zones, also change signing policies
+        - `dnssec:manage` — set parent nameservers, enable, disable and re-sign,
+          manage keys and rollovers. A grant in all zones also permits changing
+          signing policies.
         - `secondary:read` — list and read secondaries; all zones only
         - `secondary:manage` — register, change, check and remove secondaries; all zones only
         - `access:manage` — manage roles, API tokens and TSIG keys; all zones only,
@@ -5373,6 +5374,18 @@ components:
         name:
           type: string
           example: example.com
+        parent_ns_addrs:
+          type:
+          - array
+          - 'null'
+          items:
+            type: string
+          description: |-
+            Parent zone nameservers to ask for DS records, as `host[:port]` entries.
+            Requires `dnssec:manage` in all zones.
+          example:
+          - a.gtld-servers.net
+          - b.gtld-servers.net
         refresh:
           type:
           - integer
@@ -5864,19 +5877,7 @@ components:
     EnableDnssecRequest:
       type: object
       description: Request body for enabling DNSSEC on a zone.
-      required:
-      - parent_ns_addrs
       properties:
-        parent_ns_addrs:
-          type: array
-          items:
-            type: string
-          description: |-
-            The parent zone's nameservers as `host[:port]` entries, asked for the
-            zone's DS by every later check.
-          example:
-          - a.gtld-servers.net
-          - b.gtld-servers.net
         policy_name:
           type:
           - string
@@ -7887,26 +7888,12 @@ components:
           minimum: 0
     UpdateDnssecSettingsRequest:
       type: object
-      description: |-
-        Request body for changing a zone's signing settings; an omitted field
-        keeps its value.
+      description: Request body for moving a signed zone to a different policy.
+      required:
+      - policy_name
       properties:
-        parent_ns_addrs:
-          type:
-          - array
-          - 'null'
-          items:
-            type: string
-          description: |-
-            The parent zone's nameservers as `host[:port]` entries; must name at
-            least one server.
-          example:
-          - a.gtld-servers.net
-          - b.gtld-servers.net
         policy_name:
-          type:
-          - string
-          - 'null'
+          type: string
           description: |-
             Policy to move the signed zone to; it must share the zone's key
             layout. A new denial mode replaces the chain under one serial, and a
@@ -8033,6 +8020,18 @@ components:
           - 'null'
           description: A different name renames the zone.
           example: example.com
+        parent_ns_addrs:
+          type:
+          - array
+          - 'null'
+          items:
+            type: string
+          description: |-
+            Replace the parent zone nameservers to ask for DS records. Supply at least
+            one `host[:port]` entry. Requires `dnssec:manage` on this zone.
+          example:
+          - a.gtld-servers.net
+          - b.gtld-servers.net
         refresh:
           type:
           - integer

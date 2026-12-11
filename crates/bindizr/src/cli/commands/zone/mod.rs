@@ -66,6 +66,9 @@ and the contact is the address a resolver operator writes to.")]
         /// Free-text note for operators
         #[arg(long, value_name = "TEXT")]
         description: Option<String>,
+        /// Parent nameservers for DS checks, as comma-separated host[:port] entries
+        #[arg(long, value_name = "ADDRS", value_delimiter = ',')]
+        parent_ns_addrs: Option<Vec<String>>,
         /// Create a disabled zone without apex NS; add NS records before enabling
         #[arg(long)]
         no_apex_ns: bool,
@@ -182,6 +185,9 @@ and the contact is the address a resolver operator writes to.")]
         /// Free-text note for operators; empty clears it
         #[arg(long, value_name = "TEXT")]
         description: Option<String>,
+        /// Parent nameservers for DS checks, as comma-separated host[:port] entries
+        #[arg(long, value_name = "ADDRS", value_delimiter = ',')]
+        parent_ns_addrs: Option<Vec<String>>,
         /// Validate and report the change without writing it
         #[arg(long)]
         dry_run: bool,
@@ -345,6 +351,7 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
             expire,
             minimum_ttl,
             description,
+            parent_ns_addrs,
             no_apex_ns,
             dry_run,
             output,
@@ -361,6 +368,7 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
                     expire,
                     minimum_ttl,
                     description,
+                    parent_ns_addrs,
                     apex_ns: !no_apex_ns,
                     dry_run,
                 },
@@ -438,6 +446,7 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
             minimum_ttl,
             enabled,
             description,
+            parent_ns_addrs,
             dry_run,
             output,
         } => {
@@ -455,6 +464,7 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
                     minimum_ttl,
                     enabled,
                     description,
+                    parent_ns_addrs,
                     dry_run,
                 },
             })

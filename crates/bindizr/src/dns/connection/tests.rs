@@ -64,6 +64,7 @@ async fn listeners_finish_in_flight_updates_before_shutdown_returns() {
             expire: None,
             minimum_ttl: None,
             description: None,
+            parent_ns_addrs: None,
             apex_ns: true,
             dry_run: false,
         };

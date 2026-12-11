@@ -438,6 +438,18 @@ impl TestApp {
         body["zone"].clone()
     }
 
+    /// Configure the parent nameservers before a test enables signing.
+    pub(crate) async fn configure_parent_nameservers(&self, zone_name: &str, addrs: &[&str]) {
+        let (status, body) = self
+            .send_request(
+                Method::PUT,
+                &format!("/zones/{zone_name}"),
+                Some(json!({ "parent_ns_addrs": addrs })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
     /// Create a zone via `zone create` and return the CLI output, as the CLI-side
     /// twin of `create_test_zone`.
     pub(crate) async fn create_zone_cli(&self, zone_name: &str, default_ttl: &str) -> String {

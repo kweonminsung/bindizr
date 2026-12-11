@@ -64,6 +64,7 @@ async fn credential(cx: &Context) -> String {
             expire: None,
             minimum_ttl: None,
             description: None,
+            parent_ns_addrs: None,
             apex_ns: false,
             dry_run: false,
         },

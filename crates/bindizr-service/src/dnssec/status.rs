@@ -12,11 +12,11 @@ use bindizr_db::LockLevel;
 use chrono::{DateTime, Utc};
 
 use crate::authorization::Caller;
-use crate::dnssec::parent_ns_addrs;
 use crate::error::ServiceError;
 use crate::types::{
     DnssecDsResponse, DnssecKeyResponse, DnssecPolicyResponse, DnssecStatusResponse,
 };
+use crate::zone::parent_ns_addrs;
 use crate::{Context, Transaction, dnssec, transaction, zone};
 
 /// Get the DNSSEC signing state of a zone; `enabled: false` with no policy and

@@ -8,7 +8,6 @@ mod delegation;
 mod keys;
 mod lifecycle;
 pub(crate) mod maintenance;
-mod parent_ns_addrs;
 mod rollover;
 mod status;
 mod withdraw;

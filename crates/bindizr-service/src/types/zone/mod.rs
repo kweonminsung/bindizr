@@ -145,6 +145,11 @@ pub struct CreateZoneRequest {
     /// Free-text note for operators, at most 255 characters.
     #[schema(example = "customer A, migrated 2026-01")]
     pub description: Option<String>,
+    /// Parent zone nameservers to ask for DS records, as `host[:port]` entries.
+    /// Requires `dnssec:manage` in all zones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(example = json!(["a.gtld-servers.net", "b.gtld-servers.net"]))]
+    pub parent_ns_addrs: Option<Vec<String>>,
     /// Start with apex NS naming MNAME; false creates a disabled zone.
     /// Add apex NS before explicitly enabling a zone created without it.
     #[serde(default = "default_apex_ns")]
@@ -251,10 +256,46 @@ pub struct UpdateZoneRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(example = "customer A, migrated 2026-01")]
     pub description: Option<String>,
+    /// Replace the parent zone nameservers to ask for DS records. Supply at least
+    /// one `host[:port]` entry. Requires `dnssec:manage` on this zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(example = json!(["a.gtld-servers.net", "b.gtld-servers.net"]))]
+    pub parent_ns_addrs: Option<Vec<String>>,
     /// Validate and report the change without writing it.
     #[serde(default)]
     #[schema(example = false)]
     pub dry_run: bool,
+}
+
+impl UpdateZoneRequest {
+    /// Return whether the request is limited to the parent nameserver setting.
+    pub(crate) fn updates_only_parent_ns_addrs(&self) -> bool {
+        let Self {
+            parent_ns_addrs,
+            name,
+            mname,
+            rname,
+            default_ttl,
+            refresh,
+            retry,
+            expire,
+            minimum_ttl,
+            enabled,
+            description,
+            dry_run: _,
+        } = self;
+        parent_ns_addrs.is_some()
+            && name.is_none()
+            && mname.is_none()
+            && rname.is_none()
+            && default_ttl.is_none()
+            && refresh.is_none()
+            && retry.is_none()
+            && expire.is_none()
+            && minimum_ttl.is_none()
+            && enabled.is_none()
+            && description.is_none()
+    }
 }
 
 /// What deleting a zone takes with it. A dry run reports the counts and

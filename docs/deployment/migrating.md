@@ -129,10 +129,12 @@ the serial the secondaries currently serve.
 
 Import the user records first. A signed AXFR also carries generated DNSSEC
 records, which are managed separately and omitted from the user-record import.
-Use `--dry-run` to review the result. Before switching secondaries, choose one of these paths:
+Use `--dry-run` to review the result. Set the parent nameservers with
+`bindizr zone update example.com --parent-ns-addrs <parent-servers>` before
+switching secondaries. Choose the path that fits your key setup.
 
-- **Re-sign with Bindizr's own keys.** `bindizr dnssec enable example.com
-  --parent-ns-addrs <parent name servers>` generates fresh keys, and the
+- **Re-sign with Bindizr's own keys.** `bindizr dnssec enable example.com`
+  generates fresh keys, and the
   parent's DS must be coordinated with the change of signer. Do not switch
   secondaries while the parent trusts only the old keys; account for cached
   DS records as well.

@@ -31,8 +31,7 @@ pub struct Zone {
     /// enable/disable, untouched by ordinary zone updates.
     pub dnssec_policy_id: Option<PolicyId>,
     /// The parent zone's nameservers asked for the zone's DS, as
-    /// comma-separated `host[:port]`; `None` means unconfigured. DNSSEC-owned
-    /// like `dnssec_policy_id`.
+    /// comma-separated `host[:port]`; `None` means unconfigured.
     pub parent_ns_addrs: Option<String>,
     /// Whether the DNS plane knows the zone. A disabled one stays editable but
     /// leaves the catalog and answers no transfer, so secondaries drop it.

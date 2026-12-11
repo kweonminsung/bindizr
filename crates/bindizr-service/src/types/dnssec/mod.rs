@@ -76,27 +76,16 @@ pub struct EnableDnssecRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(example = "default")]
     pub policy_name: Option<String>,
-    /// The parent zone's nameservers as `host[:port]` entries, asked for the
-    /// zone's DS by every later check.
-    #[schema(example = json!(["a.gtld-servers.net", "b.gtld-servers.net"]))]
-    pub parent_ns_addrs: Vec<String>,
 }
 
-/// Request body for changing a zone's signing settings; an omitted field
-/// keeps its value.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+/// Request body for moving a signed zone to a different policy.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct UpdateDnssecSettingsRequest {
     /// Policy to move the signed zone to; it must share the zone's key
     /// layout. A new denial mode replaces the chain under one serial, and a
     /// new algorithm starts a rollover.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(example = "strict")]
-    pub policy_name: Option<String>,
-    /// The parent zone's nameservers as `host[:port]` entries; must name at
-    /// least one server.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schema(example = json!(["a.gtld-servers.net", "b.gtld-servers.net"]))]
-    pub parent_ns_addrs: Option<Vec<String>>,
+    pub policy_name: String,
 }
 
 /// One of the zone's SEP keys against the parent's DS records.

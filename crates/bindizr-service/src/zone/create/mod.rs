@@ -7,6 +7,7 @@ use chrono::Utc;
 use crate::authorization::Caller;
 use crate::error::ServiceError;
 use crate::types::{CreateZoneRequest, WriteZoneResponse, ZoneResponse};
+use crate::zone::parent_ns_addrs;
 use crate::{Context, Transaction, activity, notify, record, serial, text, transaction, ttl, zone};
 
 /// Create a zone and NOTIFY the catalog; add an ordinary apex NS naming MNAME
@@ -17,6 +18,9 @@ pub async fn create(
     request: &CreateZoneRequest,
 ) -> Result<WriteZoneResponse, ServiceError> {
     caller.authorize_action(Action::ZoneCreate)?;
+    if request.parent_ns_addrs.is_some() {
+        caller.authorize_action(Action::DnssecManage)?;
+    }
 
     // Parent/child zones are allowed; only the same normalized zone name is rejected.
     // Names are stored normalized, so an exact lookup is enough to detect a collision.
@@ -38,6 +42,9 @@ pub async fn create(
     let apply_result: Result<_, ServiceError> = async {
         let caller = &caller.reauthenticate_tx(&mut tx).await?;
         caller.authorize_action(Action::ZoneCreate)?;
+        if request.parent_ns_addrs.is_some() {
+            caller.authorize_action(Action::DnssecManage)?;
+        }
 
         // The NS type owns its row form, so the seeded value is encoded as any NS is.
         let apex_ns_value = request
@@ -123,7 +130,11 @@ fn prepare_create(cx: &Context, request: &CreateZoneRequest) -> Result<Zone, Ser
         mname,
         rname,
         dnssec_policy_id: None,
-        parent_ns_addrs: None,
+        parent_ns_addrs: request
+            .parent_ns_addrs
+            .as_deref()
+            .map(parent_ns_addrs::normalize)
+            .transpose()?,
         enabled: request.apex_ns,
         description: text::normalize_description(
             request.description.as_deref(),

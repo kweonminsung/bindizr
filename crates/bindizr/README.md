@@ -139,7 +139,8 @@ bindizr zone import example.com db.example.com --mode upsert
 bindizr zone version list example.com
 bindizr zone version diff example.com 7
 bindizr zone version rollback example.com 7 --dry-run
-bindizr dnssec enable example.com --parent-ns-addrs a.gtld-servers.net
+bindizr zone update example.com --parent-ns-addrs a.gtld-servers.net
+bindizr dnssec enable example.com
 bindizr role create ci
 bindizr role grant ci --zone example.com --actions record:read,record:create,record:delete --types A,AAAA
 bindizr token create ci --role ci
