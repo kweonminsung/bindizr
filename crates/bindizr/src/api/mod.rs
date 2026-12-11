@@ -107,17 +107,17 @@ pub(crate) async fn start(
 
     let handle = Handle::new();
     let stop = shutdown.waiter();
-    let stopping = handle.clone();
-
-    tokio::spawn(async move {
-        stop.await;
-        stopping.graceful_shutdown(Some(TLS_SHUTDOWN_GRACE));
-    });
 
     Ok(tokio::spawn(async move {
-        server
-            .handle(handle)
-            .serve(router::routes(cx).into_make_service_with_connect_info::<SocketAddr>())
-            .await
+        let service = router::routes(cx).into_make_service_with_connect_info::<SocketAddr>();
+        let serving = server.handle(handle.clone()).serve(service);
+        tokio::pin!(serving);
+        tokio::select! {
+            result = &mut serving => result,
+            () = stop => {
+                handle.graceful_shutdown(Some(TLS_SHUTDOWN_GRACE));
+                serving.await
+            }
+        }
     }))
 }
