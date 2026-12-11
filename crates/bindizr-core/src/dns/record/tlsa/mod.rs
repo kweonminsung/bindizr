@@ -1,0 +1,94 @@
+//! TLSA record values (RFC 6698): DANE certificate associations, verifiable
+//! only from a signed zone.
+
+use crate::dns::record::value::MAX_RECORD_RDATA;
+use crate::dns::record::{EncodeRdataError, ParseRecordValueError, Rdata, value};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TlsaRecordValue {
+    cert_usage: u8,
+    selector: u8,
+    matching_type: u8,
+    cert_data: Vec<u8>,
+}
+
+impl TlsaRecordValue {
+    /// Parse `<usage> <selector> <matching type> <certificate data>`;
+    /// the hex data may be split into whitespace-separated groups.
+    pub fn parse(value: &str) -> Result<Self, ParseRecordValueError> {
+        let mut fields = value.split_whitespace();
+        let (Some(cert_usage), Some(selector), Some(matching_type)) =
+            (fields.next(), fields.next(), fields.next())
+        else {
+            return Err(ParseRecordValueError::TlsaShape {
+                value: value.to_string(),
+            });
+        };
+
+        Ok(Self {
+            cert_usage: value::parse_u8_record_field("TLSA certificate usage", cert_usage)?,
+            selector: value::parse_u8_record_field("TLSA selector", selector)?,
+            matching_type: value::parse_u8_record_field("TLSA matching type", matching_type)?,
+            cert_data: value::parse_hex_record_field("TLSA certificate data", fields)?,
+        })
+    }
+
+    /// Validate the fields of this TLSA value.
+    pub fn validate(&self) -> Result<(), ParseRecordValueError> {
+        // Bounded so the record fits one transfer message beside its 3 fixed
+        // RDATA bytes; enforced here so a stored row cannot poison an AXFR.
+        const MAX_CERT_DATA: usize = MAX_RECORD_RDATA - 3;
+
+        // Digest lengths are fixed per matching type; type 0 is a full
+        // certificate or SPKI and takes any length.
+        let expected = match self.matching_type {
+            1 => Some(32),
+            2 => Some(64),
+            _ => None,
+        };
+
+        if let Some(expected) = expected
+            && self.cert_data.len() != expected
+        {
+            return Err(ParseRecordValueError::TlsaDataLength {
+                matching_type: self.matching_type,
+                expected,
+                len: self.cert_data.len(),
+            });
+        }
+
+        if self.cert_data.len() > MAX_CERT_DATA {
+            return Err(ParseRecordValueError::TlsaDataTooLong {
+                max: MAX_CERT_DATA,
+                len: self.cert_data.len(),
+            });
+        }
+
+        Ok(())
+    }
+
+    /// Render the TLSA value in canonical text form.
+    pub fn to_text(&self) -> String {
+        format!(
+            "{} {} {} {}",
+            self.cert_usage,
+            self.selector,
+            self.matching_type,
+            hex::encode_upper(&self.cert_data)
+        )
+    }
+
+    /// Encode the stored value as wire RDATA (RFC 6698, Section 2.1).
+    pub fn to_rdata(&self) -> Result<Rdata, EncodeRdataError> {
+        let mut rdata = Vec::with_capacity(3 + self.cert_data.len());
+        rdata.push(self.cert_usage);
+        rdata.push(self.selector);
+        rdata.push(self.matching_type);
+        rdata.extend_from_slice(&self.cert_data);
+
+        Rdata::new(rdata)
+    }
+}
+
+#[cfg(test)]
+mod tests;

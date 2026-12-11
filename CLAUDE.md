@@ -1737,11 +1737,10 @@ with only small amounts of code connecting its children. This does not require
 moving a type's implementation or a sequenced flow out of `mod.rs`; the split
 criteria below still apply. Re-export the intended API by name, not with `*`.
 
-- Unit-test modules stay inline below **100 lines**, including their braces.
-  At 100 lines, move to `<module>/tests.rs`, make the parent a directory if needed,
-  and declare `#[cfg(test)] mod tests;` in `mod.rs`. Import `use super::*;` with the
-  other rustfmt-ordered imports. Move tests back inline when deletions put them
-  below the threshold.
+- Place Rust unit tests in the owning module's `tests.rs` regardless of length.
+  Convert a single-file module to `<module>/mod.rs` and declare
+  `#[cfg(test)] mod tests;` there. Test suites with file submodules use
+  `tests/mod.rs` under the same directory convention.
 - Production bodies split only when they exceed **500 lines** outside `#[cfg(test)]`
   **and** contain complete peers of one kind: record types, backends, entity verbs,
   listeners, CLI subcommand groups, resource route groups, protocol sections.
