@@ -11,9 +11,8 @@ use tokio::sync::{mpsc, watch};
 
 use super::*;
 use crate::authorization::Caller;
-use crate::notify::{self, NotifyScope};
 use crate::types::{CreateSecondaryRequest, CreateZoneRequest};
-use crate::zone;
+use crate::{notify, zone};
 
 /// Verify that a failed ACK remains typed for propagation while reports render the same
 /// error text.
@@ -97,14 +96,7 @@ async fn zone_notify_preserves_failure_causes_and_completes_other_requests() {
 
     let zone_name = ZoneName::parse("example.com").unwrap();
 
-    let error = notify::send_to_scope(
-        &cx,
-        &zone_name,
-        NotifyScope::All,
-        NotifyReplyRequirement::Completion,
-    )
-    .await
-    .unwrap_err();
+    let error = notify::send_zone(&cx, &zone_name).await.unwrap_err();
     let SendZoneError::TargetsFailed { failures } = &error else {
         panic!("unexpected NOTIFY failure: {error}");
     };
@@ -139,14 +131,7 @@ async fn zone_notify_preserves_failure_causes_and_completes_other_requests() {
     );
 
     let targets = secondary::resolve_enabled(&cx).await.unwrap();
-    let reports = send_for_check(
-        &cx,
-        &zone_name,
-        &targets,
-        NotifyReplyRequirement::Completion,
-    )
-    .await
-    .unwrap();
+    let reports = send_for_check(&cx, &zone_name, &targets).await.unwrap();
 
     assert_eq!(reports.len(), 2);
     assert_eq!(

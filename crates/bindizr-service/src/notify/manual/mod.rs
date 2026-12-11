@@ -9,22 +9,11 @@ use bindizr_core::model::secondary::Secondary;
 use bindizr_db::LockLevel;
 
 use crate::authorization::Caller;
-use crate::dns_client::notify::NotifyReplyRequirement;
 use crate::error::ServiceError;
-use crate::notify::delivery::SendZoneError;
-use crate::notify::{self, NotifyScope, NotifyTarget, SendError, Zones};
+use crate::notify::delivery::{NotifyReplyRequirement, SendZoneError};
+use crate::notify::{self, NotifyScope, NotifyTarget, SendError, Zones, delivery};
 use crate::types::{MessageResponse, NotifySerial};
 use crate::{Context, activity, secondary, sync, transaction, zone};
-
-/// A validated manual request and the state needed to report its outcome.
-struct PreparedSend<'a> {
-    zones: Zones<'a>,
-    secondaries: NotifyScope<Secondary>,
-    requirement: NotifyReplyRequirement,
-    attempt: Option<sync::NotifyAttempt>,
-    serial_bumped: bool,
-    message: String,
-}
 
 /// Send a manual NOTIFY to the requested destination and audit success.
 pub async fn send(
@@ -33,27 +22,52 @@ pub async fn send(
     target: NotifyTarget<'_>,
     serial: NotifySerial,
 ) -> Result<MessageResponse, ServiceError> {
-    let prepared = prepare_send(cx, caller, target, serial).await?;
-    let result = notify::dispatch(
-        cx,
-        prepared.zones,
-        prepared.secondaries,
-        prepared.requirement,
-    )
-    .await;
-    if let Some(attempt) = prepared.attempt {
-        let outcome = match &result {
-            Ok(()) => Ok(()),
-            Err(SendError::Zone(SendZoneError::Service(_))) => {
-                Err("Bindizr could not prepare the NOTIFY request".to_string())
+    let (serial_bumped, message) = match (target.zones, target.secondaries) {
+        (NotifyScope::One(zone_name), NotifyScope::One(secondary_name)) => {
+            if serial == NotifySerial::Bump {
+                return Err(ServiceError::invalid_input(
+                    "a targeted re-notification preserves the zone serial",
+                ));
             }
-            Err(error) => Err(error.to_string()),
-        };
-        attempt.save_result(cx, outcome).await?;
-    }
-    result?;
+            (
+                false,
+                send_targeted(cx, caller, zone_name, secondary_name).await?,
+            )
+        }
+        (NotifyScope::One(zone_name), NotifyScope::All) => {
+            let serial_bumped = prepare_zone_send(cx, caller, zone_name, serial).await?;
+            notify::dispatch(cx, Zones::One(zone_name)).await?;
+            (
+                serial_bumped,
+                format!("NOTIFY sent successfully for zone: {zone_name}"),
+            )
+        }
+        (NotifyScope::All, NotifyScope::All) => {
+            caller.authorize_action(Action::ZoneUpdate)?;
+            let zone_names: Vec<_> = zone::list_enabled(cx)
+                .await?
+                .into_iter()
+                .map(|zone| zone.name)
+                .collect();
+            let serial_bumped = if serial == NotifySerial::Bump {
+                bump_zone_serials(cx, caller, zone_names.iter().cloned()).await?
+            } else {
+                false
+            };
+            notify::dispatch(cx, Zones::Many(zone_names)).await?;
+            (
+                serial_bumped,
+                "NOTIFY sent successfully for all enabled zones".to_string(),
+            )
+        }
+        (NotifyScope::All, NotifyScope::One(_)) => {
+            return Err(ServiceError::invalid_input(
+                "select a zone when notifying a specific secondary",
+            ));
+        }
+    };
 
-    if !prepared.serial_bumped {
+    if !serial_bumped {
         activity::save_result(
             cx,
             ActivityOperation::ZoneNotify,
@@ -67,79 +81,42 @@ pub async fn send(
         .await;
     }
 
-    let suffix = if prepared.serial_bumped {
+    let suffix = if serial_bumped {
         " (serial bumped)"
     } else {
         ""
     };
     Ok(MessageResponse {
-        message: format!("{}{suffix}", prepared.message),
+        message: format!("{message}{suffix}"),
     })
 }
 
-/// Authorize and prepare the selected zone and secondary scopes before sending.
-async fn prepare_send<'a>(
-    cx: &Arc<Context>,
+/// Retry one incident, require acceptance, and record the result for the reserved attempt.
+async fn send_targeted(
+    cx: &Context,
     caller: &Caller,
-    target: NotifyTarget<'a>,
-    serial: NotifySerial,
-) -> Result<PreparedSend<'a>, ServiceError> {
-    let prepared = match (target.zones, target.secondaries) {
-        (NotifyScope::One(zone_name), NotifyScope::One(secondary_name)) => {
-            if serial == NotifySerial::Bump {
-                return Err(ServiceError::invalid_input(
-                    "a targeted re-notification preserves the zone serial",
-                ));
-            }
-            let (secondary, attempt) =
-                prepare_targeted_send(cx, caller, zone_name, secondary_name).await?;
-            let message = format!("NOTIFY accepted for {zone_name} by {}", secondary.name);
-            PreparedSend {
-                zones: Zones::One(zone_name),
-                secondaries: NotifyScope::One(secondary),
-                requirement: NotifyReplyRequirement::Acceptance,
-                attempt: Some(attempt),
-                serial_bumped: false,
-                message,
-            }
+    zone_name: &ZoneName,
+    secondary_name: &str,
+) -> Result<String, ServiceError> {
+    let (secondary, attempt) = prepare_targeted_send(cx, caller, zone_name, secondary_name).await?;
+    let message = format!("NOTIFY accepted for {zone_name} by {}", secondary.name);
+    let result = delivery::send_to(
+        cx,
+        zone_name,
+        [secondary],
+        NotifyReplyRequirement::Acceptance,
+    )
+    .await;
+    let outcome = match &result {
+        Ok(()) => Ok(()),
+        Err(SendZoneError::Service(_)) => {
+            Err("Bindizr could not prepare the NOTIFY request".to_string())
         }
-        (NotifyScope::One(zone_name), NotifyScope::All) => PreparedSend {
-            zones: Zones::One(zone_name),
-            secondaries: NotifyScope::All,
-            requirement: NotifyReplyRequirement::Completion,
-            attempt: None,
-            serial_bumped: prepare_zone_send(cx, caller, zone_name, serial).await?,
-            message: format!("NOTIFY sent successfully for zone: {zone_name}"),
-        },
-        (NotifyScope::All, NotifyScope::All) => {
-            caller.authorize_action(Action::ZoneUpdate)?;
-            let serial_bumped = if serial == NotifySerial::Bump {
-                let zones = zone::list_enabled(cx).await?;
-                bump_zone_serials(cx, caller, zones.into_iter().map(|zone| zone.name)).await?
-            } else {
-                false
-            };
-            let zone_names = zone::list_enabled(cx)
-                .await?
-                .into_iter()
-                .map(|zone| zone.name)
-                .collect();
-            PreparedSend {
-                zones: Zones::Many(zone_names),
-                secondaries: NotifyScope::All,
-                requirement: NotifyReplyRequirement::Completion,
-                attempt: None,
-                serial_bumped,
-                message: "NOTIFY sent successfully for all enabled zones".to_string(),
-            }
-        }
-        (NotifyScope::All, NotifyScope::One(_)) => {
-            return Err(ServiceError::invalid_input(
-                "select a zone when notifying a specific secondary",
-            ));
-        }
+        Err(error) => Err(error.to_string()),
     };
-    Ok(prepared)
+    attempt.save_result(cx, outcome).await?;
+    result.map_err(SendError::from)?;
+    Ok(message)
 }
 
 /// Lock and authorize the requested zone and secondary for an incident retry.
@@ -216,14 +193,7 @@ async fn bump_zone_serials(
             Ok(true) => bumped.push(zone_name),
             Ok(false) => {}
             Err(error) => {
-                if let Err(notify_error) = notify::dispatch(
-                    cx,
-                    Zones::Many(bumped),
-                    NotifyScope::All,
-                    NotifyReplyRequirement::Completion,
-                )
-                .await
-                {
+                if let Err(notify_error) = notify::dispatch(cx, Zones::Many(bumped)).await {
                     log::warn!(
                         "Failed to send NOTIFY for committed zones after a serial bump failed: {notify_error:?}"
                     );

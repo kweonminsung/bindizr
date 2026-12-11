@@ -3,7 +3,9 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use bindizr_core::dns::message::OptRcode;
 use bindizr_core::dns::name::{WireName, ZoneName};
+use bindizr_core::dns::query::ParseResponseError;
 use bindizr_core::dns::tsig::TsigSigningKey;
 use bindizr_core::metrics::NotifyResult;
 use bindizr_core::model::secondary::Secondary;
@@ -12,10 +14,19 @@ use tokio::sync::SemaphorePermit;
 use tokio::task::JoinSet;
 
 use crate::dns_client::SharedResolveAddressError;
-use crate::dns_client::notify::{NotifyHandle, NotifyReplyRequirement};
+use crate::dns_client::notify::{NotifyHandle, SendNotifyError};
 use crate::error::ServiceError;
 use crate::secondary::SecondaryTarget;
 use crate::{Context, dns_client, secondary};
+
+/// Choose what the service records as a successful NOTIFY delivery.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum NotifyReplyRequirement {
+    /// Treat a validated NOTIMP as a completed announcement.
+    Completion,
+    /// Require NOERROR for a secondary's acceptance of an incident retry.
+    Acceptance,
+}
 
 /// Why a NOTIFY target could not be reached or acknowledged.
 #[derive(Debug, Error)]
@@ -53,7 +64,7 @@ impl SendZoneError {
 pub(crate) async fn send_to(
     cx: &Context,
     zone_name: &ZoneName,
-    secondaries: Vec<Secondary>,
+    secondaries: impl IntoIterator<Item = Secondary>,
     requirement: NotifyReplyRequirement,
 ) -> Result<(), SendZoneError> {
     let mut requests = NotifyRequests::begin(cx, zone_name).await?;
@@ -97,7 +108,6 @@ pub(crate) async fn send_for_check<'a>(
     cx: &Context,
     zone_name: &ZoneName,
     targets: impl IntoIterator<Item = &'a SecondaryTarget>,
-    requirement: NotifyReplyRequirement,
 ) -> Result<Vec<SendOutcome>, ServiceError> {
     let mut requests = NotifyRequests::begin(cx, zone_name).await?;
     let mut prepared = Vec::new();
@@ -111,7 +121,9 @@ pub(crate) async fn send_for_check<'a>(
         requests.send(cx, target, key.as_ref()).await;
     }
 
-    Ok(requests.complete(cx, requirement).await)
+    Ok(requests
+        .complete(cx, NotifyReplyRequirement::Completion)
+        .await)
 }
 
 /// An unusable stored key fails the whole round before any target receives a request.
@@ -194,7 +206,16 @@ impl<'a> NotifyRequests<'a> {
     ) -> Vec<SendOutcome> {
         drop(self.permit);
         for (addr, handle) in self.handles {
-            let result = match handle.wait(requirement).await {
+            let reply = match (requirement, handle.wait().await) {
+                (
+                    NotifyReplyRequirement::Completion,
+                    Err(SendNotifyError::Response(ParseResponseError::Rcode {
+                        rcode: OptRcode::NOTIMP,
+                    })),
+                ) => Ok(()),
+                (_, reply) => reply,
+            };
+            let result = match reply {
                 Ok(()) => {
                     log::info!("NOTIFY sent successfully to {addr}");
                     cx.metrics().track_notify(NotifyResult::Ok);

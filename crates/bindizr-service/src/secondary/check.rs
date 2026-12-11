@@ -11,7 +11,6 @@ use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult, Activ
 use bindizr_core::model::role_grant::Action;
 
 use crate::authorization::Caller;
-use crate::dns_client::notify::NotifyReplyRequirement;
 use crate::error::ServiceError;
 use crate::secondary::SecondaryTarget;
 use crate::types::{
@@ -145,8 +144,7 @@ async fn check_notifies<'a>(
     zone_name: &ZoneName,
     targets: impl IntoIterator<Item = &'a SecondaryTarget>,
 ) -> Result<Vec<CheckNotifyResponse>, ServiceError> {
-    let outcomes =
-        notify::send_for_check(cx, zone_name, targets, NotifyReplyRequirement::Completion).await?;
+    let outcomes = notify::send_for_check(cx, zone_name, targets).await?;
     Ok(outcomes
         .into_iter()
         .map(|(address, result)| CheckNotifyResponse {

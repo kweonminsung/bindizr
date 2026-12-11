@@ -32,7 +32,7 @@ async fn send_notify_to_server(
     client
         .send(qname, server_addr, timeout, retries, key)
         .await?
-        .wait(NotifyReplyRequirement::Completion)
+        .wait()
         .await
 }
 
@@ -206,10 +206,7 @@ async fn multiplexed_notify_sends_all_zones_before_waiting_and_isolates_replies(
     }
 
     for handle in handles {
-        handle
-            .wait(NotifyReplyRequirement::Completion)
-            .await
-            .unwrap();
+        handle.wait().await.unwrap();
     }
 }
 
@@ -250,10 +247,7 @@ async fn multiplexed_notify_retries_same_message_without_blocking_other_zones() 
         )
         .await
         .unwrap();
-    second
-        .wait(NotifyReplyRequirement::Completion)
-        .await
-        .unwrap();
+    second.wait().await.unwrap();
     let (len, retry_peer) = time::timeout(Duration::from_secs(1), socket.recv_from(&mut buffer))
         .await
         .unwrap()
@@ -272,10 +266,7 @@ async fn multiplexed_notify_retries_same_message_without_blocking_other_zones() 
         )
         .await
         .unwrap();
-    first
-        .wait(NotifyReplyRequirement::Completion)
-        .await
-        .unwrap();
+    first.wait().await.unwrap();
 }
 
 /// Encode an independent HMAC-SHA256 acknowledgement.
@@ -424,7 +415,7 @@ async fn signed_notify_waits_for_valid_ack_after_untrusted_datagrams() {
 async fn notify_completes_on_any_reply_and_retries_silence() {
     for (rcode, attempts, ok) in [
         (Some(0), 1, true),
-        (Some(4), 1, true),
+        (Some(4), 1, false),
         (Some(2), 1, false),
         (None, 3, false),
     ] {
@@ -528,7 +519,17 @@ async fn signed_notify_requires_authenticated_notimp_before_completing() {
         server.abort();
 
         assert_eq!(count.load(Ordering::SeqCst), expected, "{mode}");
-        assert_eq!(result.is_ok(), mode == "valid", "{mode}: {result:?}");
+        assert!(result.is_err(), "{mode}: {result:?}");
+        assert_eq!(
+            matches!(
+                result,
+                Err(SendNotifyError::Response(ParseResponseError::Rcode {
+                    rcode: OptRcode::NOTIMP,
+                }))
+            ),
+            mode == "valid",
+            "{mode}: {result:?}"
+        );
     }
 }
 
@@ -717,10 +718,7 @@ async fn wrong_peer_and_retired_ack_cannot_complete_a_new_transaction() {
     let held = first.target.clone();
 
     socket.send_to(&old_ack, peer).await.unwrap();
-    first
-        .wait(NotifyReplyRequirement::Completion)
-        .await
-        .unwrap();
+    first.wait().await.unwrap();
     let mut second = client
         .send(&qname, addr, Duration::from_secs(1), 0, None)
         .await
@@ -749,10 +747,7 @@ async fn wrong_peer_and_retired_ack_cannot_complete_a_new_transaction() {
         )
         .await
         .unwrap();
-    second
-        .wait(NotifyReplyRequirement::Completion)
-        .await
-        .unwrap();
+    second.wait().await.unwrap();
 
     drop(held);
 }
@@ -798,9 +793,6 @@ async fn send_ignores_oversized_ack_until_a_bounded_ack_arrives() {
         ));
 
         socket.send_to(&ack, peer).await.unwrap();
-        handle
-            .wait(NotifyReplyRequirement::Completion)
-            .await
-            .unwrap();
+        handle.wait().await.unwrap();
     }
 }
