@@ -99,7 +99,6 @@ pub(crate) async fn enable_dnssec(
 /// The check switch of a DNSSEC disable request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct DisableDnssecQuery {
     /// Skip the parent DS check.
     skip_ds_check: Option<bool>,
@@ -209,7 +208,6 @@ pub(crate) async fn start_dnssec_rollover(
 /// Checks to apply before advancing the rollover.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
 pub(crate) struct AdvanceDnssecRolloverQuery {
     /// Skip the parent DS check.
     skip_ds_check: Option<bool>,

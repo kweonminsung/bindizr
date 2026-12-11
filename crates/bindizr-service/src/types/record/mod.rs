@@ -108,7 +108,6 @@ pub(crate) fn build_display_value(record_type: RecordType, value: &str) -> Recor
 
 /// Request body for creating a record in a named zone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct CreateRecordRequest {
     #[schema(example = "sub")]
     pub name: String,
@@ -134,7 +133,6 @@ pub struct CreateRecordRequest {
 /// A record's data fields for a bulk insertion; the zone comes from the
 /// request, so unlike [`CreateRecordRequest`] it carries no `zone_name`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct BulkRecordItem {
     #[schema(example = "sub")]
     pub name: String,
@@ -153,7 +151,6 @@ pub struct BulkRecordItem {
 
 /// Request body for bulk-inserting records into a zone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct CreateBulkRecordsRequest {
     #[schema(example = "example.com")]
     pub zone_name: String,
@@ -167,7 +164,6 @@ pub struct CreateBulkRecordsRequest {
 /// value, merged inside the update transaction. `value` is required when
 /// `type` changes.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct UpdateRecordRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(example = "sub")]
@@ -237,7 +233,6 @@ pub struct DeleteRecordsResponse {
 /// Query filters and pagination for listing records.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
 pub struct RecordFilter {
     /// The name of the DNS zone to filter records by.
     pub zone_name: Option<String>,

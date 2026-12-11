@@ -12,7 +12,6 @@ use utoipa::ToSchema;
 /// and denial mode are fixed once created. Omitted fields use the built-in
 /// defaults, independent of edits to the policy named `default`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct CreateDnssecPolicyRequest {
     #[schema(example = "strict")]
     pub name: String,
@@ -49,7 +48,6 @@ fn default_key_layout() -> String {
 /// Request body for editing a DNSSEC policy's timing; an omitted field keeps
 /// its value. Takes effect on the next signing pass or scheduler scan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct UpdateDnssecPolicyRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(example = 30)]

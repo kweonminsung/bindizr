@@ -12,7 +12,6 @@ use utoipa::{IntoParams, ToSchema};
 /// Select SOA checks by target, status, and completion time.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
 pub struct SyncLogFilter {
     pub zone_name: Option<String>,
     pub secondary_name: Option<String>,

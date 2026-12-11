@@ -10,7 +10,6 @@ use crate::types::zone::SecondaryStatusResponse;
 
 /// Request body for registering a secondary.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct CreateSecondaryRequest {
     /// A plain identifier, since it travels in URL paths.
     #[schema(example = "ns2")]
@@ -26,7 +25,6 @@ pub struct CreateSecondaryRequest {
 
 /// Request body for changing a secondary; an omitted field keeps its value.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct UpdateSecondaryRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(example = "192.0.2.7:53")]

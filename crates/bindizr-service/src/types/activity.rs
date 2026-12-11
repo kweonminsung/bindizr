@@ -11,7 +11,6 @@ use crate::types::PaginationResponse;
 /// Select and page activity log rows, most recent first by default.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
 pub struct ActivityLogFilter {
     /// The family of operations, such as `zone`, `record` or `secondary`.
     pub entity: Option<String>,

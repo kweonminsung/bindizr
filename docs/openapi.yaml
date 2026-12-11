@@ -4795,7 +4795,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ExternalDnsRecord'
-      additionalProperties: false
     AdjustExternalDnsRecordsResponse:
       type: object
       description: The request's records in the canonical form applying them would store.
@@ -4859,7 +4858,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ExternalDnsRecordUpdate'
-      additionalProperties: false
     ApplyExternalDnsChangesResponse:
       type: object
       description: Summary of an applied ExternalDNS change set.
@@ -4924,7 +4922,6 @@ components:
           example: A
         value:
           $ref: '#/components/schemas/RecordValue'
-      additionalProperties: false
     ChangeActor:
       oneOf:
       - type: object
@@ -5086,7 +5083,6 @@ components:
         zone_name:
           type: string
           example: example.com
-      additionalProperties: false
     CreateBulkRecordsResponse:
       type: object
       description: Bulk-create result; previews contain validated records with placeholder IDs and write nothing.
@@ -5176,7 +5172,6 @@ components:
             default) disables scheduled rolls.
           example: 90
           minimum: 0
-      additionalProperties: false
     CreateRecordRequest:
       type: object
       description: Request body for creating a record in a named zone.
@@ -5220,7 +5215,6 @@ components:
         zone_name:
           type: string
           example: example.com
-      additionalProperties: false
     CreateRoleGrantRequest:
       type: object
       description: Request body for granting a role actions in one zone or all zones.
@@ -5278,7 +5272,6 @@ components:
           type: string
           description: 'Letters, digits, `.`, `_`, and `-`: one URL path segment.'
           example: external-dns-prod
-      additionalProperties: false
     CreateSecondaryRequest:
       type: object
       description: Request body for registering a secondary.
@@ -5300,7 +5293,6 @@ components:
           - 'null'
           description: TSIG key to sign NOTIFY to this server with; omitted sends it unsigned.
           example: notify-key
-      additionalProperties: false
     CreateTsigKeyRequest:
       type: object
       description: Request body for creating a TSIG key. Omitting `secret` generates one.
@@ -5329,7 +5321,6 @@ components:
           - 'null'
           description: Existing base64 secret to import; omit to generate a random one.
           example: bXktMzItYnl0ZS1pbXBvcnQtc2VjcmV0LWV4YW1wbGU=
-      additionalProperties: false
     CreateZoneRequest:
       type: object
       description: Request body for creating a zone.
@@ -5412,7 +5403,6 @@ components:
             minimum: 0
           - type: 'null'
           description: Starting serial, auto-generated if not provided. Accepts 0-4294967295, advances modulo 2^32, and can only be set at creation.
-      additionalProperties: false
     DeleteRecordsResponse:
       type: object
       description: Deleted records or their preview; no matches leave the serial unchanged and send no NOTIFY.
@@ -5898,7 +5888,6 @@ components:
           - 'null'
           description: Name of the DNSSEC policy to sign under; defaults to `default`.
           example: default
-      additionalProperties: false
     ErrorCode:
       type: string
       description: |-
@@ -5991,7 +5980,6 @@ components:
             type: string
           example:
           - 192.0.2.10
-      additionalProperties: false
     ExternalDnsRecordUpdate:
       type: object
       description: 'A record replacement: `old` values are removed and `new` written in place.'
@@ -6003,7 +5991,6 @@ components:
           $ref: '#/components/schemas/ExternalDnsRecord'
         old:
           $ref: '#/components/schemas/ExternalDnsRecord'
-      additionalProperties: false
     GetZoneVersionResponse:
       type: object
       description: One version plus the records rewound to that serial.
@@ -7625,7 +7612,6 @@ components:
             Which key to roll: required for split-key zones (`ksk` or `zsk`),
             omitted for CSK zones.
           example: zsk
-      additionalProperties: false
     SyncCloseReason:
       type: string
       description: Why an incident stopped being monitored as open.
@@ -7901,7 +7887,6 @@ components:
           format: int32
           example: 90
           minimum: 0
-      additionalProperties: false
     UpdateDnssecSettingsRequest:
       type: object
       description: |-
@@ -7929,7 +7914,6 @@ components:
             layout. A new denial mode replaces the chain under one serial, and a
             new algorithm starts a rollover.
           example: strict
-      additionalProperties: false
     UpdateRecordRequest:
       type: object
       description: |-
@@ -7972,7 +7956,6 @@ components:
           oneOf:
           - $ref: '#/components/schemas/RecordValue'
           - type: 'null'
-      additionalProperties: false
     UpdateSecondaryRequest:
       type: object
       description: Request body for changing a secondary; an omitted field keeps its value.
@@ -7996,7 +7979,6 @@ components:
           - 'null'
           description: TSIG key to sign NOTIFY with; empty sends it unsigned again.
           example: notify-key
-      additionalProperties: false
     UpdateZoneRequest:
       type: object
       description: |-
@@ -8070,7 +8052,6 @@ components:
           - string
           - 'null'
           example: admin@example.com
-      additionalProperties: false
     VersionRecordResponse:
       type: object
       description: |-

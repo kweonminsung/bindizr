@@ -799,17 +799,10 @@ async fn sync_log_validates_query_and_requires_log_read() {
     assert_eq!(body["items"], json!([]));
     assert_eq!(body["pagination"]["total"], 0);
 
-    for query in [
-        "kind=check",
-        "state=open",
-        "responded=true",
-        "status=unknown",
-    ] {
-        let (status, body) = app
-            .send_request(Method::GET, &format!("/logs/sync?{query}"), None)
-            .await;
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}: {body}");
-    }
+    let (status, body) = app
+        .send_request(Method::GET, "/logs/sync?status=unknown", None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 
     let (_, scoped_token) = app.create_scoped_api_token().await;
     app.set_auth_token(scoped_token);

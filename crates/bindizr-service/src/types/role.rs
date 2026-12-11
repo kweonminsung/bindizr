@@ -9,7 +9,6 @@ use utoipa::ToSchema;
 
 /// Request body for creating a role.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct CreateRoleRequest {
     /// Letters, digits, `.`, `_`, and `-`: one URL path segment.
     #[schema(example = "external-dns-prod")]

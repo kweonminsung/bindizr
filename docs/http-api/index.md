@@ -86,10 +86,11 @@ the same pagination. Name, type, and TTL filters apply to both; `search`
 matches generated records by name only, `priority` excludes them, and
 `value` cannot be combined with `include_dnssec=true`.
 
-## Rejected requests
+## Request fields and errors
 
-Unknown query parameters and body fields return `400`. For example, record
-deletion uses `type`; `DELETE /records?...&record_type=A` is rejected.
+Most requests ignore unknown fields. Record and zone deletion, zone rollback,
+and NOTIFY reject unknown query parameters. Zone imports, role grant creation,
+and API token creation reject unknown JSON fields.
 
 Errors normally return an object with `error` and `code`. Zone-import
 validation errors return `422` with the import report, including per-record

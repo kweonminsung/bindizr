@@ -5,7 +5,6 @@ use utoipa::{IntoParams, ToSchema};
 
 /// Requested pagination window for a listing with no row predicates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, IntoParams)]
-#[serde(deny_unknown_fields)]
 pub struct PageRequest {
     /// Items per page; the HTTP API defaults it, the daemon socket does not.
     #[param(minimum = 1, maximum = 1000)]

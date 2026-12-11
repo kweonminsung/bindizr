@@ -10,7 +10,6 @@ use utoipa::{IntoParams, ToSchema};
 /// and the page.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
 pub struct AccessLogFilter {
     /// Only requests that arrived here: `api` or `nsupdate`. Values ignore case.
     #[param(value_type = Option<AccessSource>, inline)]

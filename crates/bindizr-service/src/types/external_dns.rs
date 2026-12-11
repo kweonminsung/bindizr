@@ -7,7 +7,6 @@ use utoipa::ToSchema;
 /// One record of the ExternalDNS API: every value of one name and type. Names
 /// are absolute; TXT values are quoted presentation strings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct ExternalDnsRecord {
     #[schema(example = "app.example.com")]
     pub name: String,
@@ -23,7 +22,6 @@ pub struct ExternalDnsRecord {
 
 /// A record replacement: `old` values are removed and `new` written in place.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct ExternalDnsRecordUpdate {
     pub old: ExternalDnsRecord,
     pub new: ExternalDnsRecord,
@@ -31,7 +29,6 @@ pub struct ExternalDnsRecordUpdate {
 
 /// Request body for canonicalizing desired records without applying them.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct AdjustExternalDnsRecordsRequest {
     pub records: Vec<ExternalDnsRecord>,
 }
@@ -44,7 +41,6 @@ pub struct AdjustExternalDnsRecordsResponse {
 
 /// Request body for applying an ExternalDNS change set atomically.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct ApplyExternalDnsChangesRequest {
     #[serde(default)]
     pub creates: Vec<ExternalDnsRecord>,

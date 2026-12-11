@@ -120,7 +120,6 @@ impl From<&Zone> for ZoneResponse {
 
 /// Request body for creating a zone.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct CreateZoneRequest {
     #[schema(example = "example.com")]
     pub name: String,
@@ -165,7 +164,6 @@ fn default_apex_ns() -> bool {
 /// Query filters and pagination for listing zones.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
-#[serde(deny_unknown_fields)]
 pub struct ZoneFilter {
     /// Filter by zone name.
     pub name: Option<String>,
@@ -219,7 +217,6 @@ pub struct ZoneFilter {
 /// Update a zone, resolving omitted fields from the locked row.
 /// `serial` is accepted only at creation and is not an update field.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
 pub struct UpdateZoneRequest {
     /// A different name renames the zone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
