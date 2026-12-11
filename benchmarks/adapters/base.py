@@ -76,19 +76,11 @@ class DnsAdapter(abc.ABC):
 
         Adapters may override this worker-pool fallback with a batch API."""
         self.bulk_errors = 0
-        queue: asyncio.Queue[int] = asyncio.Queue()
-
-        for i in range(len(records)):
-            queue.put_nowait(i)
+        pending = iter(range(len(records)))
 
         async def worker():
             """Import queued records with bounded retries and count failures."""
-            while True:
-                try:
-                    i = queue.get_nowait()
-                except asyncio.QueueEmpty:
-                    return
-
+            for i in pending:
                 delay = 0.02
 
                 for attempt in range(BULK_ATTEMPTS):
@@ -100,7 +92,7 @@ class DnsAdapter(abc.ABC):
                             self.bulk_errors += 1
                         else:
                             await asyncio.sleep(delay)
-                            delay = min(delay * 2, 0.5)
+                            delay *= 2
 
         await asyncio.gather(*(worker() for _ in range(self.bulk_concurrency)))
 

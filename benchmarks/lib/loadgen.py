@@ -63,21 +63,13 @@ async def run_n(step: Step, concurrency: int, total: int) -> LatencyRecorder:
     """Run exactly `total` steps across `concurrency` workers (for bulk import)."""
     recorder = LatencyRecorder()
     clock = time.monotonic
-    queue: asyncio.Queue[int] = asyncio.Queue()
-
-    for i in range(total):
-        queue.put_nowait(i)
+    pending = iter(range(total))
 
     recorder.started_at = clock()
 
     async def worker() -> None:
         """Run workload steps and record their latency and success."""
-        while True:
-            try:
-                seq = queue.get_nowait()
-            except asyncio.QueueEmpty:
-                return
-
+        for seq in pending:
             started = clock()
 
             try:
@@ -87,7 +79,7 @@ async def run_n(step: Step, concurrency: int, total: int) -> LatencyRecorder:
 
             recorder.track_latency(clock() - started, ok=ok)
 
-    await asyncio.gather(*[worker() for _ in range(concurrency)])
+    await asyncio.gather(*(worker() for _ in range(concurrency)))
 
     recorder.ended_at = clock()
 

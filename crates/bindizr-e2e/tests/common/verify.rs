@@ -46,7 +46,8 @@ impl TestApp {
         &self,
         previous_record_key: Option<PreviousRecordKey>,
     ) {
-        if self.dns_secondary_ports.is_empty() {
+        let secondary_ports = self.dns_secondary_ports();
+        if secondary_ports.is_empty() {
             return;
         }
 
@@ -105,7 +106,7 @@ impl TestApp {
 
         // Wait for each name and type to converge on every configured secondary.
         for ((name, record_type), values) in &expected {
-            for port in &self.dns_secondary_ports {
+            for port in secondary_ports {
                 dns::wait_for_dns_records(*port, name, *record_type, values).await;
             }
         }
@@ -115,7 +116,7 @@ impl TestApp {
             && served_zone_names.contains(&previous.zone_name)
             && !expected.contains_key(&(previous.name.clone(), previous.record_type))
         {
-            for port in &self.dns_secondary_ports {
+            for port in secondary_ports {
                 dns::wait_for_dns_records(*port, &previous.name, previous.record_type, &[]).await;
             }
         }

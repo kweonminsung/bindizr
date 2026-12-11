@@ -66,3 +66,37 @@ fn doctor_check_status_spells_itself_once() {
         );
     }
 }
+
+/// Verify that restart waits for the acknowledged process to serve at a new start time.
+#[test]
+fn restart_matches_only_acknowledged_daemon_after_reexec() {
+    let acknowledgement = DaemonRestartResponse {
+        pid: 42,
+        started_at_ms: Some(100),
+    };
+    for (pid, started_at_ms, expected) in [
+        (42, Some(100), false),
+        (43, Some(200), false),
+        (42, None, false),
+        (42, Some(200), true),
+    ] {
+        let status = DaemonStatusResponse {
+            pid,
+            version: "0.2.1".to_string(),
+            started_at_ms,
+            api_url: "http://127.0.0.1:8000".to_string(),
+            api_authentication_required: true,
+            dns_addr: "127.0.0.1:5353".to_string(),
+            dns_tls_addr: None,
+            database_type: "sqlite".to_string(),
+            secondaries: Some(0),
+            zones: Some(0),
+            database_error: None,
+        };
+        assert_eq!(
+            acknowledgement.has_restarted(&status),
+            expected,
+            "{status:?}"
+        );
+    }
+}

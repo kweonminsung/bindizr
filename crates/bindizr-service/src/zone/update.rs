@@ -119,15 +119,13 @@ pub async fn update(
             ..existing_zone.clone()
         };
 
-        // A new name is `zone:create`'s to give, and its all-zones grant sees
-        // all zones, so the conflict below reveals nothing.
         if candidate.name != existing_zone.name {
+            // A new name is `zone:create`'s to give, and its all-zones grant sees
+            // all zones, so the conflict below reveals nothing.
             caller.authorize_action(Action::ZoneCreate)?;
-        }
 
-        // A longer zone name lengthens every record's wire name, so the
-        // records must still fit under it or the zone stops transferring.
-        if candidate.name != existing_zone.name {
+            // A longer zone name lengthens every record's wire name, so the
+            // records must still fit under it or the zone stops transferring.
             let records =
                 bindizr_db::record::list_tx(&mut tx, zone_id, LockLevel::Unlocked).await?;
 
@@ -145,11 +143,9 @@ pub async fn update(
                     },
                 )?;
             }
-        }
 
-        // Check rename conflicts without locks to avoid ordering deadlocks.
-        // UNIQUE(name) catches races and maps to the same conflict.
-        if candidate.name != existing_zone.name {
+            // Check rename conflicts without locks to avoid ordering deadlocks.
+            // UNIQUE(name) catches races and maps to the same conflict.
             match bindizr_db::zone::get_by_name_tx(&mut tx, &candidate.name, LockLevel::Unlocked)
                 .await
             {

@@ -2,6 +2,7 @@
 import asyncio
 from contextlib import nullcontext
 import io
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -9,9 +10,11 @@ import tarfile
 import time
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, Mock, patch
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from adapters import registry
+from lib import docker
 from runners import b02_bulk_import
 
 
@@ -34,6 +37,45 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
         adapter = registry.build_adapter(key, {}, "unit-adapters")
         adapter.session = Mock()
         return adapter
+
+    async def test_adapters_share_compose_port_overrides(self):
+        """Keep all benchmark clients on the ports published by their project."""
+        cases = (
+            ("bindizr", "BINDIZR_DNS_HOST_PORT", "BINDIZR_API_HOST_PORT"),
+            ("bind9_native", "NATIVE_DNS_HOST_PORT", None),
+            ("bind9_nsupdate", "NSUPDATE_DNS_HOST_PORT", None),
+            ("bind9_rndc", "RNDC_DNS_HOST_PORT", None),
+            ("coredns", "COREDNS_DNS_HOST_PORT", None),
+            ("knot", "KNOT_DNS_HOST_PORT", None),
+            ("powerdns", "PDNS_DNS_HOST_PORT", "PDNS_API_HOST_PORT"),
+            ("technitium", "TECHNITIUM_DNS_HOST_PORT", "TECHNITIUM_API_HOST_PORT"),
+        )
+        started = subprocess.CompletedProcess([], 0)
+        for system, dns_var, api_var in cases:
+            ports = {dns_var: "21553"}
+            if api_var:
+                ports[api_var] = "22800"
+            with self.subTest(system=system), patch.dict(os.environ, ports), \
+                    patch.object(docker.process, "run", return_value=started) as compose:
+                adapter = registry.build_adapter(system, {}, "bench-custom-port")
+                try:
+                    await adapter.compose.up()
+                    self.assertEqual(adapter.dns_endpoint().port, 21553)
+                    if api_var:
+                        self.assertEqual(urlsplit(adapter.base).port, 22800)
+                    for variable, port in ports.items():
+                        self.assertEqual(compose.call_args.kwargs["env"][variable], port)
+                finally:
+                    await adapter.compose.down()
+
+    async def test_coredns_readiness_queries_its_published_port(self):
+        """CoreDNS uses the configured endpoint for its startup SOA query."""
+        reply = subprocess.CompletedProcess([], 0, b"ns.example. admin.example. 42 1 1 1 1\n")
+        with patch.dict(os.environ, {"COREDNS_DNS_HOST_PORT": "21559"}), \
+                patch.object(docker.process, "run", return_value=reply) as dig:
+            adapter = registry.build_adapter("coredns", {}, "bench-custom-port")
+            self.assertEqual(await adapter._query_soa_serial(), 42)
+        self.assertEqual(dig.call_args.args[:4], ("dig", "@127.0.0.1", "-p", "21559"))
 
     async def test_technitium_get_matches_exact_record_data(self):
         """Check the five generated record types against the server's rData fields."""

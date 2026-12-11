@@ -1,9 +1,9 @@
 use std::time::Duration;
 
 use reqwest::tls::Certificate;
-use reqwest::{Client, Method, StatusCode};
+use reqwest::{Method, StatusCode};
 
-use crate::common::{TestApp, TestAppOptions};
+use crate::common::{TestApp, TestAppOptions, loopback_client, loopback_client_builder};
 
 /// Verify that health reports healthy with database available.
 #[tokio::test]
@@ -48,7 +48,7 @@ async fn api_tls_accepts_https_and_rejects_plain_http() {
     assert_eq!(body["status"], "healthy", "{body}");
 
     // A bearer token must not have a plaintext path to the same port.
-    let plain = Client::new()
+    let plain = loopback_client()
         .get(format!(
             "{}/health",
             app.base_url().replace("https://", "http://")
@@ -60,7 +60,7 @@ async fn api_tls_accepts_https_and_rejects_plain_http() {
     assert!(plain.is_err(), "plain HTTP answered: {plain:?}");
 
     // An untrusted client is refused rather than downgraded.
-    let untrusted = Client::new()
+    let untrusted = loopback_client()
         .get(format!("{}/health", app.base_url()))
         .timeout(Duration::from_secs(5))
         .send()
@@ -84,7 +84,7 @@ async fn config_reload_replaces_api_certificate() {
     .await;
 
     let trusting = |cert: &Certificate| {
-        Client::builder()
+        loopback_client_builder()
             .add_root_certificate(cert.clone())
             .timeout(Duration::from_secs(5))
             .build()

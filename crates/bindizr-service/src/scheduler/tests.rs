@@ -1,4 +1,3 @@
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use bindizr_core::config::Config;
@@ -7,50 +6,14 @@ use bindizr_core::model::zone_version::VersionFilter;
 use bindizr_db::Db;
 use chrono::Utc;
 use serde_json::json;
+use tokio::net::UdpSocket;
 use tokio::sync::{mpsc, watch};
 use tokio::task;
 
 use super::*;
 use crate::authorization::Caller;
-use crate::types::UpdateZoneRequest;
-use crate::zone;
-
-/// Verify that losing ownership lets committed work finish its notification.
-#[tokio::test]
-async fn lease_loss_drains_committed_work() {
-    let (cx, _) = context(0).await;
-    let lease = bindizr_db::system::claim(cx.db(), Job::Dnssec.as_str(), 1, LEASE_DURATION)
-        .await
-        .unwrap()
-        .unwrap();
-    lease.finish(cx.db(), false).await.unwrap();
-    let successor = bindizr_db::system::claim(cx.db(), Job::Dnssec.as_str(), 1, LEASE_DURATION)
-        .await
-        .unwrap()
-        .unwrap();
-    let stop_work = CancellationToken::new();
-    let run = Run::new(lease, stop_work.clone());
-    let notified = AtomicBool::new(false);
-
-    time::pause();
-    let result = run_leased(cx.db(), &run, async {
-        stop_work.cancelled().await;
-        task::yield_now().await;
-        notified.store(true, Ordering::Relaxed);
-        Ok(Some(()))
-    })
-    .await;
-
-    assert!(result.is_err());
-    assert!(notified.load(Ordering::Relaxed));
-    assert_eq!(
-        bindizr_db::system::find_last_completed(cx.db(), Job::Dnssec.as_str())
-            .await
-            .unwrap(),
-        0
-    );
-    successor.finish(cx.db(), true).await.unwrap();
-}
+use crate::types::{CreateSecondaryRequest, UpdateZoneRequest};
+use crate::{secondary, zone};
 
 /// Verify that only the current owner may prune zone history.
 #[tokio::test]
@@ -84,12 +47,15 @@ async fn stale_run_cannot_prune_zone_history() {
     .unwrap();
 
     let job = Job::ZoneHistory.as_str();
-    let previous = bindizr_db::system::claim(cx.db(), job, 1, LEASE_DURATION)
+    let previous = Lease::claim(cx.db(), job, 1, LEASE_DURATION)
         .await
         .unwrap()
         .unwrap();
-    previous.finish(cx.db(), false).await.unwrap();
-    let successor = bindizr_db::system::claim(cx.db(), job, 1, LEASE_DURATION)
+    let previous_run = Run::new(previous, CancellationToken::new());
+    run_leased(cx.db(), &previous_run, async { Ok(None::<()>) })
+        .await
+        .unwrap();
+    let successor = Lease::claim(cx.db(), job, 1, LEASE_DURATION)
         .await
         .unwrap()
         .unwrap();
@@ -125,33 +91,6 @@ async fn stale_run_cannot_prune_zone_history() {
             }
         );
     }
-}
-
-/// Verify that a SQLite heartbeat skips an in-flight mutation and can renew after it.
-#[tokio::test]
-async fn sqlite_heartbeat_defers_during_its_own_write() {
-    let (cx, _) = context(0).await;
-    let db = cx.db();
-    let lease = bindizr_db::system::claim(db, Job::Dnssec.as_str(), 1, LEASE_DURATION)
-        .await
-        .unwrap()
-        .unwrap();
-    let run = Run::new(lease, CancellationToken::new());
-    let tx = run
-        .begin_tx(db, "failed to write test transaction")
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        time::timeout(Duration::from_secs(1), run.renew(db))
-            .await
-            .unwrap()
-            .unwrap(),
-        LeaseRenewal::Contended,
-    );
-    let committed = tx.finish(Ok(())).await.unwrap();
-    assert_eq!(committed, Some(()));
-    assert_eq!(run.renew(db).await.unwrap(), LeaseRenewal::Extended);
 }
 
 /// Build real service state and its reload channel over a disposable SQLite database.
@@ -196,6 +135,51 @@ async fn stop_joins_disabled_worker_without_starting_a_pass() {
     );
 }
 
+/// Verify that shutdown cancels an unanswered SOA probe and leaves the round incomplete.
+#[tokio::test]
+async fn stop_cancels_an_unanswered_monitoring_probe() {
+    let (cx, period_rx) = context(0).await;
+    let caller = Caller::socket();
+    let request = serde_json::from_value(json!({
+        "name": "monitoring.example",
+        "mname": "ns.monitoring.example",
+        "rname": "ops@monitoring.example",
+    }))
+    .unwrap();
+    zone::create(&cx, &caller, &request).await.unwrap();
+
+    let peer = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    secondary::create(
+        &cx,
+        &caller,
+        &CreateSecondaryRequest {
+            name: "unanswered".to_string(),
+            address: peer.local_addr().unwrap().to_string(),
+            notify_tsig_key_name: None,
+        },
+    )
+    .await
+    .unwrap();
+
+    let mut config = (*cx.config()).clone();
+    config.sync_log.interval_secs = 1;
+    config.dns.notify.timeout_secs = 30;
+    cx.set_config(config);
+    let worker = spawn(cx.clone(), period_rx);
+    time::timeout(Duration::from_secs(5), peer.recv_from(&mut [0; 512]))
+        .await
+        .expect("monitoring should send its SOA probe")
+        .unwrap();
+
+    time::timeout(Duration::from_secs(2), worker.stop())
+        .await
+        .expect("shutdown should not wait for the remote probe timeout")
+        .unwrap();
+    let state = system::get(cx.db(), SYNC_JOB_NAME).await.unwrap().unwrap();
+    assert_eq!(state.expires_at, 0);
+    assert_eq!(state.last_completed_at, 0);
+}
+
 /// Verify that each pruning job finishes when its cutoff cannot be represented.
 #[tokio::test]
 async fn pruning_jobs_finish_with_unrepresentable_cutoffs() {
@@ -208,12 +192,11 @@ async fn pruning_jobs_finish_with_unrepresentable_cutoffs() {
     config.sync_log.max_days = u32::MAX;
     cx.set_config(config);
 
-    let history_lease =
-        bindizr_db::system::claim(cx.db(), Job::ZoneHistory.as_str(), 1, LEASE_DURATION)
-            .await
-            .unwrap()
-            .unwrap();
-    let log_lease = bindizr_db::system::claim(cx.db(), Job::Log.as_str(), 1, LEASE_DURATION)
+    let history_lease = Lease::claim(cx.db(), Job::ZoneHistory.as_str(), 1, LEASE_DURATION)
+        .await
+        .unwrap()
+        .unwrap();
+    let log_lease = Lease::claim(cx.db(), Job::Log.as_str(), 1, LEASE_DURATION)
         .await
         .unwrap()
         .unwrap();
@@ -237,9 +220,11 @@ async fn pruning_jobs_finish_with_unrepresentable_cutoffs() {
 
     for job in [Job::ZoneHistory, Job::Log] {
         assert!(
-            bindizr_db::system::find_last_completed(cx.db(), job.as_str())
+            system::get(cx.db(), job.as_str())
                 .await
                 .unwrap()
+                .unwrap()
+                .last_completed_at
                 > 0
         );
     }

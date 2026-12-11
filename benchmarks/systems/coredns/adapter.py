@@ -15,7 +15,6 @@ from adapters.zonefile import ZoneFileAdapter
 from lib import docker, process, zonefile
 
 HERE = Path(__file__).resolve().parent
-DNS_PORT = 15359
 ZONE = "bench.example"
 SERVER = "127.0.0.1"
 ZONE_PATH = "/zones/bench.example.zone"
@@ -31,8 +30,10 @@ class CoreDnsAdapter(ZoneFileAdapter):
 
     def __init__(self, config: dict, project: str):
         """Initialize the adapter with its benchmark configuration and project."""
-        super().__init__(config, project, Endpoint(SERVER, DNS_PORT), ZONE)
-        self.compose = docker.Compose(HERE / "compose.yml", project)
+        compose = docker.Compose(HERE / "compose.yml", project)
+        dns_port = compose.configure_host_port("COREDNS_DNS_HOST_PORT", 15359)
+        super().__init__(config, project, Endpoint(SERVER, dns_port), ZONE)
+        self.compose = compose
         self.container_id: str | None = None
 
     async def setup(self) -> None:
@@ -56,7 +57,7 @@ class CoreDnsAdapter(ZoneFileAdapter):
     async def _dig(self, name: str, record_type: str) -> str:
         """Query a record through the system DNS endpoint."""
         result = await process.run(
-            "dig", f"@{SERVER}", "-p", str(DNS_PORT), name, record_type, "+short",
+            "dig", f"@{self._endpoint.host}", "-p", str(self._endpoint.port), name, record_type, "+short",
             "+tries=1", "+time=3",
             timeout=5, stderr=asyncio.subprocess.DEVNULL)
         return result.stdout.decode().strip()

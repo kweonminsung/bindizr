@@ -55,7 +55,7 @@ impl UpdatePlan {
                         continue;
                     }
 
-                    plan.zone = replace_soa(&plan.zone, ttl, value)?;
+                    replace_soa(&mut plan.zone, ttl, value)?;
                     plan.soa_changed = true;
                 }
             }
@@ -63,9 +63,7 @@ impl UpdatePlan {
 
         // RFC 2136, Section 3.6: only an update without an explicit SOA advance
         // needs an automatically generated serial.
-        if (plan.soa_changed && plan.zone.serial == zone.serial)
-            || (!plan.soa_changed && !plan.records.is_empty())
-        {
+        if plan.zone.serial == zone.serial && (plan.soa_changed || !plan.records.is_empty()) {
             plan.zone.serial = serial::generate_serial(Some(zone.serial));
         }
 
@@ -74,8 +72,11 @@ impl UpdatePlan {
 }
 
 /// Apply the existing zone-write policy to an advancing wire SOA.
-fn replace_soa(zone: &Zone, ttl: Ttl, value: SoaRecordValue<String>) -> Result<Zone, ServiceError> {
-    let serial = value.serial;
+fn replace_soa(
+    zone: &mut Zone,
+    ttl: Ttl,
+    value: SoaRecordValue<String>,
+) -> Result<(), ServiceError> {
     let interval = |secs: u32, field: &str| {
         SoaInterval::try_from(secs)
             .map_err(|error| ServiceError::invalid_zone_field(format!("{field}: {error}")))
@@ -84,15 +85,14 @@ fn replace_soa(zone: &Zone, ttl: Ttl, value: SoaRecordValue<String>) -> Result<Z
         .to_email()
         .map_err(ServiceError::invalid_zone_field)?;
 
-    Ok(Zone {
-        serial,
-        mname: zone::normalize_mname(&value.mname)?,
-        rname: zone::normalize_rname(&rname)?,
-        default_ttl: ttl::validate_default_ttl(i64::from(ttl))?,
-        refresh: interval(value.refresh, "refresh")?,
-        retry: interval(value.retry, "retry")?,
-        expire: interval(value.expire, "expire")?,
-        minimum_ttl: value.minimum,
-        ..zone.clone()
-    })
+    zone.mname = zone::normalize_mname(&value.mname)?;
+    zone.rname = zone::normalize_rname(&rname)?;
+    zone.default_ttl = ttl::validate_default_ttl(i64::from(ttl))?;
+    zone.refresh = interval(value.refresh, "refresh")?;
+    zone.retry = interval(value.retry, "retry")?;
+    zone.expire = interval(value.expire, "expire")?;
+    zone.minimum_ttl = value.minimum;
+    zone.serial = value.serial;
+
+    Ok(())
 }

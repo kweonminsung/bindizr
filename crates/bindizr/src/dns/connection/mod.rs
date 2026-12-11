@@ -5,7 +5,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bindizr_core::dns::message::{Keepalive, Opcode, ParsedQuery, QueryMetadata};
+use bindizr_core::dns::message::{Keepalive, Opcode, ParseQueryError, ParsedQuery, QueryMetadata};
 use bindizr_core::dns::{DnsTransport, message};
 use bindizr_core::model::transfer::TransferKind;
 use tokio::task::{JoinError, JoinSet};
@@ -110,15 +110,23 @@ pub(crate) async fn serve_connection(
         }
 
         // Separate retryable transfers from requests that must finish during shutdown.
-        let transfer = ParsedQuery::parse(&query_data, Keepalive::IdleTimeout(idle_timeout))
-            .is_ok_and(|query| {
-                query.opcode == Opcode::QUERY && TransferKind::try_from(query.qtype).is_ok()
-            });
+        let query = ParsedQuery::parse(&query_data, Keepalive::IdleTimeout(idle_timeout));
+        let transfer = query.as_ref().is_ok_and(|query| {
+            query.opcode == Opcode::QUERY && TransferKind::try_from(query.qtype).is_ok()
+        });
         let dns_cx = dns_cx.clone();
         let writer = writer.clone();
 
         let task = async move {
-            handle_stream_query(&dns_cx, &writer, client_addr, &query_data, idle_timeout).await;
+            handle_stream_query(
+                &dns_cx,
+                &writer,
+                client_addr,
+                query,
+                &query_data,
+                idle_timeout,
+            )
+            .await;
         };
 
         if transfer {
@@ -172,6 +180,7 @@ async fn handle_stream_query(
     dns_cx: &DnsContext,
     writer: &ResponseWriter,
     client_addr: SocketAddr,
+    query: Result<ParsedQuery, ParseQueryError>,
     query_data: &[u8],
     idle_timeout: Duration,
 ) {
@@ -218,7 +227,7 @@ async fn handle_stream_query(
         return;
     }
 
-    let query = match ParsedQuery::parse(query_data, keepalive) {
+    let query = match query {
         Ok(query) => query,
         Err(error) => {
             log::warn!("Failed to parse DNS {transport} query from {client_addr}: {error}");

@@ -192,37 +192,12 @@ pub(crate) struct NotifyHandle {
     response: Receiver<Result<(), SendNotifyError>>,
 }
 
-/// Whether the caller requires a positive acknowledgement.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum NotifyReplyRequirement {
-    /// Treat an authenticated NOTIMP as a completed send.
-    Completion,
-    /// Require NOERROR to record acceptance by the secondary.
-    Acceptance,
-}
-
 impl NotifyHandle {
     /// Wait for the matching authenticated reply or the final transport error.
-    pub(crate) async fn wait(
-        self,
-        requirement: NotifyReplyRequirement,
-    ) -> Result<(), SendNotifyError> {
-        let result = self
-            .response
-            .await
-            .map_err(|source| SendNotifyError::WorkerStopped(Box::new(source)))?;
-
+    pub(crate) async fn wait(self) -> Result<(), SendNotifyError> {
+        let result = self.response.await;
         drop(self.target);
-
-        match (requirement, result) {
-            (
-                NotifyReplyRequirement::Completion,
-                Err(SendNotifyError::Response(ParseResponseError::Rcode {
-                    rcode: OptRcode::NOTIMP,
-                })),
-            ) => Ok(()),
-            (_, result) => result,
-        }
+        result.map_err(|source| SendNotifyError::WorkerStopped(Box::new(source)))?
     }
 }
 

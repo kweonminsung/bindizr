@@ -62,27 +62,28 @@ gzip -9 -n "$TMP_DIR/usr/share/man/man1/bindizr.1"
 
 # Create packages using fpm
 echo "Creating packages with fpm..."
-fpm -s dir -t deb -n bindizr -v "$VERSION" --iteration "$RELEASE" \
-    -a "$DEB_ARCH" -m "Minsung Kweon <kevin136583@gmail.com>" \
-    --url "https://github.com/kweonminsung/bindizr" \
-    --license "Apache-2.0" \
-    --description "Open-source control plane for authoritative DNS" \
-    --config-files /etc/bindizr/bindizr.conf.toml \
-    --after-install packaging/scripts/postinstall.sh \
-    --after-remove packaging/scripts/postremove.sh \
-    -C "$TMP_DIR" \
-    usr/bin/bindizr usr/lib/systemd/system/bindizr.service etc/bindizr/bindizr.conf.toml usr/share/doc/bindizr/README.md usr/share/licenses/bindizr/LICENSE usr/share/man/man1/bindizr.1.gz usr/share/bash-completion/completions/bindizr usr/share/zsh/site-functions/_bindizr usr/share/fish/vendor_completions.d/bindizr.fish
-
-fpm -s dir -t rpm -n bindizr -v "$VERSION" --iteration "$RELEASE" \
-    -a "$RPM_ARCH" -m "Minsung Kweon <kevin136583@gmail.com>" \
-    --url "https://github.com/kweonminsung/bindizr" \
-    --license "Apache-2.0" \
-    --description "Open-source control plane for authoritative DNS" \
-    --config-files /etc/bindizr/bindizr.conf.toml \
-    --after-install packaging/scripts/postinstall.sh \
-    --after-remove packaging/scripts/postremove.sh \
-    -C "$TMP_DIR" \
-    usr/bin/bindizr usr/lib/systemd/system/bindizr.service etc/bindizr/bindizr.conf.toml usr/share/doc/bindizr/README.md usr/share/licenses/bindizr/LICENSE usr/share/man/man1/bindizr.1.gz usr/share/bash-completion/completions/bindizr usr/share/zsh/site-functions/_bindizr usr/share/fish/vendor_completions.d/bindizr.fish
+FPM_ARGS=(
+    -s dir -n bindizr -v "$VERSION" --iteration "$RELEASE"
+    -m "Minsung Kweon <kevin136583@gmail.com>"
+    --url "https://github.com/kweonminsung/bindizr"
+    --license "Apache-2.0"
+    --description "Open-source control plane for authoritative DNS"
+    --config-files /etc/bindizr/bindizr.conf.toml
+    --after-install packaging/scripts/postinstall.sh
+    --after-remove packaging/scripts/postremove.sh
+    -C "$TMP_DIR"
+    usr/bin/bindizr
+    usr/lib/systemd/system/bindizr.service
+    etc/bindizr/bindizr.conf.toml
+    usr/share/doc/bindizr/README.md
+    usr/share/licenses/bindizr/LICENSE
+    usr/share/man/man1/bindizr.1.gz
+    usr/share/bash-completion/completions/bindizr
+    usr/share/zsh/site-functions/_bindizr
+    usr/share/fish/vendor_completions.d/bindizr.fish
+)
+fpm -t deb -a "$DEB_ARCH" "${FPM_ARGS[@]}"
+fpm -t rpm -a "$RPM_ARCH" "${FPM_ARGS[@]}"
 
 # Alpine: abuild, in an Alpine container, packages the same tree with the
 # OpenRC script in place of the systemd unit (fpm's apk output is refused

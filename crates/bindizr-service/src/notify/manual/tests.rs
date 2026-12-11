@@ -6,6 +6,7 @@ use bindizr_core::dns::message::{Keepalive, Opcode, OptRcode, ParsedQuery};
 use bindizr_core::dns::{CatalogZone, Serial};
 use bindizr_core::metrics::Metrics;
 use bindizr_core::model::sync::{SecondaryStatus, SyncNotifyResult, SyncObservation};
+use bindizr_db::system::{self, JobState};
 use bindizr_db::{Db, sync_log};
 use chrono::Utc;
 use tokio::net::UdpSocket;
@@ -122,13 +123,20 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
     assert_eq!(error.code(), ErrorCode::InvalidInput);
 
     let secondary = secondary::lookup_by_name(&cx, "selected").await.unwrap();
-    let lease = bindizr_db::system::claim(cx.db(), "sync", 1, Duration::from_secs(45))
-        .await
-        .unwrap()
-        .unwrap();
+    let mut tx = cx.db().begin().await.unwrap();
+    system::create_tx(&mut tx, "sync").await.unwrap();
+    let completed_at = system::now_tx(&mut tx).await.unwrap();
+    let round = JobState {
+        serial: 1,
+        started_at: completed_at,
+        last_completed_at: completed_at,
+        last_completed_serial: 1,
+        ..JobState::default()
+    };
+    system::update_tx(&mut tx, "sync", &round).await.unwrap();
     let at = Utc::now();
     let observation = SyncObservation {
-        round_serial: lease.state().serial,
+        round_serial: round.serial,
         checked_at: at,
         status: SecondaryStatus::Lagging,
         expected_serial: zone.serial,
@@ -137,7 +145,6 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
         first_abnormal_at: Some(at),
         consecutive_failures: 0,
     };
-    let mut tx = cx.db().begin().await.unwrap();
     sync_log::create_tx(
         &mut tx,
         zone.id,
@@ -150,7 +157,6 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    lease.finish(cx.db(), true).await.unwrap();
 
     for (rcode, outcome) in [
         (OptRcode::NOERROR, SyncNotifyResult::Accepted),

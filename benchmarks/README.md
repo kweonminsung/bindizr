@@ -180,12 +180,16 @@ overrides (for quick runs; `--ci` sets `BENCH_CI=1`):
 | `BENCH_QUERY_DURATION` / `BENCH_QUERY_ZONE_SIZE` | query load |
 | `BENCH_PROP_SAMPLES` | propagation samples |
 | `BENCH_CPU_LIMIT` / `BENCH_MEM_LIMIT` | per-SUT-container caps (default `4` / `4g`) |
+| `BINDIZR_API_HOST_PORT` / `BINDIZR_DNS_HOST_PORT` | Bindizr benchmark ports on the local host (default `18000` / `15353`), shared by Compose and the benchmark client |
 | `BENCH_REPEATS` | repeat each measurement N times and average (default `5`, `--ci` `1`) |
 | `BENCH_BINDIZR_REGISTER_SECONDARY=true\|false` | override secondary registration for every benchmark but B7 |
 | `BENCH_DISABLE_SYSTEMS=knot,coredns` | skip systems without editing the matrix |
 | `BENCH_DB_BULK_SIZES=10000,100000` | per-backend bulk-import sizes (Benchmark 7) |
 | `BENCH_BINDIZR_LOG_LEVEL=debug` | surface Bindizr's per-stage timing lines (`event=record_bulk_create_timing` / `event=zone_import_timing`) in the container logs |
 | `BENCH_BINDIZR_BULK_CHUNK` / `BENCH_BINDIZR_IMPORT_CHUNK` | records per JSON-bulk / zone-import request (default `2000` / `5000`); set equal to compare the two paths apples-to-apples, since each chunk is one transaction + serial bump + NOTIFY |
+
+The `*_HOST_PORT` variables in each system's Compose file set the port for both
+the container mapping and the benchmark client.
 
 The **1,000,000-record** size is part of a full run's default `sizes` but heavy
 (time + disk); `--ci` omits it. To run only that size, set `BENCH_SIZES=1000000`.

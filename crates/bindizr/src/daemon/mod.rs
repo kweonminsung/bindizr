@@ -333,7 +333,7 @@ async fn run(
                     break Err(server_stopped(name, result));
                 }
 
-                control = control_rx.recv() => control,
+                control = control_rx.recv() => control.map(control::DaemonControlRequest::accept),
             };
 
             match control {
@@ -404,6 +404,7 @@ async fn drain(
     access_log_worker: AccessLogWorker,
 ) {
     shutdown.trigger();
+    let scheduler_task = scheduler_worker.stop();
 
     let drained = time::timeout(DRAIN_TIMEOUT, async {
         while let Some(result) = servers.join_next().await {
@@ -415,7 +416,7 @@ async fn drain(
         }
 
         // The scheduler is a write producer too; its last pass may enqueue NOTIFY.
-        wait_for_worker("DNSSEC scheduler", scheduler_worker.stop()).await;
+        wait_for_worker("scheduler", scheduler_task).await;
 
         // Flush only after every NOTIFY producer has stopped.
         wait_for_worker("NOTIFY worker", notify_worker.stop()).await;

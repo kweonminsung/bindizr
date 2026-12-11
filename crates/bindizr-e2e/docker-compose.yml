@@ -72,10 +72,10 @@ services:
       BINDIZR_DNS_TLS_CERT_FILE: /certs/xot.crt
       BINDIZR_DNS_TLS_KEY_FILE: /certs/xot.key
     ports:
-      - "8000:8000/tcp"
-      - "5300:53/tcp"
-      - "5300:53/udp"
-      - "5853:853/tcp"
+      - "127.0.0.1:8000:8000/tcp"
+      - "127.0.0.1:5300:53/tcp"
+      - "127.0.0.1:5300:53/udp"
+      - "127.0.0.1:5853:853/tcp"
     volumes:
       - bindizr-data:/var/lib/bindizr
       - xot-certs:/certs:ro
@@ -93,8 +93,8 @@ services:
       bindizr:
         condition: service_started
     ports:
-      - "1053:53/tcp"
-      - "1053:53/udp"
+      - "127.0.0.1:1053:53/tcp"
+      - "127.0.0.1:1053:53/udp"
     volumes:
       - ./bind9/named-xot.conf:/etc/bind/named.conf:ro
       - xot-certs:/etc/bind/xot:ro
@@ -112,8 +112,8 @@ services:
       bindizr:
         condition: service_started
     ports:
-      - "1054:53/tcp"
-      - "1054:53/udp"
+      - "127.0.0.1:1054:53/tcp"
+      - "127.0.0.1:1054:53/udp"
     volumes:
       - ./bind9/named.conf:/etc/bind/named.conf:ro
       - bind9-2-cache:/var/cache/bind

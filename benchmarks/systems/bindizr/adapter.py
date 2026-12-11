@@ -15,9 +15,6 @@ from lib import docker, zonefile
 
 HERE = Path(__file__).resolve().parent
 
-API_PORT = 18000
-DNS_PORT = 15353
-
 # Attempts per chunk in the bulk/import paths before it is counted as failed.
 POST_ATTEMPTS = 4
 
@@ -64,7 +61,6 @@ class BindizrAdapter(DnsAdapter):
         # chunk sizes rather than at their differing defaults.
         self.bulk_chunk = int(os.environ.get("BENCH_BINDIZR_BULK_CHUNK", str(self.bulk_chunk)))
         self.import_chunk = int(os.environ.get("BENCH_BINDIZR_IMPORT_CHUNK", str(self.import_chunk)))
-        self.base = f"http://localhost:{API_PORT}"
         self.session: aiohttp.ClientSession | None = None
         env = {"BINDIZR_DATABASE_TYPE": db_type,
                "BINDIZR_DNS_NOTIFY_BATCH_MS": str(self.notify_batch_ms),
@@ -88,6 +84,9 @@ class BindizrAdapter(DnsAdapter):
             env["COMPOSE_PROFILES"] = ",".join(profiles)
 
         self.compose = docker.Compose(HERE / "compose.yml", project, env=env)
+        api_port = self.compose.configure_host_port("BINDIZR_API_HOST_PORT", 18000)
+        self._dns_port = self.compose.configure_host_port("BINDIZR_DNS_HOST_PORT", 15353)
+        self.base = f"http://localhost:{api_port}"
 
     async def setup(self) -> None:
         """Start the benchmark system and wait for it to become ready."""
@@ -266,4 +265,4 @@ class BindizrAdapter(DnsAdapter):
 
     def dns_endpoint(self) -> Endpoint:
         """Return the DNS endpoint that serves the managed zone."""
-        return Endpoint("127.0.0.1", DNS_PORT)
+        return Endpoint("127.0.0.1", self._dns_port)
