@@ -44,7 +44,7 @@ async fn secondary_supports_create_read_update_and_delete() {
         .send_request(
             Method::POST,
             "/secondaries",
-            Some(json!({ "name": format!("{name}-again"), "address": "ns2.example.net:53" })),
+            Some(json!({ "name": format!("{name}-again"), "address": "ns2.example.net.:0053" })),
         )
         .await;
 
