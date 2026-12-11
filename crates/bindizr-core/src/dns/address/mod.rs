@@ -31,27 +31,38 @@ impl AddressTarget {
             return Self::Socket(SocketAddr::new(ip, default_port));
         }
 
-        if let Some(bracketed) = value
+        if let Some((bracketed, suffix)) = value
             .strip_prefix('[')
-            .and_then(|value| value.strip_suffix(']'))
+            .and_then(|value| value.split_once(']'))
             && let Ok(ip) = bracketed.parse::<IpAddr>()
         {
-            return Self::Socket(SocketAddr::new(ip, default_port));
+            let port = if suffix.is_empty() {
+                Some(default_port)
+            } else {
+                suffix.strip_prefix(':').and_then(|port| port.parse().ok())
+            };
+            if let Some(port) = port {
+                return Self::Socket(SocketAddr::new(ip, port));
+            }
         }
 
-        let host_port = if has_explicit_port(value) || value.contains(':') {
-            value.to_string()
-        } else {
-            format!("{value}:{default_port}")
+        let (host, port) = value
+            .rsplit_once(':')
+            .map_or((value, None), |(host, port)| (host, Some(port)));
+        let host = host.strip_suffix('.').unwrap_or(host).to_ascii_lowercase();
+        let host_port = match port {
+            None => format!("{host}:{default_port}"),
+            Some(port) => match port.parse::<u16>() {
+                Ok(port) => format!("{host}:{port}"),
+                Err(_) => format!("{host}:{port}"),
+            },
         };
 
-        // A trailing root dot names the same host, so one server has one spelling.
-        let host_port = match host_port.rsplit_once(':') {
-            Some((host, port)) => format!("{}:{port}", host.strip_suffix('.').unwrap_or(host)),
-            None => host_port,
-        };
-
-        Self::HostPort(host_port.to_ascii_lowercase())
+        // A numeric host can become a socket address after normalization.
+        match host_port.parse() {
+            Ok(addr) => Self::Socket(addr),
+            Err(_) => Self::HostPort(host_port),
+        }
     }
 }
 

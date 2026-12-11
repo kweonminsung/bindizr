@@ -56,6 +56,23 @@ fn parse_address_target_strips_hostname_root_dot() {
     );
 }
 
+/// Verify that equivalent spellings retain the same type and comparison value.
+#[test]
+fn parse_address_target_normalizes_numeric_ports_and_hosts() {
+    for (input, canonical) in [
+        ("NS2.example.com.:0053", "ns2.example.com:53"),
+        ("192.0.2.10.:0053", "192.0.2.10:53"),
+        ("[192.0.2.10]:0053", "192.0.2.10:53"),
+        ("[2001:db8::1]:0053", "[2001:db8::1]:53"),
+    ] {
+        assert!(is_address_target(input), "{input}");
+        assert_eq!(
+            AddressTarget::parse(input, 53),
+            AddressTarget::parse(canonical, 53)
+        );
+    }
+}
+
 /// Verify that `is_address_target` accepts host port forms and rejects the rest.
 #[test]
 fn is_address_target_accepts_host_port_forms_and_rejects_the_rest() {
