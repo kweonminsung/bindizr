@@ -1,0 +1,31 @@
+use super::*;
+
+/// Verify that root targets stay distinct from literal dot labels.
+#[test]
+fn dname_accepts_root_target_and_preserves_literal_dot() {
+    for (input, expected) in [(".", vec![0]), (r"\.", vec![1, b'.', 0])] {
+        let value = DnameRecordValue::parse(input).unwrap();
+        assert_eq!(name::encode_name(&value.to_text()).unwrap(), expected);
+    }
+
+    for invalid in ["", ".."] {
+        assert!(DnameRecordValue::parse(invalid).is_err(), "{invalid:?}");
+    }
+}
+
+/// Verify that the DNAME target keeps its case in stored and wire forms.
+#[test]
+fn dname_preserves_target_case() {
+    assert_eq!(
+        DnameRecordValue::parse("Target.Example.COM")
+            .unwrap()
+            .to_text(),
+        "Target.Example.COM."
+    );
+}
+
+/// Verify that invalid DNAME targets are rejected.
+#[test]
+fn dname_rejects_invalid_target_name() {
+    assert!(DnameRecordValue::parse("not a name").is_err());
+}
