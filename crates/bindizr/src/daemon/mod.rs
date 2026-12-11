@@ -333,7 +333,7 @@ async fn run(
                     break Err(server_stopped(name, result));
                 }
 
-                control = control_rx.recv() => control,
+                control = control_rx.recv() => control.map(control::DaemonControlRequest::accept),
             };
 
             match control {

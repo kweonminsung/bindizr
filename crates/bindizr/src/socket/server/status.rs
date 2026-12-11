@@ -49,9 +49,7 @@ pub(crate) async fn get_daemon_status(
     let response = DaemonStatusResponse {
         pid: process::id(),
         version: env!("CARGO_PKG_VERSION").to_string(),
-        started_at_ms: cx
-            .started_at()
-            .and_then(|at| u64::try_from(at.timestamp_millis()).ok()),
+        started_at_ms: started_at_ms(cx),
         api_url: format!(
             "{scheme}://{}",
             SocketAddr::new(config.api.listen_addr, config.api.listen_port)
@@ -71,6 +69,12 @@ pub(crate) async fn get_daemon_status(
         message: "Status retrieved successfully".to_string(),
         data: response,
     })
+}
+
+/// Read the readiness timestamp used by the daemon's status and restart acknowledgement.
+pub(crate) fn started_at_ms(cx: &Context) -> Option<u64> {
+    cx.started_at()
+        .and_then(|at| u64::try_from(at.timestamp_millis()).ok())
 }
 
 /// Get the daemon's effective configuration.
