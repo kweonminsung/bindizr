@@ -2,29 +2,31 @@ use sqlx::{Pool, Sqlite, Transaction};
 
 use crate::LockLevel;
 use crate::error::DatabaseError;
+use crate::system::JobState;
 
 /// Read a named system value with the caller's transaction lock.
 pub(crate) async fn get_tx(
     tx: &mut Transaction<'_, Sqlite>,
     name: &str,
     _lock: LockLevel,
-) -> Result<Option<String>, DatabaseError> {
+) -> Result<Option<JobState>, DatabaseError> {
     let query = "SELECT value FROM system WHERE name = ?";
-    Ok(sqlx::query_scalar(query)
+    sqlx::query_scalar(query)
         .bind(name)
         .fetch_optional(&mut **tx)
-        .await?)
+        .await?
+        .map(JobState::from_json)
+        .transpose()
 }
 
 /// Insert the initial state when the name is new.
 pub(crate) async fn create_tx(
     tx: &mut Transaction<'_, Sqlite>,
     name: &str,
-    value: &str,
 ) -> Result<(), DatabaseError> {
     sqlx::query("INSERT INTO system (name, value) VALUES (?, ?) ON CONFLICT (name) DO NOTHING")
         .bind(name)
-        .bind(value)
+        .bind(JobState::default().to_json()?)
         .execute(&mut **tx)
         .await?;
     Ok(())
@@ -41,10 +43,10 @@ pub(crate) async fn now_tx(tx: &mut Transaction<'_, Sqlite>) -> Result<i64, Data
 pub(crate) async fn update_tx(
     tx: &mut Transaction<'_, Sqlite>,
     name: &str,
-    value: &str,
+    state: &JobState,
 ) -> Result<(), DatabaseError> {
     sqlx::query("UPDATE system SET value = ? WHERE name = ?")
-        .bind(value)
+        .bind(state.to_json()?)
         .bind(name)
         .execute(&mut **tx)
         .await?;
@@ -52,11 +54,14 @@ pub(crate) async fn update_tx(
 }
 
 /// Read a committed system value for observability.
-pub(crate) async fn get(pool: &Pool<Sqlite>, name: &str) -> Result<Option<String>, DatabaseError> {
-    Ok(
-        sqlx::query_scalar("SELECT value FROM system WHERE name = ?")
-            .bind(name)
-            .fetch_optional(pool)
-            .await?,
-    )
+pub(crate) async fn get(
+    pool: &Pool<Sqlite>,
+    name: &str,
+) -> Result<Option<JobState>, DatabaseError> {
+    sqlx::query_scalar("SELECT value FROM system WHERE name = ?")
+        .bind(name)
+        .fetch_optional(pool)
+        .await?
+        .map(JobState::from_json)
+        .transpose()
 }

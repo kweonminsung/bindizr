@@ -10,18 +10,20 @@ fn answer(visible: Option<u32>) -> Result<Serial, ProbeSoaError> {
         .ok_or_else(|| ProbeSoaError::Resolve(Arc::new(ResolveAddressError::NoAddresses).into()))
 }
 
+/// Build a stored monitoring round with the specified completion history.
 fn job_state(
     serial: i64,
     started_at: i64,
     last_completed_serial: i64,
     last_completed_at: i64,
 ) -> JobState {
-    let mut state = JobState::default();
-    state.serial = serial;
-    state.started_at = started_at;
-    state.last_completed_serial = last_completed_serial;
-    state.last_completed_at = last_completed_at;
-    state
+    JobState {
+        serial,
+        started_at,
+        last_completed_serial,
+        last_completed_at,
+        ..JobState::default()
+    }
 }
 
 /// Three unanswered probes confirm an outage even when each round takes

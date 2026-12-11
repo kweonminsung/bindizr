@@ -97,6 +97,11 @@ impl Db {
         self.begin_with("BEGIN DEFERRED").await
     }
 
+    /// Return whether writing transactions share a single database writer.
+    pub fn uses_single_writer(&self) -> bool {
+        matches!(&self.0, Backend::Sqlite(_))
+    }
+
     /// Begin a transaction with SQLite's given BEGIN statement, the only thing
     /// that distinguishes the two openers.
     async fn begin_with(

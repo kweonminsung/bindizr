@@ -29,8 +29,6 @@ pub enum DatabaseError {
     },
     #[error("invalid system value: {0}")]
     SystemValue(#[source] serde_json::Error),
-    #[error("system job serial is exhausted")]
-    SystemSerialExhausted,
     #[error("pool timed out")]
     PoolTimedOut(#[source] sqlx::Error),
     /// Each names the setting an operator would fix.
@@ -61,6 +59,17 @@ impl DatabaseError {
     /// Return whether the database error reports a foreign-key violation.
     pub fn is_foreign_key_violation(&self) -> bool {
         matches!(self, Self::ForeignKeyViolation(_))
+    }
+
+    /// Return whether SQLite reported a busy writer during a statement or transaction.
+    pub fn is_sqlite_busy(&self) -> bool {
+        matches!(
+            self,
+            Self::TransactionFailed(sqlx::Error::Database(error))
+            | Self::QueryFailed(sqlx::Error::Database(error))
+                if error.try_downcast_ref::<sqlx::sqlite::SqliteError>().is_some()
+                    && crate::sqlite::is_busy(error.as_ref())
+        )
     }
 }
 

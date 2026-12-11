@@ -18,7 +18,7 @@ pub(crate) async fn scan(
     config: SyncLogConfig,
     run: &Run,
 ) -> Result<(), ServiceError> {
-    let round = sync::Round::from_state(run.lease.state(), config.interval_secs);
+    let round = sync::Round::from_state(run.state(), config.interval_secs);
     let zones = zone::list_enabled(cx).await?;
     let targets = if zones.is_empty() {
         Vec::new()
