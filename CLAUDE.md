@@ -959,9 +959,17 @@ contract, not by the system call the library uses internally. Unix-specific
 | DNS UDP packet information and per-datagram reply source selection | `nix` in `dns::udp` only, using `setsockopt`, `recvmsg`, and `sendmsg` |
 
 HTTP servers use `axum` (`axum-server` for HTTPS); the ExternalDNS adapter's
-HTTP client uses `reqwest`. HTTPS, DNS TLS, and database TLS share ring-backed
-`rustls`; `tokio-rustls` connects it to Tokio streams. OpenSSL is needed by
-`domain` for DNSSEC RSA key generation and Ed448.
+HTTP client uses `reqwest`. HTTPS, DNS TLS, and database TLS share `rustls`
+with the `aws-lc-rs` provider; `tokio-rustls` connects it to Tokio streams.
+OpenSSL is needed by `domain` for DNSSEC RSA key generation and Ed448.
+Direct hashing and HMAC use `aws-lc-rs`; `domain` retains its `ring` backend
+for TSIG and DNSSEC.
+
+Follow-up: investigate adding or adopting `aws-lc-rs` support in `domain`.
+Version 0.13.1's TSIG feature requires `ring`, so removing Bindizr's direct
+dependency cannot remove it from the build. Recheck upstream support before
+choosing a fork or replacement. Preserve TSIG MAC truncation and transfer
+chaining, supported DNSSEC algorithms, and BIND key import/export.
 
 Enable dependency features where they are used: core needs SQLx row derives;
 DB owns its drivers, runtime, and TLS. Keep Tokio's features explicit.

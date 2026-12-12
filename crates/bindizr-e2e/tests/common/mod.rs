@@ -17,7 +17,6 @@ pub(crate) use assertions::{assert_cli_failure_contains, assert_cli_success};
 use compose::ComposeStack;
 pub(crate) use process::TestProcess;
 use reqwest::{Client, ClientBuilder, Method, StatusCode};
-use rustls::ClientConfig;
 use rustls::pki_types::CertificateDer;
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -115,11 +114,6 @@ enum TestRuntime {
         temp_dir: TempDir,
     },
     Compose(&'static ComposeStack),
-}
-
-/// Initialize the feature-selected rustls provider before reqwest builds a client.
-fn install_crypto_provider() {
-    let _ = ClientConfig::builder();
 }
 
 impl TestApp {

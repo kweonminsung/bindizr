@@ -2,6 +2,7 @@ use std::net::{Shutdown, TcpStream};
 use std::slice;
 use std::time::Duration;
 
+use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use domain::base::iana::{Class, Opcode, OptRcode, Rcode, Rtype, TsigRcode};
 use domain::base::rdata::ComposeRecordData;
 use domain::base::{Message, MessageBuilder, Name, Serial, Ttl, UnknownRecordData};
@@ -10,7 +11,6 @@ use domain::rdata::tsig::{Time48, Tsig};
 use domain::rdata::{AllRecordData, Dnskey, Rrsig, Soa};
 use domain::tsig::ClientTransaction;
 use reqwest::{Method, StatusCode};
-use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use serde_json::{Value, json};
 
 use crate::common::dns::nsupdate::{PrerequisiteRecord, UpdateRecord};

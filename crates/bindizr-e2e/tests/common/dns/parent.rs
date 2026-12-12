@@ -4,11 +4,11 @@ use std::net::{SocketAddr, UdpSocket};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+use aws_lc_rs::digest::{Context, SHA1_FOR_LEGACY_USE_ONLY};
 use base64::engine::general_purpose;
 use domain::base::iana::{Class, DigestAlgorithm, OptRcode, Rtype, SecurityAlgorithm};
 use domain::base::{Message, MessageBuilder, Name, Serial, Ttl};
 use domain::rdata::{Ds, Soa};
-use ring::digest::{Context, SHA1_FOR_LEGACY_USE_ONLY};
 use serde_json::Value;
 
 use crate::common::dns;

@@ -1,10 +1,10 @@
 //! Validate TSIG placement and authenticate its original wire variables.
 
+use aws_lc_rs::hmac;
 use domain::base::iana::{Class, Rtype};
 use domain::base::name::ParsedName;
 use domain::base::{Message, Record, ToName};
 use domain::rdata::tsig::Tsig;
-use ring::hmac;
 use subtle::ConstantTimeEq;
 use thiserror::Error;
 

@@ -1,10 +1,10 @@
 //! Virtual catalog membership and its persisted serial.
 
+use aws_lc_rs::digest;
+use aws_lc_rs::digest::SHA256;
 use bindizr_core::dns::name::ZoneName;
 use bindizr_core::dns::{CatalogZone, Serial, SoaInterval, Ttl};
 use bindizr_core::model::zone::Zone;
-use ring::digest;
-use ring::digest::SHA256;
 
 use crate::error::ServiceError;
 use crate::{Context, Transaction};

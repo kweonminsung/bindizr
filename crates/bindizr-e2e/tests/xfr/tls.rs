@@ -3,6 +3,7 @@
 
 use std::io;
 
+use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use domain::base::iana::{Class, ExtendedErrorCode, Opcode, OptRcode, Rcode, Rtype, TsigRcode};
 use domain::base::message_builder::AdditionalBuilder;
 use domain::base::opt::exterr::ExtendedError;
@@ -11,7 +12,6 @@ use domain::rdata::tsig::{Time48, Tsig};
 use domain::rdata::{Dnskey, Rrsig, Soa};
 use domain::tsig::{Algorithm, ClientSequence, ClientTransaction, Key};
 use reqwest::{Method, StatusCode};
-use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use rustls::version;
 use serde_json::json;
 

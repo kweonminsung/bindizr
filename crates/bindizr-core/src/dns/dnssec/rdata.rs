@@ -1,11 +1,11 @@
 //! The wire RDATA a key implies: DNSKEY and its DS digests.
 
+use aws_lc_rs::digest::{Algorithm, Context, SHA1_FOR_LEGACY_USE_ONLY, SHA256, SHA384};
 use base64::engine::general_purpose;
 use base64::{DecodeError, Engine};
 use domain::base::iana::SecurityAlgorithm;
 use domain::base::rdata::ComposeRecordData;
 use domain::rdata::Dnskey;
-use ring::digest::{Algorithm, Context, SHA1_FOR_LEGACY_USE_ONLY, SHA256, SHA384};
 use thiserror::Error;
 
 use crate::dns::LibraryError;

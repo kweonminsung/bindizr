@@ -47,7 +47,6 @@ static COMPOSE_STACK: OnceCell<ComposeStack> = OnceCell::const_new();
 impl TestApp {
     /// Start a test application using the Docker Compose services.
     pub(crate) async fn start_compose() -> Self {
-        common::install_crypto_provider();
         let client = common::loopback_client();
         let compose_stack = COMPOSE_STACK
             .get_or_init(|| async {

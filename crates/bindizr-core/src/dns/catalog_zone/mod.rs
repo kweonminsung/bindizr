@@ -3,10 +3,10 @@
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
+use aws_lc_rs::digest;
+use aws_lc_rs::digest::SHA256;
 use domain::base::iana::Rtype;
 use domain::base::name::NameError;
-use ring::digest;
-use ring::digest::SHA256;
 use thiserror::Error;
 
 use crate::dns::name::{MAX_WIRE_NAME_LEN, OwnerName, ParseNameError, WireName, ZoneName};

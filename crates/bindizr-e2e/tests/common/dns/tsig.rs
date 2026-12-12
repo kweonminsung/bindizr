@@ -1,5 +1,6 @@
 //! TSIG keys and request signing shared by DNS tests.
 
+use aws_lc_rs::hmac;
 use base64::Engine;
 use base64::engine::general_purpose;
 use domain::base::Message;
@@ -7,7 +8,6 @@ use domain::base::iana::Rtype;
 use domain::base::message_builder::AdditionalBuilder;
 use domain::rdata::tsig::{Time48, Tsig};
 use domain::tsig::{Algorithm, ClientTransaction, Key, KeyName};
-use ring::hmac;
 use serde_json::Value;
 
 use crate::common::TestApp;

@@ -32,6 +32,7 @@ use axum_server::Handle;
 use axum_server::tls_rustls::RustlsConfig;
 use bindizr_service::Context;
 use rustls::ServerConfig;
+use rustls::crypto::aws_lc_rs;
 use thiserror::Error;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
@@ -46,6 +47,8 @@ const TLS_SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
 /// Why the HTTP API could not come up.
 #[derive(Debug, Error)]
 pub(crate) enum StartApiError {
+    #[error("failed to configure HTTPS: {0}")]
+    Tls(#[source] rustls::Error),
     #[error("failed to bind the HTTP API to {addr}: {source}")]
     Bind {
         addr: SocketAddr,
@@ -94,9 +97,12 @@ pub(crate) async fn start(
     };
 
     // The protocols axum-server's own loader offers.
-    let mut server_config = ServerConfig::builder()
-        .with_no_client_auth()
-        .with_cert_resolver(certificate);
+    let mut server_config =
+        ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+            .with_safe_default_protocol_versions()
+            .map_err(StartApiError::Tls)?
+            .with_no_client_auth()
+            .with_cert_resolver(certificate);
     server_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     let tls = RustlsConfig::from_config(Arc::new(server_config));
     let listener = listener.into_std().map_err(StartApiError::IntoStd)?;

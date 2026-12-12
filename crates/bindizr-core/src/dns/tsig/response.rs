@@ -1,10 +1,10 @@
 //! Compose TSIG failures separately from request authentication.
 
+use aws_lc_rs::hmac;
 use domain::base::iana::{Class, OptRcode, Rcode, TsigRcode};
 use domain::base::message_builder::{AdditionalBuilder, TreeCompressor};
 use domain::base::{Message, ToName};
 use domain::rdata::tsig::{Time48, Tsig};
-use ring::hmac;
 use thiserror::Error;
 
 use crate::dns::message::{Edns, ResponseLimit};

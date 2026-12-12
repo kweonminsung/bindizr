@@ -7,6 +7,8 @@ mod signer;
 use std::str::FromStr;
 use std::sync::Arc;
 
+use aws_lc_rs::hmac;
+use aws_lc_rs::hmac::Context;
 use base64::engine::general_purpose;
 use base64::{DecodeError, Engine};
 pub use domain::base::iana::TsigRcode;
@@ -16,8 +18,6 @@ use domain::base::{Message, ToName};
 use domain::rdata::tsig::{Time48, Tsig};
 use domain::tsig::{Algorithm, ClientTransaction, Key, KeyName, ValidationError};
 pub use response::{BuildErrorResponseError, build_error_response};
-use ring::hmac;
-use ring::hmac::Context;
 pub use signer::{ResponseSigner, SignResponseError, TransferSigner};
 use thiserror::Error;
 

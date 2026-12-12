@@ -28,8 +28,8 @@ base64.workspace = true
 domain = { workspace = true, features = ["tsig", "zonefile"] }
 hex.workspace = true
 rcgen.workspace = true
-reqwest = { workspace = true, features = ["rustls-no-provider"] }
-ring.workspace = true
+reqwest = { workspace = true, features = ["rustls"] }
+aws-lc-rs.workspace = true
 rustls.workspace = true
 serde_json.workspace = true
 serial_test.workspace = true
