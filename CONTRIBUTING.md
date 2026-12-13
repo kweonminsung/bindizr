@@ -31,9 +31,9 @@ $ cargo build -p bindizr
 $ cargo test --workspace --all-features -- --test-threads=1
 ```
 
-Tests share process-wide state, so they run single-threaded: `.cargo/config.toml`
-sets `RUST_TEST_THREADS=1`, and the explicit `--test-threads=1` spells out the
-same guarantee.
+Tests share process-wide state and run single-threaded. E2E supports only this
+execution mode. `.cargo/config.toml` sets `RUST_TEST_THREADS=1` for local runs;
+CI and the command above pass `--test-threads=1` explicitly.
 
 `cargo +nightly fmt` formats the code (the config uses nightly-only options), and
 `cargo clippy --workspace` catches the rest.

@@ -78,8 +78,10 @@ cargo clippy --workspace                                  # lint
 cargo +nightly fmt                                        # format
 ```
 
-- Tests run single-threaded: `.cargo/config.toml` sets `RUST_TEST_THREADS=1`.
-  The explicit CI flag provides the same guarantee within each test binary.
+- Tests run single-threaded: `.cargo/config.toml` sets `RUST_TEST_THREADS=1`,
+  and CI passes `--test-threads=1`. E2E supports only this execution mode:
+  fixtures share the daemon control socket and, in Compose mode, the database.
+  The test runner serializes the suite.
   Run workspace test commands sequentially too: separate processes share the
   daemon's Unix-socket paths, which neither setting serializes across commands.
 - Formatting requires nightly for `rustfmt.toml`'s `imports_granularity` and
@@ -1900,7 +1902,6 @@ Where two spellings mean the same thing, the workspace writes one:
   imports the module under test with `use super::*;`.
 - A test's purpose sentence starts "Verify that …". Within one test file a
   call fails one way: the file's `unwrap()` or its `expect("…")`.
-- Every e2e test carries `#[serial_test::serial(bindizr_e2e)]`.
 - A function's first doc line starts with an imperative verb ("List …",
   "Return …"); a predicate's with "Return whether …", an `as_str` describes
   its canonical text representation without confusing it with numeric DNS wire

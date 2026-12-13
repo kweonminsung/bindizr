@@ -20,7 +20,8 @@ cargo test --workspace --all-features -- --test-threads=1
 ```
 
 Tests run single-threaded; `.cargo/config.toml` sets this for local runs,
-and the command above makes it explicit. For Docker integration tests, see
+and the command above makes it explicit. E2E supports only this execution mode.
+For Docker integration tests, see
 the [end-to-end test guide](https://github.com/kweonminsung/bindizr/blob/main/crates/bindizr-e2e/README.md).
 
 `cargo +nightly fmt` formats the code (the config uses nightly-only options),
