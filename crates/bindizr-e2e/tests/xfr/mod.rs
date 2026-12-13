@@ -38,7 +38,6 @@ async fn transfer_app() -> TestApp {
 /// Verify that UDP errors fit without losing their signed error and that streams retain the
 /// question.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn oversized_tsig_errors_preserve_error_and_authentication_across_transports() {
     let app = TestApp::start_with_options(TestAppOptions {
         dns_tls: true,
@@ -223,7 +222,6 @@ async fn oversized_tsig_errors_preserve_error_and_authentication_across_transpor
 /// Verify that an upper-case TSIG algorithm name names the same key (RFC 1035, Section
 /// 2.3.3); the digest takes the canonical form, so the MAC verifies.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tsig_algorithm_names_match_regardless_of_case() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -255,7 +253,6 @@ async fn tsig_algorithm_names_match_regardless_of_case() {
 
 /// Verify that SHA1 authenticates queries and updates (RFC 8945, Section 6).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn sha1_tsig_key_authenticates_queries_and_updates() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -296,7 +293,6 @@ async fn sha1_tsig_key_authenticates_queries_and_updates() {
 /// Verify that an unsigned transfer is admitted only while its secondary is
 /// registered and enabled.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn unsigned_transfer_requires_registered_secondary() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -345,7 +341,6 @@ async fn unsigned_transfer_requires_registered_secondary() {
 /// Verify that a transfer question no zone can carry is answered NOTAUTH,
 /// like a missing zone, rather than closing the connection.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn transfer_returns_notauth_for_invalid_zone_name() {
     let app = transfer_app().await;
 
@@ -361,7 +356,6 @@ async fn transfer_returns_notauth_for_invalid_zone_name() {
 /// Verify that an IXFR over UDP is answered with the zone's current SOA
 /// alone and counts as a truncated transfer.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn udp_ixfr_returns_current_soa() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -414,7 +408,6 @@ async fn udp_ixfr_returns_current_soa() {
 /// Verify that IXFR serial ordering selects SOA-only replies for ordinary and catalog zones on
 /// both transports.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn ixfr_serial_order_selects_soa_only_replies() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -505,7 +498,6 @@ async fn ixfr_serial_order_selects_soa_only_replies() {
 
 /// Verify that transfer permission is required even when IXFR would return only an SOA.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn ixfr_soa_only_replies_require_transfer_permission() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -535,7 +527,6 @@ async fn ixfr_soa_only_replies_require_transfer_permission() {
 
 /// Verify that local SOA diagnostics do not exempt UDP IXFR from the transfer address ACL.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn unsigned_local_ixfr_requires_a_registered_secondary() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -577,7 +568,6 @@ async fn unsigned_local_ixfr_requires_a_registered_secondary() {
 
 /// Verify that an unsigned transfer still runs under the address acl.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn unsigned_transfer_enforces_address_acl() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -593,7 +583,6 @@ async fn unsigned_transfer_enforces_address_acl() {
 
 /// Verify that a signed transfer answers under the key that asked.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn signed_transfer_replies_with_request_key() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -610,7 +599,6 @@ async fn signed_transfer_replies_with_request_key() {
 
 /// Verify that a key transfers only the zones its role grants `zone:transfer` in.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn signed_transfer_limits_zones_to_key_role_grants() {
     let app = transfer_app().await;
     let granted_zone = app.create_test_zone().await;
@@ -666,7 +654,6 @@ async fn signed_transfer_limits_zones_to_key_role_grants() {
 
 /// Verify that a transfer only grant pulls the zone without changing it.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn transfer_only_grant_reads_zone_without_write_access() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -710,7 +697,6 @@ async fn transfer_only_grant_reads_zone_without_write_access() {
 
 /// Verify that an unknown key is refused rather than falling back to the address.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn signed_transfer_rejects_unknown_key_without_address_fallback() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -733,7 +719,6 @@ async fn signed_transfer_rejects_unknown_key_without_address_fallback() {
 
 /// Verify that signed zone propagates DNSSEC records and signed IXFR.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn signed_zone_propagates_dnssec_records_and_signed_ixfr() {
     let app = TestApp::start().await;
 
@@ -830,7 +815,6 @@ async fn signed_zone_propagates_dnssec_records_and_signed_ixfr() {
 
 /// Verify that NSEC3 zone propagates nsec3param and CDS.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsec3_zone_propagates_nsec3param_and_cds() {
     let app = TestApp::start().await;
 
@@ -893,7 +877,6 @@ async fn nsec3_zone_propagates_nsec3param_and_cds() {
 /// Verify that an IXFR across a forced serial bump of an unsigned zone is answered
 /// as a delta: the bump stores the SOA pair as a complete step.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn ixfr_steps_across_a_forced_serial_bump() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -948,7 +931,6 @@ async fn ixfr_steps_across_a_forced_serial_bump() {
 /// Verify that the transfer log lists served and refused transfers by address and by
 /// secondary, a refusal to an address no secondary had included.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn transfer_log_lists_transfers_by_client_ip_and_secondary() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -1066,7 +1048,6 @@ async fn transfer_log_lists_transfers_by_client_ip_and_secondary() {
 /// Verify that a malformed TSIG gets unsigned FORMERR even from an allowed address
 /// (RFC 8945, Section 5.2).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn malformed_tsig_returns_unsigned_formerr() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -1136,7 +1117,6 @@ async fn malformed_tsig_returns_unsigned_formerr() {
 
 /// Verify that a response copies the query's RD bit (RFC 1035, Section 4.1.1).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn query_response_preserves_rd_bit() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -1161,7 +1141,6 @@ async fn query_response_preserves_rd_bit() {
 /// Verify that multiple questions are rejected before a handler is chosen or EDNS versions are
 /// checked.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn multi_question_queries_receive_formerr() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -1216,7 +1195,6 @@ async fn multi_question_queries_receive_formerr() {
 /// Verify that a QUERY whose question cannot be read receives a header-only FORMERR:
 /// none (RFC 9619, Section 4), an unreadable one, or more than one.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn queries_without_a_readable_question_receive_formerr() {
     let app = TestApp::start_local().await;
 
@@ -1252,7 +1230,6 @@ async fn queries_without_a_readable_question_receive_formerr() {
 /// Verify that a signed SOA answer names its signatures under the same owner
 /// as the SOA, whatever case the question spelled the zone in.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn soa_signatures_share_the_soa_owner() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -1297,7 +1274,6 @@ async fn soa_signatures_share_the_soa_owner() {
 
 /// Verify that DO is echoed in ordinary, truncated, refused and BADVERS responses.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn query_response_preserves_edns_dnssec_ok() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -1353,7 +1329,6 @@ async fn query_response_preserves_edns_dnssec_ok() {
 
 /// Verify that DO is preserved when TSIG verification rejects a key or MAC.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn query_tsig_error_preserves_edns_dnssec_ok() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -1403,7 +1378,6 @@ async fn query_tsig_error_preserves_edns_dnssec_ok() {
 
 /// Verify that stale TCP and UDP queries receive an authenticated BADTIME with OPT.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn badtime_query_responses_preserve_edns_and_verify() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -1475,7 +1449,6 @@ async fn badtime_query_responses_preserve_edns_and_verify() {
 
 /// Verify that truncated queries are authenticated before time and length policy applies.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn truncated_queries_follow_tsig_validation_order() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -1550,7 +1523,6 @@ async fn truncated_queries_follow_tsig_validation_order() {
 /// Verify that OPT handling follows RFC 6891, Sections 6.1.1 and 6.1.3, and that
 /// an AXFR envelope carries the OPT too (RFC 9103, Section 6.3.4).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn edns_query_returns_opt() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -1618,7 +1590,6 @@ async fn edns_query_returns_opt() {
 /// Verify that a UDP answer over 512 octets is truncated without EDNS and
 /// sent whole within an advertised size (RFC 1035, Section 4.2.1).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn udp_query_truncates_answers_above_limit() {
     let app = transfer_app().await;
 
@@ -1671,7 +1642,6 @@ async fn udp_query_truncates_answers_above_limit() {
 /// Verify that two transfers pipelined on one connection both complete,
 /// their streams free to intermingle (RFC 9103, Section 6.2).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tcp_connection_completes_pipelined_transfers() {
     let app = transfer_app().await;
     let first_zone = app.create_test_zone().await;
@@ -1723,7 +1693,6 @@ async fn tcp_connection_completes_pipelined_transfers() {
 
 /// Verify that rejected queries do not prevent later requests on the same TCP connection.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn rejected_queries_keep_the_tcp_connection_usable() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -1782,7 +1751,6 @@ async fn rejected_queries_keep_the_tcp_connection_usable() {
 /// Verify that a question of another class is NOTAUTH, its class echoed
 /// (RFC 5936, Section 2.2.2).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn query_returns_notauth_for_unsupported_class() {
     let app = transfer_app().await;
     let zone = app.create_test_zone().await;
@@ -1821,7 +1789,6 @@ async fn query_returns_notauth_for_unsupported_class() {
 
 /// Verify that an IN IXFR query cannot take its client serial from another class's SOA.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn ixfr_rejects_foreign_soa_classes() {
     let app = TestApp::start_with_options(TestAppOptions {
         dns_tls: true,
@@ -1995,7 +1962,6 @@ fn build_query_with_foreign_record(
 /// Verify that every ordinary QUERY section is IN-only and that count and EDNS errors keep
 /// their order.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn queries_reject_foreign_classes_in_every_section() {
     let app = TestApp::start_with_options(TestAppOptions {
         dns_tls: true,
@@ -2046,7 +2012,6 @@ async fn queries_reject_foreign_classes_in_every_section() {
 
 /// Verify that class errors cannot bypass TSIG validation, including alongside BADVERS.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn foreign_record_classes_keep_tsig_error_precedence() {
     let app = TestApp::start_with_options(TestAppOptions {
         dns_tls: true,
@@ -2103,7 +2068,6 @@ async fn foreign_record_classes_keep_tsig_error_precedence() {
 
 /// Verify that TSIG error metrics follow the final RCODE, including overflow fallback.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tsig_error_metrics_follow_the_encoded_response() {
     let app = TestApp::start_local().await;
 
@@ -2218,7 +2182,6 @@ async fn tsig_error_metrics_follow_the_encoded_response() {
 
 /// Verify that signed UDP AXFR encoding failures count as failed transfers.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn udp_axfr_counts_encoding_failure_before_truncation() {
     let app = TestApp::start_local().await;
 
@@ -2320,7 +2283,6 @@ async fn udp_axfr_counts_encoding_failure_before_truncation() {
 
 /// Verify that a readable first question does not make a truncated later section usable.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn unreadable_bodies_receive_header_only_responses_on_every_transport() {
     let app = TestApp::start_with_options(TestAppOptions {
         dns_tls: true,
@@ -2367,7 +2329,6 @@ async fn unreadable_bodies_receive_header_only_responses_on_every_transport() {
 
 /// Verify that readable Additional sections remain meaningful when QDCOUNT is zero.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn questionless_queries_preserve_edns_and_tsig() {
     let app = TestApp::start_with_options(TestAppOptions {
         dns_tls: true,
@@ -2466,7 +2427,6 @@ async fn questionless_queries_preserve_edns_and_tsig() {
 
 /// Verify that an unsupported opcode needs only a header, not a QUERY-shaped body.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn unsupported_opcodes_return_refusals_without_questions() {
     let app = TestApp::start_with_options(TestAppOptions {
         dns_tls: true,
@@ -2527,7 +2487,6 @@ async fn unsupported_opcodes_return_refusals_without_questions() {
 
 /// Verify that TSIG validation precedes question-count, EDNS-version, and opcode refusals.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn questionless_tsig_failures_keep_their_specific_errors() {
     let app = TestApp::start_with_options(TestAppOptions {
         dns_tls: true,
@@ -2635,7 +2594,6 @@ async fn questionless_tsig_failures_keep_their_specific_errors() {
 
 /// Verify that a nonstandard opcode body cannot be mistaken for a malformed QUERY or TSIG.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn unsupported_opcodes_return_refusals_for_opaque_bodies() {
     let app = TestApp::start_with_options(TestAppOptions {
         dns_tls: true,
@@ -2676,7 +2634,6 @@ async fn unsupported_opcodes_return_refusals_for_opaque_bodies() {
 
 /// Verify that invalid OPT/TSIG metadata remains FORMERR even when no question is present.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn questionless_malformed_extensions_receive_formerr() {
     let app = TestApp::start_with_options(TestAppOptions {
         dns_tls: true,
@@ -2744,7 +2701,6 @@ async fn questionless_malformed_extensions_receive_formerr() {
 /// Verify that a refused message leaves both framed transports available for another
 /// request.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn questionless_refusals_allow_connection_reuse() {
     let app = TestApp::start_with_options(TestAppOptions {
         dns_tls: true,

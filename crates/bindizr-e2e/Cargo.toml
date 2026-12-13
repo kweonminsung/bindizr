@@ -32,7 +32,6 @@ reqwest = { workspace = true, features = ["rustls"] }
 aws-lc-rs.workspace = true
 rustls.workspace = true
 serde_json.workspace = true
-serial_test.workspace = true
 tempfile.workspace = true
 
 [lints]

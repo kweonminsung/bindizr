@@ -47,7 +47,6 @@ fn run_config_check(file: Option<&str>, env: &[(&str, &str)]) -> Output {
 
 /// Verify that config check accepts a config flag.
 #[test]
-#[serial_test::serial(bindizr_e2e)]
 fn config_check_accepts_a_config_flag() {
     let temp_dir = tempfile::tempdir().expect("failed to create temp dir");
     let config_path = temp_dir.path().join("bindizr.conf.toml");
@@ -65,7 +64,6 @@ fn config_check_accepts_a_config_flag() {
 
 /// Verify that environment overrides accept wildcard DNS listeners for either address family.
 #[test]
-#[serial_test::serial(bindizr_e2e)]
 fn config_check_accepts_wildcard_dns_addresses() {
     let temp_dir = tempfile::tempdir().expect("failed to create temp dir");
     let config_path = temp_dir.path().join("bindizr.conf.toml");
@@ -80,7 +78,6 @@ fn config_check_accepts_wildcard_dns_addresses() {
 
 /// Verify that configuration checks accept omitted listener, backend, and logging settings.
 #[test]
-#[serial_test::serial(bindizr_e2e)]
 fn config_check_defaults_omitted_sections() {
     let temp_dir = tempfile::tempdir().expect("failed to create temp dir");
     let config_path = temp_dir.path().join("bindizr.conf.toml");
@@ -104,7 +101,6 @@ fn config_check_defaults_omitted_sections() {
 
 /// Verify that config check uses config path env without argument.
 #[test]
-#[serial_test::serial(bindizr_e2e)]
 fn config_check_uses_config_path_env_when_no_argument() {
     let temp_dir = tempfile::tempdir().expect("failed to create temp dir");
     let config_path = temp_dir.path().join("bindizr.conf.toml");
@@ -120,7 +116,6 @@ fn config_check_uses_config_path_env_when_no_argument() {
 
 /// Verify that config check rejects invalid config.
 #[test]
-#[serial_test::serial(bindizr_e2e)]
 fn config_check_rejects_invalid_config() {
     let temp_dir = tempfile::tempdir().expect("failed to create temp dir");
     let config_path = temp_dir.path().join("bindizr.conf.toml");
@@ -139,7 +134,6 @@ fn config_check_rejects_invalid_config() {
 
 /// Verify that config check rejects missing file.
 #[test]
-#[serial_test::serial(bindizr_e2e)]
 fn config_check_rejects_missing_file() {
     let output = run_config_check(Some("/nonexistent/bindizr.conf.toml"), &[]);
 
@@ -157,7 +151,6 @@ fn config_check_rejects_missing_file() {
 
 /// Verify that config list and get show loaded config.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn config_list_and_get_show_loaded_config() {
     let app = TestApp::start().await;
 
@@ -187,7 +180,6 @@ async fn config_list_and_get_show_loaded_config() {
 
 /// Verify that config reload takes the file again and rejects what it cannot adopt.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn config_reload_takes_the_file_again_and_rejects_what_it_cannot_adopt() {
     let app = TestApp::start_local().await;
     let path = app.config_path();

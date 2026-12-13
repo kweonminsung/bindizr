@@ -30,7 +30,6 @@ async fn seed_records(app: &TestApp, zone_name: &str, records: Value) {
 
 /// Verify that root targets import and malformed replacements are rejected atomically.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_preserves_root_targets_and_rejects_malformed_names_atomically() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -105,7 +104,6 @@ async fn zone_import_preserves_root_targets_and_rejects_malformed_names_atomical
 
 /// Verify that an import counts TTL replacements separately from deletions in preview and apply.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_separates_ttl_updates_from_deletes() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -172,7 +170,6 @@ async fn zone_import_separates_ttl_updates_from_deletes() {
 
 /// Verify that zone-file import previews match the applied changes.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_previews_zone_file_before_apply() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -245,7 +242,6 @@ async fn zone_import_previews_zone_file_before_apply() {
 
 /// Verify that replace imports reconcile all records in the zone.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_replace_removes_records_absent_from_file() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -301,7 +297,6 @@ async fn zone_import_replace_removes_records_absent_from_file() {
 
 /// Verify that zone import zone file upsert mode replaces records by name and type only.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_upsert_replaces_records_by_name_and_type_only() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -384,7 +379,6 @@ async fn zone_import_upsert_replaces_records_by_name_and_type_only() {
 
 /// Verify that zone import zone file reconciles TTL.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_reconciles_ttl() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -471,7 +465,6 @@ async fn zone_import_reconciles_ttl() {
 
 /// Verify that a zone can be imported from another DNS server through the API.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_fetches_server_records() {
     // The transfer ACL must admit the test's own loopback AXFR.
     let app = TestApp::start_local().await;
@@ -527,7 +520,6 @@ async fn zone_import_fetches_server_records() {
 /// Verify that `create` builds the zone from the file's SOA, and that a dry
 /// run of the same import leaves no zone behind.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_creates_the_zone_from_the_files_soa() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("import-create.example");
@@ -604,7 +596,6 @@ async fn zone_import_creates_the_zone_from_the_files_soa() {
 
 /// Verify that the supported boundary serials are preserved and the source SOA is ignored on an existing zone.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_preserves_supported_initial_serials() {
     let app = TestApp::start().await;
 
@@ -664,7 +655,6 @@ async fn zone_import_preserves_supported_initial_serials() {
 
 /// Verify that a missing zone is an error unless `create` says otherwise.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_rejects_a_missing_zone_without_create() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("import-nocreate.example");
@@ -695,7 +685,6 @@ async fn zone_import_rejects_a_missing_zone_without_create() {
 
 /// Verify that a rejected import leaves behind no zone it created to apply into.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_leaves_no_zone_when_creation_is_rejected() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("import-create-reject.example");
@@ -731,7 +720,6 @@ async fn zone_import_leaves_no_zone_when_creation_is_rejected() {
 
 /// Verify that native WKS zone file values survive export and re-import as the supported type.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_preserves_native_wks_values() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -775,7 +763,6 @@ async fn zone_import_preserves_native_wks_values() {
 
 /// Verify that unsupported types reject the whole import without changing data or serial.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_rejects_unsupported_types_atomically() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -807,7 +794,6 @@ async fn zone_import_rejects_unsupported_types_atomically() {
 
 /// Verify that zone import zone file reports validation errors.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_reports_validation_errors() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -842,7 +828,6 @@ async fn zone_import_reports_validation_errors() {
 
 /// Verify that zone import preview shows empty diff on validation error.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_preview_shows_empty_diff_on_validation_error() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -874,7 +859,6 @@ async fn zone_import_preview_shows_empty_diff_on_validation_error() {
 
 /// Verify that zone import append rejects CNAME over existing db record.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_append_rejects_cname_over_existing_record() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -921,7 +905,6 @@ async fn zone_import_append_rejects_cname_over_existing_record() {
 
 /// Verify that zone import append rejects record over existing CNAME.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_append_rejects_record_over_existing_cname() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -964,7 +947,6 @@ async fn zone_import_append_rejects_record_over_existing_cname() {
 
 /// Verify that zone import append dedups against existing db record.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_append_dedups_against_existing_record() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1006,7 +988,6 @@ async fn zone_import_append_dedups_against_existing_record() {
 
 /// Verify that zone import append into populated zone isolates names.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_append_into_populated_zone_isolates_names() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1055,7 +1036,6 @@ async fn zone_import_append_into_populated_zone_isolates_names() {
 
 /// Verify that zone import accepts every user type and round-trips the export.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_accepts_every_user_type_and_round_trips_the_export() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1162,7 +1142,6 @@ async fn zone_import_accepts_every_user_type_and_round_trips_the_export() {
 
 /// Verify that an import containing invalid NAPTR flags is rejected.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_rejects_invalid_naptr_flags_atomically() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -1203,7 +1182,6 @@ async fn zone_import_rejects_invalid_naptr_flags_atomically() {
 
 /// Verify that DNAME and NAPTR survive an import and export round trip.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_export_preserves_dname_and_naptr() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1262,7 +1240,6 @@ async fn zone_import_export_preserves_dname_and_naptr() {
 
 /// Verify that escaped labels and values survive an import and export round trip.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_export_preserves_escaped_labels_and_values() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1305,7 +1282,6 @@ async fn zone_import_export_preserves_escaped_labels_and_values() {
 
 /// Verify that unknown import modes are input errors, not malformed JSON bodies.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_rejects_unknown_mode_in_service() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1332,7 +1308,6 @@ async fn zone_import_rejects_unknown_mode_in_service() {
 /// Verify that `POST /import` imports the zones named or the catalog lists,
 /// answers each zone's outcome, and refuses a malformed request whole.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn import_zones_reports_each_zone_outcome() {
     // The transfer ACL must admit the test's own loopback AXFRs.
     let app = TestApp::start_local().await;
@@ -1432,7 +1407,6 @@ async fn import_zones_reports_each_zone_outcome() {
 /// Verify that `create` and a catalog are authorized before any transfer,
 /// while a zone the caller cannot reach fails on its own.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn import_zones_authorizes_create_and_catalog_before_transferring() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -1736,7 +1710,6 @@ fn serve_catalog(
 
 /// Verify that HTTP and CLI ignore repeated catalog records within and across AXFR messages.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn catalog_import_ignores_repeated_records() {
     let app = TestApp::start_local().await;
 
@@ -1814,7 +1787,6 @@ async fn catalog_import_ignores_repeated_records() {
 
 /// Verify that AXFR case/flag variations are accepted over HTTP/CLI and trailing records are rejected atomically.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_accepts_case_varied_soa_and_rejects_trailing_answers() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -1900,7 +1872,6 @@ async fn zone_import_accepts_case_varied_soa_and_rejects_trailing_answers() {
 
 /// Verify that an invalid catalog structure fails before member reads or changes, including previews.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn catalog_import_requires_apex_ns_before_fetching_members() {
     let app = TestApp::start_local().await;
 
@@ -1985,7 +1956,6 @@ async fn catalog_import_requires_apex_ns_before_fetching_members() {
 
 /// Verify that wildcard members are rejected before member AXFR or any writes, serial changes or NOTIFY.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn catalog_import_rejects_wildcard_members_before_fetching_or_writing() {
     let app = TestApp::start_local().await;
 
@@ -2103,7 +2073,6 @@ async fn catalog_import_rejects_wildcard_members_before_fetching_or_writing() {
 
 /// Verify that ordinary and escaped-octet catalog members stay importable through HTTP and CLI.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn catalog_import_preserves_valid_members_and_escaped_octets() {
     let app = TestApp::start_local().await;
 

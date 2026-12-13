@@ -7,7 +7,6 @@ use crate::common::dns::{DsRecord, FakeParent};
 
 /// Verify that the CLI checks the parent DS.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_dnssec_checks_parent_ds() {
     let app = TestApp::start_local().await;
 
@@ -83,7 +82,6 @@ async fn zone_dnssec_checks_parent_ds() {
 
 /// Verify that the CLI option disables DNSSEC without a parent DS check.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_dnssec_disable_skips_parent_ds_check_when_requested() {
     let app = TestApp::start_local().await;
     let zone_name = app.zone_name("dnssec-skip-cli.example");

@@ -7,7 +7,6 @@ use crate::common::TestApp;
 
 /// Verify that `zone_status` reports secondaries.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_status_reports_secondaries() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;

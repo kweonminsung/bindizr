@@ -9,7 +9,6 @@ use crate::common::dns::tsig::KeyRole;
 
 /// Verify that secondaries can be registered, retrieved, updated, and deleted.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn secondary_supports_create_read_update_and_delete() {
     let app = TestApp::start().await;
     let name = format!("{}-ns2", app.namespace());
@@ -131,7 +130,6 @@ async fn secondary_supports_create_read_update_and_delete() {
 
 /// Verify that a secondary name must be a plain identifier and its address a host[:port].
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn secondary_rejects_a_bad_name_or_address() {
     let app = TestApp::start().await;
 
@@ -161,7 +159,6 @@ async fn secondary_rejects_a_bad_name_or_address() {
 
 /// Verify that NOTIFY uses the configured key, accepts its signed reply and rejects another key.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn notify_signs_requests_when_secondary_has_key() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -290,7 +287,6 @@ async fn notify_signs_requests_when_secondary_has_key() {
 
 /// Verify that resolved addresses, catalog serial and NOTIFY are reported, including the CLI failure exit status.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn secondary_check_reports_resolution_catalog_and_notify() {
     let app = TestApp::start_local().await;
 

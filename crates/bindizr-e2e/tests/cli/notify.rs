@@ -4,7 +4,6 @@ use crate::common::{TestApp, assert_cli_failure_contains};
 
 /// Verify that the CLI notifies all enabled zones or one named zone.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn notify_supports_all_zones_and_one_zone() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("cli-notify.example");
@@ -53,7 +52,6 @@ async fn notify_supports_all_zones_and_one_zone() {
 
 /// Verify that targeted NOTIFY requires a zone and preserves its serial.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn notify_validates_secondary_selection() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;

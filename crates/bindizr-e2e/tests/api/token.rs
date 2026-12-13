@@ -5,7 +5,6 @@ use crate::common::{TestApp, TestAppOptions, loopback_client};
 
 /// Verify that tokens are created listed and deleted over HTTP.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tokens_support_create_list_and_delete() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -200,7 +199,6 @@ async fn tokens_support_create_list_and_delete() {
 
 /// Verify that a token whose role lacks `access:manage` cannot manage tokens or roles.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn scoped_token_rejects_token_management() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -247,7 +245,6 @@ async fn scoped_token_rejects_token_management() {
 
 /// Verify that tokens self describes the bearer.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tokens_self_describes_the_bearer() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -275,7 +272,6 @@ async fn tokens_self_describes_the_bearer() {
 /// Verify that a browser on another origin may send its token: the preflight
 /// names `Authorization`, which the Fetch standard never lets `*` stand for.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn cors_preflight_allows_the_authorization_header() {
     let app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -308,7 +304,6 @@ async fn cors_preflight_allows_the_authorization_header() {
 /// Verify that tokens self has no token to describe with authentication off:
 /// 404 rather than a 401 no challenge could satisfy (RFC 9110, Section 15.5.2).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tokens_self_has_no_token_when_authentication_is_disabled() {
     let app = TestApp::start_with_options(TestAppOptions {
         authentication_required: false,
@@ -337,7 +332,6 @@ async fn tokens_self_has_no_token_when_authentication_is_disabled() {
 
 /// Verify that equivalent schemes and SP separators authenticate without changing token bytes.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn bearer_authentication_obeys_http_grammar_and_challenges_failures() {
     let app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,

@@ -9,7 +9,6 @@ use crate::common::{TestApp, TestAppOptions};
 
 /// Verify that a known mutation target is authorized before body errors are reported.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn scoped_mutations_authorize_targets_before_reporting_bad_values() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -124,7 +123,6 @@ async fn scoped_mutations_authorize_targets_before_reporting_bad_values() {
 
 /// Verify that parent nameservers can be set with DNSSEC manage permission while other zone fields require zone update.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_parent_nameserver_updates_require_dnssec_manage() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -201,7 +199,6 @@ async fn zone_parent_nameserver_updates_require_dnssec_manage() {
 /// Verify that signed listings preserve per-zone grants and paging across both
 /// record planes, including matching signatures under a name-only grant.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn signed_record_listing_preserves_scoped_grants_and_pagination() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -307,7 +304,6 @@ async fn signed_record_listing_preserves_scoped_grants_and_pagination() {
 
 /// Verify that roles and grants can be managed over HTTP, and that both are guarded.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn role_grants_support_create_list_and_revoke() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -487,7 +483,6 @@ async fn role_grants_support_create_list_and_revoke() {
 /// Verify that a role's tokens and keys are listed by role, counted on the
 /// role, and named when they keep it from being deleted.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn role_credentials_report_names_and_counts() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -603,7 +598,6 @@ async fn role_credentials_report_names_and_counts() {
 
 /// Verify that tokens self grants lists the grants of the bearer's role.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tokens_self_grants_lists_the_bearers_role_grants() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -678,7 +672,6 @@ fn record_body(zone_name: &str, name: &str, record_type: &str, value: &str) -> V
 
 /// Verify that scoped token without grants sees nothing.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn scoped_token_hides_zones_when_grants_are_absent() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -713,7 +706,6 @@ async fn scoped_token_hides_zones_when_grants_are_absent() {
 
 /// Verify that hidden and absent zones read alike whatever the spelling.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_lookup_hides_existence_across_name_spellings() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -774,7 +766,6 @@ async fn zone_lookup_hides_existence_across_name_spellings() {
 
 /// Verify that a narrowed grant reads only what it may write.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn narrowed_grant_reads_only_matching_records() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -884,7 +875,6 @@ async fn narrowed_grant_reads_only_matching_records() {
 
 /// Verify that a grants pattern and types narrow the count too.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_count_respects_grant_patterns_and_types() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -1014,7 +1004,6 @@ async fn record_count_respects_grant_patterns_and_types() {
 
 /// Verify that scoped token sees and writes only granted zones.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn scoped_token_sees_and_writes_only_granted_zones() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -1191,7 +1180,6 @@ async fn scoped_token_sees_and_writes_only_granted_zones() {
 
 /// Verify that role grants enforce name patterns and types.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn role_grants_enforce_name_patterns_and_types() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -1267,7 +1255,6 @@ async fn role_grants_enforce_name_patterns_and_types() {
 /// Verify that a delete filter outside the grant is refused whether or not
 /// it matches a record, and that such a record reads as absent by id.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_delete_rejects_out_of_grant_filter_even_without_matches() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -1352,7 +1339,6 @@ async fn record_delete_rejects_out_of_grant_filter_even_without_matches() {
 
 /// Verify that ungranted bulk is refused before it can probe the zone.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_bulk_rejects_ungranted_request_before_zone_lookup() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -1407,7 +1393,6 @@ async fn record_bulk_rejects_ungranted_request_before_zone_lookup() {
 /// Verify that zone authorization rejects an ungranted batch even when
 /// unparseable names leave the per-record check with no write targets.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_bulk_rejects_ungranted_request_before_name_validation() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -1445,7 +1430,6 @@ async fn record_bulk_rejects_ungranted_request_before_name_validation() {
 /// Verify that a delete filter's unparsable name answers the same for an
 /// ungranted zone as for a missing one, so the error cannot probe existence.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_delete_rejects_bad_name_alike_for_ungranted_and_missing_zones() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -1475,7 +1459,6 @@ async fn record_delete_rejects_bad_name_alike_for_ungranted_and_missing_zones() 
 
 /// Verify that a `record:read` grant reads the zone but cannot change it.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_read_grant_allows_zone_read_without_write() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -1549,7 +1532,6 @@ async fn record_read_grant_allows_zone_read_without_write() {
 /// Verify that `/permissions` reports a role's all-zones actions and, per
 /// zone, what its zone-scoped grants add, with the whole-zone record actions.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn permissions_report_what_each_zone_allows() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -1650,7 +1632,6 @@ async fn permissions_report_what_each_zone_allows() {
 /// Verify that the listing SQL and the per-record check agree on what each
 /// grant reaches, on whichever backend the suite runs against.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn listings_and_lookups_agree_on_what_each_grant_reaches() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -1774,7 +1755,6 @@ async fn listings_and_lookups_agree_on_what_each_grant_reaches() {
 /// Verify that a grant without `record:read` still finds, by id, the records
 /// its write actions cover, and nothing else.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn write_only_grant_changes_matching_records() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -1957,7 +1937,6 @@ async fn write_only_grant_changes_matching_records() {
 /// Verify that no response or refusal a restricted role gets, on any record,
 /// zone, version, import or ExternalDNS route, carries a record it cannot read.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn responses_hide_records_outside_read_grants() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -2307,7 +2286,6 @@ async fn responses_hide_records_outside_read_grants() {
 
 /// Verify that all-zone record permissions are checked before fetching a new zone; `zone:create` alone is insufficient.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_checks_record_permissions_before_fetching() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -2386,7 +2364,6 @@ async fn zone_import_checks_record_permissions_before_fetching() {
 /// Verify that renaming a zone needs `zone:create`, so a zone-scoped
 /// `zone:update` cannot probe other zones' names through rename conflicts.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_rename_requires_zone_create() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -2475,7 +2452,6 @@ async fn zone_rename_requires_zone_create() {
 
 /// Verify that revocation or token deletion during a slow import is enforced when its transaction begins.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_rejects_credential_revoked_during_transfer() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,

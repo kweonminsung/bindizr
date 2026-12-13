@@ -5,7 +5,6 @@ use crate::common::{TestApp, TestAppOptions};
 
 /// Verify that zone versions can be listed and retrieved.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_versions_support_list_and_get() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -115,7 +114,6 @@ async fn zone_versions_support_list_and_get() {
 
 /// Verify that zone versions diff reports the records between two serials.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_versions_diff_reports_the_records_between_two_serials() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -177,7 +175,6 @@ async fn zone_versions_diff_reports_the_records_between_two_serials() {
 
 /// Verify that rollback previews match the applied changes.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_rollback_previews_changes_before_apply() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -290,7 +287,6 @@ async fn zone_rollback_previews_changes_before_apply() {
 
 /// Verify that zone rollback restores a delegation NS and DS together.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_rollback_restores_a_delegation_ns_and_ds_together() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -363,7 +359,6 @@ async fn zone_rollback_restores_a_delegation_ns_and_ds_together() {
 
 /// Verify that zone rollback rejects bad serials.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_rollback_rejects_bad_serials() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -402,7 +397,6 @@ async fn zone_rollback_rejects_bad_serials() {
 
 /// Verify that the request path is recorded separately from the credential and both are preserved in history.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_versions_record_who_made_each_change() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -475,7 +469,6 @@ async fn zone_versions_record_who_made_each_change() {
 
 /// Verify that authentication-disabled API writes and socket commands keep distinct sources.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_versions_distinguish_unauthenticated_api_from_socket() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -503,7 +496,6 @@ async fn zone_versions_distinguish_unauthenticated_api_from_socket() {
 /// Verify that version and listing serials outside the unsigned 32-bit DNS range are rejected
 /// before database access (RFC 1035, Section 3.3.13).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_versions_reject_serials_outside_wire_range() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -547,7 +539,6 @@ async fn zone_versions_reject_serials_outside_wire_range() {
 /// Verify that versions, reverse replay and new serials remain ordered when MAX advances
 /// past zero, which the increment skips (RFC 2136, Section 7.11).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn history_and_rollback_cross_the_serial_wrap() {
     let app = TestApp::start_local().await;
     let zone_name = app.zone_name("serial-wrap.example");
@@ -617,7 +608,6 @@ async fn history_and_rollback_cross_the_serial_wrap() {
 
 /// Verify that a rollback keeps every restored record inside the wire limit.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_rollback_enforces_restored_record_wire_length_limit() {
     let app = TestApp::start().await;
     let (status, _) = app

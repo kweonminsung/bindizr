@@ -5,7 +5,6 @@ use crate::common::{TestApp, TestAppOptions};
 
 /// Verify that SOA minimum bounds stay aligned across the live schema and zone writes.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn minimum_ttl_schema_matches_zone_write_boundaries() {
     let app = TestApp::start_with_options(TestAppOptions {
         openapi_enabled: true,
@@ -85,7 +84,6 @@ async fn minimum_ttl_schema_matches_zone_write_boundaries() {
 
 /// Verify that the unauthenticated API description is disabled by default.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn openapi_omits_document_when_disabled() {
     let app = TestApp::start_local().await;
 
@@ -98,7 +96,6 @@ async fn openapi_omits_document_when_disabled() {
 
 /// Verify that enabled JSON and YAML API descriptions need no token.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn openapi_serves_documents_without_token_when_enabled() {
     let app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -249,7 +246,6 @@ async fn openapi_serves_documents_without_token_when_enabled() {
 
 /// Verify that documented page limits stay aligned with the API's accepted query values.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn pagination_limits_match_the_openapi_contract() {
     let app = TestApp::start_with_options(TestAppOptions {
         openapi_enabled: true,

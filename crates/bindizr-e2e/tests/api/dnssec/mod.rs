@@ -9,7 +9,6 @@ use crate::common::{TestApp, TestAppOptions};
 
 /// Verify that DNSSEC can be enabled, reported, re-signed, and disabled.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_supports_enable_sign_and_disable_lifecycle() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -263,7 +262,6 @@ async fn dnssec_supports_enable_sign_and_disable_lifecycle() {
 
 /// Verify that DNSSEC can be enabled with NSEC3 and separate key roles.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_enable_supports_nsec3_with_split_keys() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -359,7 +357,6 @@ async fn dnssec_enable_supports_nsec3_with_split_keys() {
 
 /// Verify that DNSSEC enable requires `dnssec:manage`.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_enable_requires_dnssec_manage() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,

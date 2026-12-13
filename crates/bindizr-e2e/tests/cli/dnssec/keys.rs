@@ -58,7 +58,6 @@ async fn write_exported_pairs(app: &TestApp, zone_name: &str, dir: &Path) -> Vec
 
 /// Verify that the CLI exports and imports DNSSEC keys.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_dnssec_keys_round_trip_export_and_import() {
     let app = TestApp::start_local().await;
     let zone_name = app.zone_name("dnssec-keys.example");
@@ -180,7 +179,6 @@ async fn zone_dnssec_keys_round_trip_export_and_import() {
 
 /// Verify that zone DNSSEC split key import restores both roles.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_dnssec_split_key_import_restores_both_roles() {
     let app = TestApp::start_local().await;
     let zone_name = app.zone_name("dnssec-split.example");
@@ -315,7 +313,6 @@ async fn zone_dnssec_split_key_import_restores_both_roles() {
 
 /// Verify that a zone exported mid rollover imports still mid rollover.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_dnssec_key_import_preserves_rollover_state() {
     let app = TestApp::start_local().await;
     let zone_name = app.zone_name("dnssec-rolling.example");
