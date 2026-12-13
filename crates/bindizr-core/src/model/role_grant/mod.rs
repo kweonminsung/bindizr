@@ -232,7 +232,7 @@ impl TryFrom<String> for ActionSet {
         value
             .split(',')
             .filter(|action| !action.is_empty())
-            .map(str::parse)
+            .map(str::parse::<Action>)
             .collect()
     }
 }

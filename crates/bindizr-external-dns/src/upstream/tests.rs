@@ -11,7 +11,9 @@ async fn client_diagnostics_omit_request_url_and_token() {
     let addr = listener.local_addr().unwrap();
     drop(listener);
     let client = UpstreamClient::new(
-        format!("http://{addr}/dummy-path-secret").parse().unwrap(),
+        format!("http://{addr}/dummy-path-secret")
+            .parse::<BindizrUrl>()
+            .unwrap(),
         Some("dummy-api-token".to_string().into()),
         2,
         None,

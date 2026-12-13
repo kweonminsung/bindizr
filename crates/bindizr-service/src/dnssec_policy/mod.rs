@@ -5,7 +5,7 @@
 use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult};
 use bindizr_core::model::dnssec_key::DnssecAlgorithm;
 use bindizr_core::model::dnssec_policy::{
-    DEFAULT_DNSSEC_POLICY_NAME, Days, DnssecDenial, DnssecPolicy, PolicyId,
+    DEFAULT_DNSSEC_POLICY_NAME, Days, DnssecDenial, DnssecKeyLayout, DnssecPolicy, PolicyId,
 };
 use bindizr_core::model::role_grant::Action;
 use bindizr_db::LockLevel;
@@ -51,7 +51,7 @@ pub async fn create(
     };
     let key_layout = request
         .key_layout
-        .parse()
+        .parse::<DnssecKeyLayout>()
         .map_err(ServiceError::invalid_input)?;
     let signature_validity_days = request.signature_validity_days.unwrap_or(14);
     let signature_refresh_days = request.signature_refresh_days.unwrap_or(5);

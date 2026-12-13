@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 use super::*;
+use crate::config::BindizrUrl;
 
 /// One request the mock bindizr server saw: path, Authorization header, body.
 type RecordedRequest = (String, Option<String>, String);
@@ -130,7 +131,9 @@ fn ok_mock_bodies() -> ((u16, Value), (u16, Value), (u16, Value)) {
 /// Start a webhook adapter connected to the test upstream.
 async fn spawn_adapter(upstream_addr: SocketAddr, token: Option<&str>) -> String {
     let upstream = UpstreamClient::new(
-        format!("http://{upstream_addr}").parse().unwrap(),
+        format!("http://{upstream_addr}")
+            .parse::<BindizrUrl>()
+            .unwrap(),
         token.map(|token| token.to_string().into()),
         2,
         None,
@@ -541,7 +544,9 @@ async fn healthz_reflects_bindizr_reachability() {
 
     let mock = spawn_mock(domains, records, changes).await;
 
-    let base_url = format!("http://{}", mock.addr).parse().unwrap();
+    let base_url = format!("http://{}", mock.addr)
+        .parse::<BindizrUrl>()
+        .unwrap();
     let upstream = UpstreamClient::new(base_url, None, 2, None).unwrap();
     let state = Arc::new(AppState {
         upstream,
@@ -576,7 +581,9 @@ async fn healthz_reports_unready_without_manageable_names() {
 
     let mock = spawn_mock((200, json!({ "domains": [] })), records, changes).await;
 
-    let base_url = format!("http://{}", mock.addr).parse().unwrap();
+    let base_url = format!("http://{}", mock.addr)
+        .parse::<BindizrUrl>()
+        .unwrap();
     let upstream = UpstreamClient::new(base_url, None, 2, None).unwrap();
     let state = Arc::new(AppState {
         upstream,

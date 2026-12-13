@@ -39,7 +39,9 @@ impl AddressTarget {
             let port = if suffix.is_empty() {
                 Some(default_port)
             } else {
-                suffix.strip_prefix(':').and_then(|port| port.parse().ok())
+                suffix
+                    .strip_prefix(':')
+                    .and_then(|port| port.parse::<u16>().ok())
             };
             if let Some(port) = port {
                 return Self::Socket(SocketAddr::new(ip, port));
@@ -59,7 +61,7 @@ impl AddressTarget {
         };
 
         // A numeric host can become a socket address after normalization.
-        match host_port.parse() {
+        match host_port.parse::<SocketAddr>() {
             Ok(addr) => Self::Socket(addr),
             Err(_) => Self::HostPort(host_port),
         }

@@ -35,37 +35,37 @@ impl ExternalDnsAdapter {
             .arg(token);
 
         let mut adapter = TestProcess::spawn(&mut command).expect("start bindizr-external-dns");
-        let (webhook, health) = adapter
+        let (webhook_addr, health_addr) = adapter
             .wait_for_startup(|adapter| listener_addresses(&adapter.diagnostics().ok()?))
             .await
             .unwrap_or_else(|error| panic!("bindizr-external-dns startup failed: {error}"));
 
         Self {
             _process: adapter,
-            base_url: format!("http://{webhook}"),
-            health_url: format!("http://{health}"),
+            base_url: format!("http://{webhook_addr}"),
+            health_url: format!("http://{health_addr}"),
         }
     }
 }
 
 /// Read the listener addresses announced by the fixture's own process.
 fn listener_addresses(log: &str) -> Option<(SocketAddr, SocketAddr)> {
-    let webhook = log.lines().find_map(|line| {
+    let webhook_addr = log.lines().find_map(|line| {
         line.split_once("ExternalDNS webhook listening on http://")?
             .1
             .split_once(' ')?
             .0
-            .parse()
+            .parse::<SocketAddr>()
             .ok()
     })?;
-    let health = log.lines().find_map(|line| {
+    let health_addr = log.lines().find_map(|line| {
         line.split_once("Health endpoint listening on http://")?
             .1
             .strip_suffix("/healthz")?
-            .parse()
+            .parse::<SocketAddr>()
             .ok()
     })?;
-    Some((webhook, health))
+    Some((webhook_addr, health_addr))
 }
 
 /// Grant the test token access to a zone.

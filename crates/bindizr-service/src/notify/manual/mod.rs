@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use bindizr_core::dns::name::ZoneName;
-use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult};
+use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult, ActivityTarget};
 use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::secondary::Secondary;
 use bindizr_db::LockLevel;
@@ -75,7 +75,7 @@ pub async fn send(
             ActivityResult::Succeeded,
             match target.zones {
                 NotifyScope::One(zone_name) => zone::activity_target(zone_name),
-                NotifyScope::All => Default::default(),
+                NotifyScope::All => ActivityTarget::default(),
             },
             caller.change_origin(),
         )

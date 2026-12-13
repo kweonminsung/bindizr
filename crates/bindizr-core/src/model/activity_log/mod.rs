@@ -133,7 +133,7 @@ impl TryFrom<String> for ActivityOperation {
 
     /// Parse the operation from its stored name.
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        value.parse()
+        value.parse::<Self>()
     }
 }
 
@@ -198,7 +198,7 @@ impl TryFrom<String> for ActivityResult {
 
     /// Parse the result from its stored name.
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        value.parse()
+        value.parse::<Self>()
     }
 }
 

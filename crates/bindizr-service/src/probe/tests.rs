@@ -1,3 +1,4 @@
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use std::{io, ptr};
@@ -240,7 +241,7 @@ async fn diagnostic_reuses_resolved_target_after_secondary_changes() {
     .await;
     assert_eq!(
         next.addresses.unwrap(),
-        vec!["127.0.0.1:2".parse().unwrap()]
+        vec!["127.0.0.1:2".parse::<SocketAddr>().unwrap()]
     );
 }
 

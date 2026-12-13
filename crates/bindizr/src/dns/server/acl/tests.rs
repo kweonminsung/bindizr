@@ -77,12 +77,9 @@ async fn hostname_entries_reuse_cached_resolutions() {
 fn acl_cache_applies_resolution_lifetime_on_create_and_refresh() {
     let now = Instant::now();
     let key = "bind9.example:53".to_string();
-    let addr = "192.0.2.10".parse().unwrap();
+    let ip = "192.0.2.10".parse::<IpAddr>().unwrap();
 
-    for (addrs, ttl) in [
-        (vec![addr], RESOLVED_TTL),
-        (Vec::new(), RESOLVE_FAILURE_TTL),
-    ] {
+    for (addrs, ttl) in [(vec![ip], RESOLVED_TTL), (Vec::new(), RESOLVE_FAILURE_TTL)] {
         assert_eq!(
             AddressExpiry.expire_after_create(&key, &addrs, now),
             Some(ttl)
