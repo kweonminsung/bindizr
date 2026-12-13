@@ -55,7 +55,7 @@ openssl = "0.10.82"
 prometheus = { version = "0.14", default-features = false }
 rand = "0.10.5"
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
-aws-lc-rs = { version = "1.18.1", default-features = false, features = ["aws-lc-sys"] }
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-sys"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 # Use the same TLS provider for listeners, HTTP clients, and database connections.
 rustls = "0.23.49"
