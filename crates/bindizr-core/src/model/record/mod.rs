@@ -575,15 +575,15 @@ impl From<RecordType> for Rtype {
 
 impl Ord for RecordType {
     /// Preserve mnemonic ordering in record lists and diffs.
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.as_str().cmp(other.as_str())
+    fn cmp(&self, other_record_type: &Self) -> Ordering {
+        self.as_str().cmp(other_record_type.as_str())
     }
 }
 
 impl PartialOrd for RecordType {
     /// Compare record types by their canonical mnemonic.
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
+    fn partial_cmp(&self, other_record_type: &Self) -> Option<Ordering> {
+        Some(self.cmp(other_record_type))
     }
 }
 

@@ -17,6 +17,6 @@ pub use get::{get_by_name, list, list_enabled};
 pub(crate) use get::{lookup_by_name, lookup_response};
 pub(crate) use notify::{find_notify_signing_key, find_notify_tsig_key};
 pub(crate) use target::{SecondaryTarget, resolve_enabled};
-pub(crate) use transfers::summarize_transfers_by_clients;
+pub(crate) use transfers::summarize_transfers_by_client_ips;
 pub use update::update;
 pub(crate) use validation::{normalize_address, normalize_name};

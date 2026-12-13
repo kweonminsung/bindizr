@@ -277,13 +277,13 @@ impl Config {
             ("api", api, "dns.tls", dns_tls, dns_tls_on),
         ];
 
-        for (first, (first_addr, port), second, (second_addr, second_port), checked) in pairs {
+        for (first, (first_ip, port), second, (second_ip, second_port), checked) in pairs {
             // An unspecified address covers every other, so the port alone collides.
             if checked
                 && port == second_port
-                && (first_addr == second_addr
-                    || first_addr.is_unspecified()
-                    || second_addr.is_unspecified())
+                && (first_ip == second_ip
+                    || first_ip.is_unspecified()
+                    || second_ip.is_unspecified())
             {
                 return Err(ConfigError::SharedPort {
                     first,

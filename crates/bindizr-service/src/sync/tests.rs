@@ -46,7 +46,7 @@ fn observation_confirms_failures_across_slow_rounds() {
         assert_eq!(sample.consecutive_failures, number);
         assert_eq!(
             is_persistent(&sample, sample.first_abnormal_at.unwrap(), &config),
-            number == 3,
+            number == 3
         );
         previous = Some(sample);
     }

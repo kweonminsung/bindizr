@@ -79,13 +79,13 @@ fn acl_cache_applies_resolution_lifetime_on_create_and_refresh() {
     let key = "bind9.example:53".to_string();
     let ip = "192.0.2.10".parse::<IpAddr>().unwrap();
 
-    for (addrs, ttl) in [(vec![ip], RESOLVED_TTL), (Vec::new(), RESOLVE_FAILURE_TTL)] {
+    for (ips, ttl) in [(vec![ip], RESOLVED_TTL), (Vec::new(), RESOLVE_FAILURE_TTL)] {
         assert_eq!(
-            AddressExpiry.expire_after_create(&key, &addrs, now),
+            AddressExpiry.expire_after_create(&key, &ips, now),
             Some(ttl)
         );
         assert_eq!(
-            AddressExpiry.expire_after_update(&key, &addrs, now, Some(Duration::ZERO)),
+            AddressExpiry.expire_after_update(&key, &ips, now, Some(Duration::ZERO)),
             Some(ttl)
         );
     }

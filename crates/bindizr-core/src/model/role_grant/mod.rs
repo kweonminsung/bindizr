@@ -286,7 +286,7 @@ impl RoleZoneScope {
     pub fn covers(self, zone_id: ZoneId) -> bool {
         match self {
             Self::All => true,
-            Self::Zone(scoped) => scoped == zone_id,
+            Self::Zone(scoped_zone_id) => scoped_zone_id == zone_id,
         }
     }
 }

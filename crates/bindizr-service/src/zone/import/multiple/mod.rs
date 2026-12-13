@@ -166,19 +166,19 @@ pub async fn import_many(
 }
 
 /// Normalize the zones a bulk import names, in request order without repeats.
-fn normalize_zone_names(names: &[String]) -> Result<Vec<ZoneName>, ServiceError> {
-    if names.is_empty() {
+fn normalize_zone_names(input_zone_names: &[String]) -> Result<Vec<ZoneName>, ServiceError> {
+    if input_zone_names.is_empty() {
         return Err(ServiceError::invalid_input(
             "zone_names must name at least one zone",
         ));
     }
 
-    let mut zone_names: Vec<ZoneName> = Vec::with_capacity(names.len());
-    let mut seen: HashSet<ZoneName> = HashSet::with_capacity(names.len());
+    let mut zone_names: Vec<ZoneName> = Vec::with_capacity(input_zone_names.len());
+    let mut seen_zone_names: HashSet<ZoneName> = HashSet::with_capacity(input_zone_names.len());
 
-    for name in names {
-        let zone_name = zone::normalize_name(name)?;
-        if seen.insert(zone_name.clone()) {
+    for input_zone_name in input_zone_names {
+        let zone_name = zone::normalize_name(input_zone_name)?;
+        if seen_zone_names.insert(zone_name.clone()) {
             zone_names.push(zone_name);
         }
     }

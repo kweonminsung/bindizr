@@ -4,9 +4,10 @@ use crate::error::ErrorCode;
 /// Verify that zone names normalize and deduplicate in request order.
 #[test]
 fn normalize_zone_names_canonicalizes_and_drops_repeats() {
-    let names = ["Example.COM.", "example.net", " example.com", "example.net"].map(str::to_string);
+    let input_zone_names =
+        ["Example.COM.", "example.net", " example.com", "example.net"].map(str::to_string);
 
-    let zone_names = normalize_zone_names(&names).unwrap();
+    let zone_names = normalize_zone_names(&input_zone_names).unwrap();
 
     assert_eq!(
         zone_names,

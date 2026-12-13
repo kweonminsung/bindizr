@@ -52,9 +52,9 @@ impl RecordOperation {
     /// Return the owner name targeted by this update operation.
     pub(crate) fn name(&self) -> &OwnerName {
         match self {
-            Self::AddRecord { name, .. }
-            | Self::DeleteRecordSet { name, .. }
-            | Self::DeleteRecord { name, .. } => name,
+            Self::AddRecord { name: owner, .. }
+            | Self::DeleteRecordSet { name: owner, .. }
+            | Self::DeleteRecord { name: owner, .. } => owner,
         }
     }
 

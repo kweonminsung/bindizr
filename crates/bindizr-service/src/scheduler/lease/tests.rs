@@ -229,7 +229,7 @@ async fn sqlite_heartbeat_defers_during_its_own_write() {
             .await
             .unwrap()
             .unwrap(),
-        LeaseRenewal::Contended,
+        LeaseRenewal::Contended
     );
     let committed = tx.finish(Ok(())).await.unwrap();
     assert_eq!(committed, Some(()));

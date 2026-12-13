@@ -7,21 +7,21 @@ use super::*;
 
 /// Exchange datagrams through connected clients, which accept replies only
 /// from the address and port they queried.
-async fn exchange(bind_ip: IpAddr, destinations: &[IpAddr]) {
+async fn exchange(bind_ip: IpAddr, destination_ips: &[IpAddr]) {
     let socket = net::UdpSocket::bind((bind_ip, 0)).await.unwrap();
     let port = socket.local_addr().unwrap().port();
     let socket = Arc::new(UdpSocket::new(socket).unwrap());
     let mut clients = Vec::new();
 
-    for (index, destination) in destinations.iter().enumerate() {
-        let client_ip = if destination.is_ipv4() {
+    for (index, destination_ip) in destination_ips.iter().enumerate() {
+        let client_ip = if destination_ip.is_ipv4() {
             IpAddr::V4(Ipv4Addr::LOCALHOST)
         } else {
             IpAddr::V6(Ipv6Addr::LOCALHOST)
         };
 
         let client = net::UdpSocket::bind((client_ip, 0)).await.unwrap();
-        client.connect((*destination, port)).await.unwrap();
+        client.connect((*destination_ip, port)).await.unwrap();
         client.send(&[u8::try_from(index).unwrap()]).await.unwrap();
 
         clients.push(client);
@@ -29,7 +29,7 @@ async fn exchange(bind_ip: IpAddr, destinations: &[IpAddr]) {
 
     let mut received = Vec::new();
 
-    for _ in destinations {
+    for _ in destination_ips {
         let mut buffer = [0; 128];
 
         let (len, target) = time::timeout(Duration::from_secs(2), socket.recv_from(&mut buffer))
@@ -39,7 +39,7 @@ async fn exchange(bind_ip: IpAddr, destinations: &[IpAddr]) {
 
         let index = usize::from(buffer[0]);
 
-        assert_eq!(target.local_ip.to_canonical(), destinations[index]);
+        assert_eq!(target.local_ip.to_canonical(), destination_ips[index]);
         assert_eq!(
             target.client_addr.ip(),
             clients[index].local_addr().unwrap().ip()
@@ -73,7 +73,7 @@ async fn exchange(bind_ip: IpAddr, destinations: &[IpAddr]) {
             .unwrap()
             .unwrap();
 
-        assert_eq!(peer, SocketAddr::new(destinations[index], port));
+        assert_eq!(peer, SocketAddr::new(destination_ips[index], port));
         assert_eq!(&buffer[..len], &[u8::try_from(index).unwrap()]);
     }
 }

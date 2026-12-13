@@ -42,19 +42,19 @@ pub(crate) async fn list_due_promotions(
         Utc::now(),
     )
     .await?;
-    let mut zsks = Vec::new();
-    let mut sep_keys = Vec::new();
+    let mut zsk_zone_ids = Vec::new();
+    let mut sep_key_zone_ids = Vec::new();
     for key in keys {
         if key.role == DnssecKeyRole::Zsk {
-            zsks.push(key.zone_id);
+            zsk_zone_ids.push(key.zone_id);
         } else if key.role.is_sep() {
-            sep_keys.push(key.zone_id);
+            sep_key_zone_ids.push(key.zone_id);
         }
     }
     // The query orders by zone ID.
-    zsks.dedup();
-    sep_keys.dedup();
-    Ok((zsks, sep_keys))
+    zsk_zone_ids.dedup();
+    sep_key_zone_ids.dedup();
+    Ok((zsk_zone_ids, sep_key_zone_ids))
 }
 
 /// List zones whose retired keys have reached the end of hold-down.

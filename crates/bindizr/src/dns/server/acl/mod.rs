@@ -33,11 +33,11 @@ impl Expiry<String, Vec<IpAddr>> for AddressExpiry {
     fn expire_after_create(
         &self,
         _key: &String,
-        addrs: &Vec<IpAddr>,
+        ips: &Vec<IpAddr>,
         _created_at: Instant,
     ) -> Option<Duration> {
         // A successful lookup always has at least one address.
-        Some(if addrs.is_empty() {
+        Some(if ips.is_empty() {
             RESOLVE_FAILURE_TTL
         } else {
             RESOLVED_TTL
@@ -48,11 +48,11 @@ impl Expiry<String, Vec<IpAddr>> for AddressExpiry {
     fn expire_after_update(
         &self,
         key: &String,
-        addrs: &Vec<IpAddr>,
+        ips: &Vec<IpAddr>,
         updated_at: Instant,
         _duration_until_expiry: Option<Duration>,
     ) -> Option<Duration> {
-        self.expire_after_create(key, addrs, updated_at)
+        self.expire_after_create(key, ips, updated_at)
     }
 }
 
@@ -116,7 +116,7 @@ async fn matches_client_address<'a>(
             continue;
         };
 
-        let addrs = cache
+        let ips = cache
             .entries
             .get_with_by_ref(host_port.as_str(), async {
                 match dns_client::resolve_address_entry(address, RESOLVE_TIMEOUT).await {
@@ -129,7 +129,7 @@ async fn matches_client_address<'a>(
             })
             .await;
 
-        if addrs.contains(&client_ip) {
+        if ips.contains(&client_ip) {
             return true;
         }
     }

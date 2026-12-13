@@ -53,7 +53,7 @@ pub async fn check(
         Err(error) => (Vec::new(), Some(error.to_string())),
     };
     let catalog = probe::probe_target(cx, &catalog_zone_name, &target, catalog_serial).await?;
-    let transfers = secondary::summarize_transfers_by_clients(cx, &target.client_ips()).await?;
+    let transfers = secondary::summarize_transfers_by_client_ips(cx, &target.client_ips()).await?;
     let secondary_response = secondary::lookup_response(cx, &target.secondary).await?;
 
     // Last, once every read has succeeded: a failed report must not follow a NOTIFY it hides.
@@ -107,7 +107,7 @@ pub async fn check_enabled(
     let mut transfers = Vec::new();
     for target in &targets {
         transfers.push(SecondaryTransferSummaryResponse {
-            summary: secondary::summarize_transfers_by_clients(cx, &target.client_ips()).await?,
+            summary: secondary::summarize_transfers_by_client_ips(cx, &target.client_ips()).await?,
             secondary_name: target.secondary.name.clone(),
             address: target.secondary.address.to_string(),
         });
