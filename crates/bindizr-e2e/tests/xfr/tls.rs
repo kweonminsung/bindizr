@@ -3,6 +3,7 @@
 
 use std::io;
 
+use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use domain::base::iana::{Class, ExtendedErrorCode, Opcode, OptRcode, Rcode, Rtype, TsigRcode};
 use domain::base::message_builder::AdditionalBuilder;
 use domain::base::opt::exterr::ExtendedError;
@@ -11,7 +12,6 @@ use domain::rdata::tsig::{Time48, Tsig};
 use domain::rdata::{Dnskey, Rrsig, Soa};
 use domain::tsig::{Algorithm, ClientSequence, ClientTransaction, Key};
 use reqwest::{Method, StatusCode};
-use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use rustls::version;
 use serde_json::json;
 
@@ -63,7 +63,6 @@ fn exchange_signed_boundary_transfer<S: io::Read + io::Write>(
 
 /// Verify that maximum storable RDATA fits SHA-512-signed EDNS AXFR over TCP and TLS.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn maximum_record_value_transfers_with_signed_edns_and_long_names() {
     let app = xot_app().await;
     app.create_secondary("boundary-loopback", "127.0.0.1:9")
@@ -185,7 +184,6 @@ async fn maximum_record_value_transfers_with_signed_edns_and_long_names() {
 
 /// Verify that SOA replies carry verifiable RRSIGs only with DO and that IXFR stays SOA-only.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn soa_queries_return_current_signatures_when_dnssec_is_requested() {
     use domain::base::ToName;
     use domain::base::rdata::ComposeRecordData;
@@ -365,7 +363,6 @@ async fn soa_queries_return_current_signatures_when_dnssec_is_requested() {
 
 /// Verify that TLS requires both key and address authorization while plain accepts either.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tls_transfer_requires_key_and_registered_address() {
     let app = xot_app().await;
     let zone = app.create_test_zone().await;
@@ -434,7 +431,6 @@ async fn tls_transfer_requires_key_and_registered_address() {
 
 /// Verify that IXFR serial policy applies over TLS after both transfer gates pass.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn ixfr_serial_policy_requires_a_key_and_registered_address() {
     let app = xot_app().await;
     let zone = app.create_test_zone().await;
@@ -501,7 +497,6 @@ async fn ixfr_serial_policy_requires_a_key_and_registered_address() {
 
 /// Verify that DO is echoed in signed TLS responses, including REFUSED and BADVERS.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tls_response_preserves_edns_dnssec_ok() {
     let app = xot_app().await;
     app.create_secondary("loopback", "127.0.0.1").await;
@@ -538,7 +533,6 @@ async fn tls_response_preserves_edns_dnssec_ok() {
 
 /// Verify that stale TLS queries receive an authenticated BADTIME with OPT.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn badtime_tls_responses_preserve_edns_and_verify() {
     let app = xot_app().await;
     app.create_secondary("loopback", "127.0.0.1").await;
@@ -587,7 +581,6 @@ async fn badtime_tls_responses_preserve_edns_and_verify() {
 
 /// Verify that truncated TLS queries are authenticated before time and length policy applies.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn truncated_tls_queries_follow_tsig_validation_order() {
     let app = xot_app().await;
     app.create_secondary("loopback", "127.0.0.1").await;
@@ -657,7 +650,6 @@ async fn truncated_tls_queries_follow_tsig_validation_order() {
 
 /// Verify that multi-question queries over TLS receive signed FORMERR responses.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn multi_question_queries_receive_signed_formerr() {
     let app = xot_app().await;
     let zone = app.create_test_zone().await;
@@ -698,7 +690,6 @@ async fn multi_question_queries_receive_signed_formerr() {
 /// Verify that `tls_required` refuses plain transfers while allowing SOA and TLS (RFC 9103,
 /// Section 11).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tls_required_rejects_a_transfer_over_plain_tcp() {
     let app = TestApp::start_with_options(TestAppOptions {
         dns_tls: true,
@@ -753,7 +744,6 @@ async fn tls_required_rejects_a_transfer_over_plain_tcp() {
 
 /// Verify that `config reload` serves renewed certificates without a restart.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn config_reload_replaces_dns_tls_certificate() {
     let app = xot_app().await;
     let zone = app.create_test_zone().await;
@@ -810,7 +800,6 @@ async fn config_reload_replaces_dns_tls_certificate() {
 
 /// Verify that TLS 1.2 and ALPN without "dot" are rejected, including missing ALPN.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tls_handshake_rejects_tls_1_2_and_foreign_alpn() {
     let app = xot_app().await;
     let zone = app.create_test_zone().await;
@@ -841,7 +830,6 @@ async fn tls_handshake_rejects_tls_1_2_and_foreign_alpn() {
 
 /// Verify that unsupported TLS types receive REFUSED/EDE21 (RFC 9103, Section 7.8).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tls_query_returns_not_supported_for_unserved_type() {
     let app = xot_app().await;
     let zone = app.create_test_zone().await;
@@ -885,7 +873,6 @@ async fn tls_query_returns_not_supported_for_unserved_type() {
 
 /// Verify that unsupported NOTIFY is refused before class checks on every transport.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tls_notify_returns_refused_with_not_supported() {
     let app = xot_app().await;
     let zone = app.create_test_zone().await;
@@ -944,7 +931,6 @@ async fn tls_notify_returns_refused_with_not_supported() {
 
 /// Verify that TLS class refusals retain NOTAUTH/EDE20 and TSIG signatures.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tls_supported_queries_reject_foreign_classes() {
     let app = xot_app().await;
     let zone = app.create_test_zone().await;
@@ -986,7 +972,6 @@ async fn tls_supported_queries_reject_foreign_classes() {
 /// Verify that TLS UPDATE is refused and authenticated replies are signed (RFC 9103,
 /// Section 7.8; RFC 8945, Section 5.3).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tls_update_returns_not_supported() {
     let app = xot_app().await;
     let zone = app.create_test_zone().await;
@@ -1042,7 +1027,6 @@ async fn tls_update_returns_not_supported() {
 /// Verify that TLS UPDATE is refused from its header, before a body that no
 /// UPDATE parse accepts is read (RFC 9103, Section 7.8).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tls_update_returns_not_supported_when_body_is_malformed() {
     let app = xot_app().await;
     let zone = app.create_test_zone().await;

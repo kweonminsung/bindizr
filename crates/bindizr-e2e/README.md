@@ -10,8 +10,11 @@ Locally spawned fixtures use the test's configuration, with Bindizr settings fro
 parent environment removed before launch. The harness and its locally spawned fixtures
 connect to loopback listeners directly, even when the host configures an HTTP proxy.
 
+E2E supports single-threaded execution only. Fixtures share the daemon control socket
+and, in Compose mode, the database. Use `--test-threads=1` as shown below.
+
 ```sh
-cargo test -p bindizr-e2e
+cargo test -p bindizr-e2e -- --test-threads=1
 ```
 
 Set `BINDIZR_E2E_VERIFY_DNS=true` to run the tests that start through `TestApp::start()` against
@@ -28,7 +31,7 @@ delete-by-name test checks removal of the selected type explicitly. The DNSSEC p
 `bind9-1` pulls over TLS (XoT) under a TSIG key, and `bind9-2` pulls over plain TCP by address:
 
 ```sh
-BINDIZR_E2E_VERIFY_DNS=true cargo test -p bindizr-e2e
+BINDIZR_E2E_VERIFY_DNS=true cargo test -p bindizr-e2e -- --test-threads=1
 ```
 
 On ARM hosts (e.g. Apple Silicon), additionally set `BINDIZR_E2E_ARM=true` to layer
@@ -36,7 +39,7 @@ On ARM hosts (e.g. Apple Silicon), additionally set `BINDIZR_E2E_ARM=true` to la
 multi-arch `ubuntu/bind9` image so the secondaries run natively instead of under emulation:
 
 ```sh
-BINDIZR_E2E_VERIFY_DNS=true BINDIZR_E2E_ARM=true cargo test -p bindizr-e2e
+BINDIZR_E2E_VERIFY_DNS=true BINDIZR_E2E_ARM=true cargo test -p bindizr-e2e -- --test-threads=1
 ```
 
 The Compose fixtures use IPv4 loopback ports and the local Docker context selected at startup.

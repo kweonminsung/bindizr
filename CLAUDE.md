@@ -78,8 +78,10 @@ cargo clippy --workspace                                  # lint
 cargo +nightly fmt                                        # format
 ```
 
-- Tests run single-threaded: `.cargo/config.toml` sets `RUST_TEST_THREADS=1`.
-  The explicit CI flag provides the same guarantee within each test binary.
+- Tests run single-threaded: `.cargo/config.toml` sets `RUST_TEST_THREADS=1`,
+  and CI passes `--test-threads=1`. E2E supports only this execution mode:
+  fixtures share the daemon control socket and, in Compose mode, the database.
+  The test runner serializes the suite.
   Run workspace test commands sequentially too: separate processes share the
   daemon's Unix-socket paths, which neither setting serializes across commands.
 - Formatting requires nightly for `rustfmt.toml`'s `imports_granularity` and
@@ -959,9 +961,17 @@ contract, not by the system call the library uses internally. Unix-specific
 | DNS UDP packet information and per-datagram reply source selection | `nix` in `dns::udp` only, using `setsockopt`, `recvmsg`, and `sendmsg` |
 
 HTTP servers use `axum` (`axum-server` for HTTPS); the ExternalDNS adapter's
-HTTP client uses `reqwest`. HTTPS, DNS TLS, and database TLS share ring-backed
-`rustls`; `tokio-rustls` connects it to Tokio streams. OpenSSL is needed by
-`domain` for DNSSEC RSA key generation and Ed448.
+HTTP client uses `reqwest`. HTTPS, DNS TLS, and database TLS share `rustls`
+with the `aws-lc-rs` provider; `tokio-rustls` connects it to Tokio streams.
+OpenSSL is needed by `domain` for DNSSEC RSA key generation and Ed448.
+Direct hashing and HMAC use `aws-lc-rs`; `domain` retains its `ring` backend
+for TSIG and DNSSEC.
+
+Follow-up: investigate adding or adopting `aws-lc-rs` support in `domain`.
+Version 0.13.1's TSIG feature requires `ring`, so removing Bindizr's direct
+dependency cannot remove it from the build. Recheck upstream support before
+choosing a fork or replacement. Preserve TSIG MAC truncation and transfer
+chaining, supported DNSSEC algorithms, and BIND key import/export.
 
 Enable dependency features where they are used: core needs SQLx row derives;
 DB owns its drivers, runtime, and TLS. Keep Tokio's features explicit.
@@ -1892,7 +1902,6 @@ Where two spellings mean the same thing, the workspace writes one:
   imports the module under test with `use super::*;`.
 - A test's purpose sentence starts "Verify that …". Within one test file a
   call fails one way: the file's `unwrap()` or its `expect("…")`.
-- Every e2e test carries `#[serial_test::serial(bindizr_e2e)]`.
 - A function's first doc line starts with an imperative verb ("List …",
   "Return …"); a predicate's with "Return whether …", an `as_str` describes
   its canonical text representation without confusing it with numeric DNS wire

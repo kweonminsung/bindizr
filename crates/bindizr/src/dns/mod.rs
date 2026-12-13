@@ -30,6 +30,8 @@ use crate::tls::TlsCertificate;
 /// Why a DNS listener could not come up.
 #[derive(Debug, Error)]
 pub(crate) enum StartDnsError {
+    #[error("failed to configure DNS TLS: {0}")]
+    Tls(#[source] rustls::Error),
     #[error("failed to enable DNS UDP packet information: {0}")]
     UdpPacketInfo(#[source] io::Error),
     /// Names the usual cause when the port is already taken.
@@ -96,7 +98,8 @@ pub(crate) async fn start(
     let tls_listener = match certificate {
         Some(certificate) => {
             let tls_addr = SocketAddr::new(config.dns.listen_addr, config.dns.tls.listen_port);
-            let server_config = tls::build_server_config(certificate);
+            let server_config =
+                tls::build_server_config(certificate).map_err(StartDnsError::Tls)?;
 
             let listener =
                 TcpListener::bind(tls_addr)

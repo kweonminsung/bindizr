@@ -1,11 +1,11 @@
 //! Response signing and the MAC chain carried across transfer messages.
 
+use aws_lc_rs::hmac;
 use domain::base::ToName;
 use domain::base::iana::{Class, TsigRcode};
 use domain::base::message_builder::{AdditionalBuilder, PushError};
 use domain::base::wire::Composer;
 use domain::rdata::tsig::{Time48, Tsig};
-use ring::hmac;
 use thiserror::Error;
 
 use crate::dns::nsupdate::DEFAULT_FUDGE;

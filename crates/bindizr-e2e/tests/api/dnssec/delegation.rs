@@ -17,7 +17,6 @@ fn closed_parent_addr() -> String {
 
 /// Verify that invalid parent response codes or classes cannot remove DNSSEC state.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_disable_rejects_invalid_parent_responses_without_changes() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -105,7 +104,6 @@ async fn dnssec_disable_rejects_invalid_parent_responses_without_changes() {
 
 /// Verify that skipping holddown still requires a parent DS check.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_rollover_advance_checks_the_parent_even_when_the_holddown_is_skipped() {
     let app = TestApp::start_local().await;
 
@@ -246,7 +244,6 @@ async fn dnssec_rollover_advance_checks_the_parent_even_when_the_holddown_is_ski
 
 /// Verify that DNSSEC disable waits for the parent to drop the DS.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_disable_waits_for_the_parent_to_drop_the_ds() {
     let app = TestApp::start_local().await;
 
@@ -360,7 +357,6 @@ async fn dnssec_disable_waits_for_the_parent_to_drop_the_ds() {
 
 /// Verify that DNSSEC disable is refused until the parent can be asked.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_disable_rejects_unreachable_parent() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -467,7 +463,6 @@ async fn dnssec_disable_rejects_unreachable_parent() {
 
 /// Verify that every parent must serve the exact DS before key promotion.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_rollover_advance_requires_the_exact_ds_on_every_parent_server() {
     let app = TestApp::start_local().await;
 
@@ -601,7 +596,6 @@ async fn dnssec_rollover_advance_requires_the_exact_ds_on_every_parent_server() 
 
 /// Verify that SHA-1 DS records computed by a parent are accepted.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_rollover_advance_accepts_the_sha1_ds_a_parent_computed_itself() {
     let app = TestApp::start_local().await;
 
@@ -706,7 +700,6 @@ async fn dnssec_rollover_advance_accepts_the_sha1_ds_a_parent_computed_itself() 
 
 /// Verify that unsupported parent digests remain distinct from missing DS.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_rollover_advance_separates_an_unverifiable_digest_type_from_a_missing_ds() {
     let app = TestApp::start_local().await;
 
@@ -804,7 +797,6 @@ async fn dnssec_rollover_advance_separates_an_unverifiable_digest_type_from_a_mi
 
 /// Verify that one unverifiable parent digest makes the DS check fail.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_check_ds_reports_an_unverifiable_digest_at_any_one_parent_server() {
     let app = TestApp::start_local().await;
 

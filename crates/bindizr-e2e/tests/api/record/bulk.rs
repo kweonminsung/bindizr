@@ -5,7 +5,6 @@ use crate::common::TestApp;
 
 /// Verify that record bulk insert accepts DS ahead of its delegation NS.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_bulk_insert_accepts_ds_ahead_of_its_delegation_ns() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -31,7 +30,6 @@ async fn record_bulk_insert_accepts_ds_ahead_of_its_delegation_ns() {
 
 /// Verify that record bulk dry run rejects a DS without delegation NS.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_bulk_dry_run_rejects_a_ds_without_delegation_ns() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -58,7 +56,6 @@ async fn record_bulk_dry_run_rejects_a_ds_without_delegation_ns() {
 
 /// Verify that record bulk insert is all or nothing.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_bulk_insert_rejects_invalid_batch_atomically() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -93,7 +90,6 @@ async fn record_bulk_insert_rejects_invalid_batch_atomically() {
 
 /// Verify that record bulk insert unknown zone returns not found.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_bulk_insert_returns_not_found_when_zone_is_unknown() {
     let app = TestApp::start().await;
     let missing_zone_name = app.zone_name("missing.example.com");
@@ -112,7 +108,6 @@ async fn record_bulk_insert_returns_not_found_when_zone_is_unknown() {
 
 /// Verify that bulk insertion can be previewed without writes and then applied.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_bulk_insert_previews_changes_before_apply() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;

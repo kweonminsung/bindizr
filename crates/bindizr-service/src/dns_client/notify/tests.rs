@@ -4,6 +4,7 @@ use std::str::FromStr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use aws_lc_rs::hmac;
 use base64::Engine;
 use base64::engine::general_purpose;
 use bindizr_core::dns::message::{Class, Edns, Keepalive, OptRcode, ParsedQuery, Rtype};
@@ -13,7 +14,6 @@ use bindizr_core::dns::{query, tsig};
 use bindizr_core::model::role::RoleId;
 use bindizr_core::model::tsig_key::{TsigAlgorithm, TsigKey, TsigKeyId};
 use chrono::Utc;
-use ring::hmac;
 use thiserror::Error;
 use tokio::net::UdpSocket;
 use tokio::time;

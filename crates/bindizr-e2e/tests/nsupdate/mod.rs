@@ -2,6 +2,7 @@ use std::net::{Shutdown, TcpStream};
 use std::slice;
 use std::time::Duration;
 
+use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use domain::base::iana::{Class, Opcode, OptRcode, Rcode, Rtype, TsigRcode};
 use domain::base::rdata::ComposeRecordData;
 use domain::base::{Message, MessageBuilder, Name, Serial, Ttl, UnknownRecordData};
@@ -10,7 +11,6 @@ use domain::rdata::tsig::{Time48, Tsig};
 use domain::rdata::{AllRecordData, Dnskey, Rrsig, Soa};
 use domain::tsig::ClientTransaction;
 use reqwest::{Method, StatusCode};
-use ring::signature::{ECDSA_P256_SHA256_FIXED, UnparsedPublicKey};
 use serde_json::{Value, json};
 
 use crate::common::dns::nsupdate::{PrerequisiteRecord, UpdateRecord};
@@ -20,7 +20,6 @@ use crate::common::{TestApp, TestAppOptions, dns};
 
 /// Verify that root targets are preserved through signed updates, transfers, and DNSSEC.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_root_targets_round_trip_through_signed_zone() {
     use domain::base::ToName;
 
@@ -222,7 +221,6 @@ async fn nsupdate_root_targets_round_trip_through_signed_zone() {
 
 /// Verify that a misplaced TSIG is FORMERR before authority or grants, with no partial write.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_rejects_tsig_outside_additional_without_mutating_zone() {
     for tsig_required in [false, true] {
         let app = TestApp::start_with_options(TestAppOptions {
@@ -309,7 +307,6 @@ async fn nsupdate_rejects_tsig_outside_additional_without_mutating_zone() {
 
 /// Verify that managed changes are refused atomically while DNSSEC prerequisites are kept.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_rejects_managed_dnssec_changes_without_mutating_zone() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -452,7 +449,6 @@ async fn nsupdate_rejects_managed_dnssec_changes_without_mutating_zone() {
 /// Verify that CAA property octets are preserved through signed additions, prerequisites and
 /// deletions.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_caa_values_keep_their_wire_bytes() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -542,7 +538,6 @@ async fn nsupdate_caa_values_keep_their_wire_bytes() {
 
 /// Verify that invalid NAPTR flags are refused without applying the update.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_naptr_flags_reject_the_whole_update() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -602,7 +597,6 @@ async fn nsupdate_naptr_flags_reject_the_whole_update() {
 
 /// Verify that unserved zone classes are refused before prerequisites or updates are evaluated.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_returns_notauth_for_unserved_zone_classes_over_udp() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -692,7 +686,6 @@ async fn nsupdate_returns_notauth_for_unserved_zone_classes_over_udp() {
 /// Verify that TCP class refusals are signed and that missing authority is distinguished from
 /// missing grants.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_signs_zone_class_refusals_over_tcp() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -731,7 +724,6 @@ async fn nsupdate_signs_zone_class_refusals_over_tcp() {
 
 /// Verify that records are added and deleted over UDP and TCP without TSIG.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_adds_and_deletes_records() {
     let app = unsigned_nsupdate_app().await;
     let zone_name = app.zone_name("nsupdate.example");
@@ -817,7 +809,6 @@ async fn nsupdate_adds_and_deletes_records() {
 
 /// Verify that nsupdate deletes every record of a name and type.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_deletes_every_record_of_a_name_and_type() {
     let app = unsigned_nsupdate_app().await;
     let zone_name = app.zone_name("nsupdate-records.example");
@@ -866,7 +857,6 @@ async fn nsupdate_deletes_every_record_of_a_name_and_type() {
 
 /// Verify that nsupdate applies nothing when a prerequisite fails.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_applies_nothing_when_a_prerequisite_fails() {
     let app = unsigned_nsupdate_app().await;
     let zone_name = app.zone_name("nsupdate-prereq.example");
@@ -918,7 +908,6 @@ async fn nsupdate_applies_nothing_when_a_prerequisite_fails() {
 
 /// Verify that a value prerequisite requires every record of the name and type.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_value_prerequisite_requires_every_record_of_the_name_and_type() {
     let app = unsigned_nsupdate_app().await;
     let zone_name = app.zone_name("nsupdate-records.example");
@@ -995,7 +984,6 @@ async fn nsupdate_value_prerequisite_requires_every_record_of_the_name_and_type(
 /// Verify that a prerequisite may name the zone's SOA, which no row holds
 /// (RFC 2136, Section 3.2).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_prerequisite_accepts_zone_soa() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -1074,7 +1062,6 @@ async fn nsupdate_prerequisite_accepts_zone_soa() {
 
 /// Verify that `nsupdate` rejects an owner outside the zone.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_rejects_an_owner_outside_the_zone() {
     let app = unsigned_nsupdate_app().await;
     let zone_name = app.zone_name("nsupdate-notzone.example");
@@ -1100,7 +1087,6 @@ async fn nsupdate_rejects_an_owner_outside_the_zone() {
 /// Verify that every delete passes the zone prescan before it can be ignored
 /// (RFC 2136, Section 3.4.1), and a rejected batch changes neither data nor serial.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_prescans_ignored_deletes() {
     let app = unsigned_nsupdate_app().await;
     let zone_name = app.zone_name("nsupdate-prescan.example");
@@ -1181,7 +1167,6 @@ async fn nsupdate_prescans_ignored_deletes() {
 /// Verify that a query or meta type is FORMERR even in an otherwise ignored
 /// delete, with no partial writes (RFC 2136, Section 3.4.1.2).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_prescans_delete_types() {
     let app = unsigned_nsupdate_app().await;
     let zone_name = app.zone_name("nsupdate-meta.example");
@@ -1239,7 +1224,6 @@ async fn nsupdate_prescans_delete_types() {
 /// Verify that TCP prescan errors retain TSIG authentication, and the zone
 /// lookup precedes the prescan (RFC 2136, Sections 3.1 and 3.4.1).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_signs_prescan_errors_over_tcp() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -1308,7 +1292,6 @@ async fn nsupdate_signs_prescan_errors_over_tcp() {
 
 /// Verify that nsupdate advances the zone serial once per message.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_advances_the_zone_serial_once_per_message() {
     let app = unsigned_nsupdate_app().await;
     let zone_name = app.zone_name("nsupdate-serial.example");
@@ -1363,7 +1346,6 @@ async fn nsupdate_advances_the_zone_serial_once_per_message() {
 /// Verify that replacing an alias needs `record:delete` and retiming a set
 /// needs `record:update`, in addition to `record:create`.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_create_grant_preserves_existing_records() {
     let app = TestApp::start_local().await;
     let zone_name = app.zone_name("nsupdate-rewrite.example");
@@ -1475,7 +1457,6 @@ async fn nsupdate_create_grant_preserves_existing_records() {
 
 /// Verify that signed updates require a zone grant for their TSIG key.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn signed_nsupdate_requires_a_grant_for_the_zone() {
     let app = TestApp::start_local().await;
     let zone_name = app.zone_name("nsupdate-policy.example");
@@ -1576,7 +1557,6 @@ async fn signed_nsupdate_requires_a_grant_for_the_zone() {
 
 /// Verify that a signed prerequisite needs a grant reaching what it names.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_signed_prerequisite_requires_matching_grant() {
     let app = TestApp::start_local().await;
     let zone_name = app.zone_name("nsupdate-prereq.example");
@@ -1660,7 +1640,6 @@ async fn nsupdate_signed_prerequisite_requires_matching_grant() {
 
 /// Verify that nsupdate maps the input apex `@` to the empty stored owner.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_adds_at_the_zone_apex() {
     let app = unsigned_nsupdate_app().await;
     let zone_name = app.zone_name("nsupdate-apex.example");
@@ -1696,7 +1675,6 @@ async fn nsupdate_adds_at_the_zone_apex() {
 /// Verify that an unsigned update is NOTAUTH for an unserved zone and REFUSED
 /// for a served one: authority before the signature policy (RFC 2136, Section 3.1.1).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_checks_authority_before_refusing_unsigned_requests() {
     let app = TestApp::start_with_options(TestAppOptions {
         nsupdate_tsig_required: true,
@@ -1739,7 +1717,6 @@ async fn nsupdate_checks_authority_before_refusing_unsigned_requests() {
 /// Verify that prerequisites are evaluated in wire order (RFC 2136, Section
 /// 3.2.5): the first failure answers before a later one is decoded.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_evaluates_prerequisites_in_wire_order() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -1772,7 +1749,6 @@ async fn nsupdate_evaluates_prerequisites_in_wire_order() {
 /// Verify that unserved zones receive NOTAUTH and out-of-zone owners NOTZONE
 /// (RFC 2136, Section 3.1.2).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_answers_notauth_for_a_zone_it_does_not_serve() {
     let app = unsigned_nsupdate_app().await;
     let zone_name = app.zone_name("nsupdate-notauth.example");
@@ -1796,7 +1772,6 @@ async fn nsupdate_answers_notauth_for_a_zone_it_does_not_serve() {
 /// Verify that a delete leaves the apex NS set standing and passes over the
 /// SOA (RFC 2136, Sections 3.4.2.3 and 3.4.2.4).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_keeps_the_apex_ns_set() {
     let app = unsigned_nsupdate_app().await;
     let zone_name = app.zone_name("nsupdate-apex-ns.example");
@@ -1865,7 +1840,6 @@ async fn nsupdate_keeps_the_apex_ns_set() {
 /// Verify that CNAME/data conflicts are ignored and a second CNAME replaces the first
 /// (RFC 2136, Section 3.4.2.2).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_passes_over_a_cname_conflict_and_replaces_a_cname() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -1937,7 +1911,6 @@ async fn nsupdate_passes_over_a_cname_conflict_and_replaces_a_cname() {
 /// Verify that an add with a new TTL updates all records sharing its name and type
 /// (RFC 2181, Section 5.2).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_moves_every_record_of_a_name_and_type_to_the_added_ttl() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -2005,7 +1978,6 @@ async fn nsupdate_moves_every_record_of_a_name_and_type_to_the_added_ttl() {
 /// Verify that a signed request the parser rejects is still answered under
 /// its key (RFC 8945, Section 5.2), as a signed FORMERR.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_signs_parse_errors_with_request_key() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -2040,7 +2012,6 @@ async fn nsupdate_signs_parse_errors_with_request_key() {
 /// Verify that a signed request's BADVERS is answered under its key
 /// (RFC 8945, Section 5.3).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_signs_badvers_with_request_key() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -2073,7 +2044,6 @@ async fn nsupdate_signs_badvers_with_request_key() {
 
 /// Verify that DO is echoed in signed UPDATE success and BADVERS responses over UDP and TCP.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_response_preserves_edns_dnssec_ok() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -2121,7 +2091,6 @@ async fn nsupdate_response_preserves_edns_dnssec_ok() {
 
 /// Verify that stale signed UPDATEs are rejected with a verifiable BADTIME and OPT.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn badtime_update_responses_preserve_edns_and_verify() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -2179,7 +2148,6 @@ async fn badtime_update_responses_preserve_edns_and_verify() {
 
 /// Verify that truncated UPDATEs are authenticated before time and length policy applies.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn truncated_updates_follow_tsig_validation_order() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -2258,7 +2226,6 @@ async fn truncated_updates_follow_tsig_validation_order() {
 /// Verify that the DNAME rules of RFC 6672 hold: a DNAME beside a CNAME is passed
 /// over, a second DNAME replaces the first, a name below one is refused.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_replaces_a_dname_and_passes_over_one_beside_a_cname() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -2345,7 +2312,6 @@ async fn nsupdate_replaces_a_dname_and_passes_over_one_beside_a_cname() {
 /// Verify that existence prerequisites see derived names and records (RFC 2136,
 /// Sections 3.2.1–3.2.2).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_prerequisites_see_derived_records() {
     use std::str::FromStr;
 
@@ -2443,7 +2409,6 @@ async fn dnssec_prerequisites_see_derived_records() {
 /// Verify that record equality at one name and type holds with NSEC/NSEC3 and split keys
 /// (RFC 2136, Section 3.2.3).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_prerequisites_compare_every_served_record_of_a_name_and_type() {
     for denial in ["nsec", "nsec3"] {
         let app = unsigned_nsupdate_app().await;
@@ -2640,7 +2605,6 @@ async fn dnssec_prerequisites_compare_every_served_record_of_a_name_and_type() {
 
 /// Verify that derived prerequisites require read grants and that TCP errors are signed.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_prerequisites_require_read_grants_and_sign_errors() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -2736,7 +2700,6 @@ async fn dnssec_prerequisites_require_read_grants_and_sign_errors() {
 
 /// Verify that binary owners, TXT octets, WKS service bitmaps, and RDATA case are preserved.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn update_preserves_binary_values_and_names() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -2840,7 +2803,6 @@ async fn read_zone_metadata(app: &TestApp, zone_name: &str) -> Value {
 /// Verify that equal, older, and non-apex SOAs are ignored without changing records or
 /// metadata.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn soa_addition_ignores_ineffective_updates() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -2878,7 +2840,6 @@ async fn soa_addition_ignores_ineffective_updates() {
 
 /// Verify that the last advancing SOA is kept and its record changes share that serial.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn soa_replacement_versions_the_whole_update_once() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -3013,7 +2974,6 @@ async fn soa_replacement_versions_the_whole_update_once() {
 /// Verify that SOA changes require zone:update and that TCP response authentication is
 /// preserved.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn soa_replacement_uses_zone_permissions() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -3071,7 +3031,6 @@ async fn soa_replacement_uses_zone_permissions() {
 /// Verify that policy failures and failed prerequisites roll back SOA and ordinary records
 /// together.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn soa_replacement_rejects_invalid_changes_atomically() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -3201,7 +3160,6 @@ async fn soa_replacement_rejects_invalid_changes_atomically() {
 
 /// Verify that an explicit advance to the stored ceiling still permits subsequent SOA no-ops.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn soa_noop_accepts_maximum_serial() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -3230,7 +3188,6 @@ async fn soa_noop_accepts_maximum_serial() {
 /// Verify that the updated SOA is re-signed and used in subsequent value-dependent
 /// prerequisites.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn soa_replacement_updates_the_signed_zone() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -3306,7 +3263,6 @@ async fn soa_replacement_updates_the_signed_zone() {
 /// Verify that IXFR transfers the old and new SOAs around one delta even when the serial
 /// skips values.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn ixfr_replays_soa_replacement() {
     let app = unsigned_nsupdate_app().await;
     app.create_secondary("loopback", "127.0.0.1").await;
@@ -3386,7 +3342,6 @@ async fn ixfr_replays_soa_replacement() {
 /// Verify that reusing a wire serial after a full cycle cannot resurrect old transfer content
 /// or history.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn soa_serial_reuse_refreshes_the_transfer_cache() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -3480,7 +3435,6 @@ async fn unsigned_nsupdate_app() -> TestApp {
 
 /// Verify that a policy-refused ordinary type rolls back every operation in the request.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_rejects_unsupported_types_and_invalid_wks_atomically() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -3522,7 +3476,6 @@ async fn nsupdate_rejects_unsupported_types_and_invalid_wks_atomically() {
 
 /// Verify that UPDATE preserves high-bit TTLs and replaces only a WKS address/protocol match.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_replaces_wks_by_address_and_protocol() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -3592,7 +3545,6 @@ async fn nsupdate_replaces_wks_by_address_and_protocol() {
 
 /// Verify that pipelined UPDATEs are answered after a TCP write-half close.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_answers_pipelined_requests_after_write_half_close() {
     let app = unsigned_nsupdate_app().await;
     let zone = app.create_test_zone().await;
@@ -3638,7 +3590,6 @@ async fn nsupdate_answers_pipelined_requests_after_write_half_close() {
 /// Verify that an advancing SOA carrying an already accepted non-UTF-8 mailbox domain is
 /// accepted.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn soa_replacement_preserves_mailbox_domain_octets() {
     let app = unsigned_nsupdate_app().await;
     let zone_name = app.zone_name("octet-soa.example");
@@ -3714,7 +3665,6 @@ async fn soa_replacement_preserves_mailbox_domain_octets() {
 /// Verify that every nsupdate leaves an access row: an unsigned one the policy refuses is
 /// denied under no caller, and a signed one is saved under the key that verified.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_leaves_access_log_rows_with_their_key_and_outcome() {
     let app = TestApp::start_with_options(TestAppOptions {
         nsupdate_tsig_required: true,
@@ -3770,7 +3720,6 @@ async fn nsupdate_leaves_access_log_rows_with_their_key_and_outcome() {
 /// Verify that rejected NAPTR RDATA stays out of unsigned UDP and signed TCP access
 /// rows, without committing the valid record preceding it.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn nsupdate_access_log_excludes_rejected_record_values() {
     let app = TestApp::start_with_options(TestAppOptions {
         nsupdate_tsig_required: false,
@@ -3833,7 +3782,6 @@ async fn nsupdate_access_log_excludes_rejected_record_values() {
 
 /// Verify that UPDATE parse failures retain SERVFAIL when TSIG error encoding fails.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn questionless_updates_count_tsig_encoding_failure_as_servfail() {
     let app = TestApp::start_local().await;
 
@@ -3902,7 +3850,6 @@ async fn questionless_updates_count_tsig_encoding_failure_as_servfail() {
 /// Verify that UPDATE validation failures still use readable EDNS when their TSIG error
 /// exceeds 512 bytes.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn questionless_updates_use_readable_edns_for_tsig_errors() {
     let app = TestApp::start_with_options(TestAppOptions {
         dns_tls: true,

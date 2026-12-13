@@ -7,7 +7,6 @@ use crate::common::TestApp;
 /// Verify that `log activity` shows socket changes without an actor and
 /// narrows by operation and name.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn log_activity_shows_socket_changes() {
     let app = TestApp::start().await;
     let name = format!("{}-cli-audited", app.namespace());
@@ -133,7 +132,6 @@ async fn log_activity_shows_socket_changes() {
 
 /// Verify that `log access` reads the access log the daemon saved and refuses an unknown result.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn log_access_lists_api_requests() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("cli-access.example");

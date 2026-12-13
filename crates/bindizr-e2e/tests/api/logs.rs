@@ -26,7 +26,6 @@ async fn list_activity_logs(app: &TestApp, query: &str) -> (Vec<Value>, u64) {
 /// Verify that every management change leaves one row naming the object,
 /// the operation and the token, and that a refused request leaves none.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn activity_log_records_management_changes_with_their_actor() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -288,7 +287,6 @@ async fn activity_log_records_management_changes_with_their_actor() {
 
 /// Verify that a change to the parent nameservers leaves a zone activity row.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn activity_log_records_parent_nameserver_changes() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -317,7 +315,6 @@ async fn activity_log_records_parent_nameserver_changes() {
 
 /// Verify that reading the log needs `log:read`, which only an all-zones grant carries.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn activity_log_requires_log_read_in_all_zones() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -382,7 +379,6 @@ async fn activity_log_requires_log_read_in_all_zones() {
 /// Verify that a management request leaves an access row naming its actor and result, that
 /// a refusal by the auth layer leaves one naming no actor, and that probes and queries do not.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn access_log_records_requests_with_their_actor_and_result() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -542,7 +538,6 @@ async fn access_log_records_requests_with_their_actor_and_result() {
 /// Verify that rejected body, query, and import values stay in client diagnostics,
 /// while access rows keep only the error code and the zone stays unchanged.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn access_log_excludes_rejected_input_values() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -611,7 +606,6 @@ async fn access_log_excludes_rejected_input_values() {
 
 /// Verify that the catalog and activity log expose committed changes from HTTP and the daemon socket.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn activity_log_lists_committed_operations_from_api_and_socket() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -768,7 +762,6 @@ async fn activity_log_lists_committed_operations_from_api_and_socket() {
 
 /// Verify that the sync log validates requests on a fresh daemon and can be read by the local CLI.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn sync_log_validates_query_and_requires_log_read() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -808,7 +801,6 @@ async fn sync_log_validates_query_and_requires_log_read() {
 
 /// Verify that check filters and zone grants apply to the rows and pagination total.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn sync_log_filters_rows_and_totals_before_paging() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -955,7 +947,6 @@ async fn sync_log_filters_rows_and_totals_before_paging() {
 
 /// Verify that the same log keeps a transient failure and later matching SOAs.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn sync_log_preserves_completed_checks_after_a_transient_failure() {
     let app = TestApp::start_with_options(TestAppOptions {
         sync_interval_secs: 1,

@@ -1,11 +1,10 @@
 //! Validate TSIG placement and authenticate its original wire variables.
 
+use aws_lc_rs::{constant_time, hmac};
 use domain::base::iana::{Class, Rtype};
 use domain::base::name::ParsedName;
 use domain::base::{Message, Record, ToName};
 use domain::rdata::tsig::Tsig;
-use ring::hmac;
-use subtle::ConstantTimeEq;
 use thiserror::Error;
 
 use crate::dns::message::DNS_HEADER_LEN;
@@ -131,10 +130,7 @@ impl<'a> ParsedTsig<'a> {
             return Err(VerifyMacError::Length);
         };
 
-        if expected.ct_eq(data.mac()).into() {
-            Ok(())
-        } else {
-            Err(VerifyMacError::Mismatch)
-        }
+        constant_time::verify_slices_are_equal(expected, data.mac())
+            .map_err(|_| VerifyMacError::Mismatch)
     }
 }

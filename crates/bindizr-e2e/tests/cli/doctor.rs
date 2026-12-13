@@ -32,7 +32,6 @@ level = "info"
 
 /// Verify that `doctor` reports healthy installation.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn doctor_reports_healthy_installation() {
     let app = TestApp::start().await;
 
@@ -81,7 +80,6 @@ async fn doctor_reports_healthy_installation() {
 
 /// Verify that `doctor` runs the offline checks when no daemon is up.
 #[test]
-#[serial_test::serial(bindizr_e2e)]
 fn doctor_runs_the_offline_checks_when_no_daemon_runs() {
     // Ports nothing on this host holds, so the port checks have a pass to report.
     let config = VALID_CONFIG
@@ -120,7 +118,6 @@ fn doctor_runs_the_offline_checks_when_no_daemon_runs() {
 
 /// Verify that the first check reports path and override errors in structured output.
 #[test]
-#[serial_test::serial(bindizr_e2e)]
 fn doctor_reports_config_path_and_override_failures() {
     let temp_dir = tempfile::tempdir().expect("failed to create temp dir");
     let config_path = temp_dir.path().join("bindizr.toml");

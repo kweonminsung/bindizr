@@ -10,7 +10,6 @@ use crate::common::TestApp;
 
 /// Verify that escaped trailing spaces are preserved through CLI/socket writes and escaped wildcard zones are rejected.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn escaped_zone_names_follow_the_same_policy() {
     let app = TestApp::start_local().await;
     let base_zone_name = app.zone_name("cli-escaped");
@@ -64,7 +63,6 @@ async fn escaped_zone_names_follow_the_same_policy() {
 
 /// Verify that zone create takes SOA timers.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_create_takes_soa_timers() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("cli-soa.example");
@@ -108,7 +106,6 @@ async fn zone_create_takes_soa_timers() {
 
 /// Verify that zones are created, retrieved, and deleted.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_supports_create_read_and_delete() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("cli-zone.example");
@@ -144,7 +141,6 @@ async fn zone_supports_create_read_and_delete() {
 
 /// Verify that table output identifies a preview and keeps the proposed zone.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_writes_mark_table_previews() {
     let app = TestApp::start_local().await;
     let zone_name = app.zone_name("zone-preview.example");
@@ -190,7 +186,6 @@ async fn zone_writes_mark_table_previews() {
 
 /// Verify that zone update changes only passed fields via CLI.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_update_changes_only_passed_fields() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("cli-update.example");
@@ -224,7 +219,6 @@ async fn zone_update_changes_only_passed_fields() {
 
 /// Verify that invalid zone names and TTLs are rejected.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_rejects_invalid_name_and_ttl() {
     let app = TestApp::start().await;
 
@@ -255,7 +249,6 @@ async fn zone_rejects_invalid_name_and_ttl() {
 
 /// Verify that zone listings filter and paginate.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_listing_filters_and_paginates() {
     let app = TestApp::start().await;
     let first_zone_name = app.zone_name("first.example");
@@ -335,7 +328,6 @@ async fn zone_listing_filters_and_paginates() {
 
 /// Verify that `--no-apex-ns` creates a zone with no records.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_create_omits_apex_ns_when_disabled() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("bare-cli.example.com");

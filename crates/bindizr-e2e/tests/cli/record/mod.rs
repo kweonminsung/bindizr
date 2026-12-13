@@ -8,7 +8,6 @@ use crate::common::TestApp;
 
 /// Verify that root targets round-trip through CLI writes and listing.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn root_record_targets_round_trip() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -79,7 +78,6 @@ async fn root_record_targets_round_trip() {
 
 /// Verify that name escapes in CLI arguments are preserved across the daemon socket and record listing.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn escaped_record_targets_round_trip() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -138,7 +136,6 @@ async fn escaped_record_targets_round_trip() {
 
 /// Verify that records are created, retrieved, and deleted.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_supports_create_read_and_delete() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("cli.example");
@@ -203,7 +200,6 @@ async fn record_supports_create_read_and_delete() {
 
 /// Verify that record update changes only passed fields via CLI.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_update_changes_only_passed_fields() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("cli-record-update.example");
@@ -264,7 +260,6 @@ async fn record_update_changes_only_passed_fields() {
 
 /// Verify that record update retype clears incompatible priority via CLI.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_update_retype_clears_incompatible_priority() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("cli-retype.example");
@@ -331,7 +326,6 @@ async fn record_update_retype_clears_incompatible_priority() {
 
 /// Verify that repeated CLI value options create TXT segments.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_create_builds_txt_segments_from_repeated_values() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("cli-txt.example");
@@ -378,7 +372,6 @@ async fn record_create_builds_txt_segments_from_repeated_values() {
 
 /// Verify that `record delete` takes a name instead of an ID, narrowing by type.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_delete_by_name_narrows_by_type() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("delete-by-name.example");
@@ -441,7 +434,6 @@ async fn record_delete_by_name_narrows_by_type() {
 
 /// Verify that a TXT record is deleted by the value it was created with.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_delete_by_name_takes_a_txt_value_as_it_was_created() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("delete-txt-value.example");
@@ -499,7 +491,6 @@ async fn record_delete_by_name_takes_a_txt_value_as_it_was_created() {
 
 /// Verify that `record get` takes an owner name and lists every record there.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_get_by_name_lists_every_record_at_the_name() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("get-by-name.example");
@@ -560,7 +551,6 @@ async fn record_get_by_name_lists_every_record_at_the_name() {
 
 /// Verify that table output identifies a preview and keeps the proposed record.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_writes_mark_table_previews() {
     let app = TestApp::start_local().await;
     let zone_name = app.zone_name("record-preview.example");
@@ -619,7 +609,6 @@ async fn record_writes_mark_table_previews() {
 
 /// Verify that `record update` takes an owner name when the name holds one record.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_update_by_name_changes_the_one_record_at_the_name() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("update-by-name.example");
@@ -662,7 +651,6 @@ async fn record_update_by_name_changes_the_one_record_at_the_name() {
 
 /// Verify that `record update` rejects an owner name holding several records.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_update_by_name_rejects_a_name_holding_several_records() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("update-ambiguous.example");
@@ -698,7 +686,6 @@ async fn record_update_by_name_rejects_a_name_holding_several_records() {
 
 /// Verify that the CLI filters records by zone and type.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_listing_filters_by_zone_and_type() {
     let app = TestApp::start().await;
     let first_zone_name = app.zone_name("one.example");
@@ -760,7 +747,6 @@ async fn record_listing_filters_by_zone_and_type() {
 
 /// Verify that invalid record values are rejected.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_rejects_invalid_values() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("validation.example");
@@ -791,7 +777,6 @@ async fn record_rejects_invalid_values() {
 
 /// Verify that record update retype without value is rejected via CLI.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_update_rejects_retype_without_value() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("cli-retype-noval.example");

@@ -39,7 +39,7 @@ semicolon_if_nothing_returned = "warn"
 
 [workspace.dependencies]
 axum = "0.8.9"
-axum-server = { version = "0.9.1", features = ["tls-rustls-no-provider"] }
+axum-server = { version = "0.9.1", features = ["tls-rustls"] }
 base64 = "0.23.1"
 chrono = { version = "0.4.46", features = ["serde"] }
 clap = { version = "4.6.10", features = ["derive"] }
@@ -49,22 +49,19 @@ toml = "1.2.3"
 domain = "0.13.1"
 hex = "0.4.3"
 log = { version = "0.4.35", features = ["std"] }
-moka = { version = "0.12.16", default-features = false, features = ["future"] }
-nix = { version = "0.32.0", default-features = false, features = ["net", "uio"] }
+moka = { version = "0.12.16", features = ["future"] }
+nix = { version = "0.32.0", features = ["net", "uio"] }
 openssl = "0.10.82"
 prometheus = { version = "0.14", default-features = false }
 rand = "0.10.5"
-rcgen = "0.14.12"
-# Hashing and HMAC; domain links it for TSIG in any case.
-ring = "0.17.14"
-subtle = "2.6"
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
+aws-lc-rs = { version = "1.18.1", default-features = false, features = ["aws-lc-sys"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
-# ring as the TLS provider, so rustls's default aws-lc-rs stays out.
-rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# Use the same TLS provider for listeners, HTTP clients, and database connections.
+rustls = "0.23.49"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 serde_norway = "0.9.42"
-serial_test = "4"
 sqlx = { version = "0.9.1", default-features = false }
 tabled = { version = "0.22", default-features = false, features = ["derive"] }
 tempfile = "3.27.0"
@@ -79,8 +76,7 @@ tokio = { version = "1.54.2", features = [
     "sync",
     "time",
 ] }
-# Over the same ring-backed rustls; the default aws-lc-rs provider stays out.
-tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "logging"] }
+tokio-rustls = "0.26.6"
 tokio-util = "0.7.20"
 tower-http = { version = "0.7.1", features = ["cors"] }
 utoipa = { version = "6.0", features = ["axum_extras", "chrono"] }

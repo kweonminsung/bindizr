@@ -6,6 +6,7 @@ mod input;
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
+use aws_lc_rs::digest::{Context, SHA256};
 use chrono::{DateTime, Duration, Utc};
 use domain::base::iana::Rtype;
 use domain::base::rdata::ComposeRecordData;
@@ -15,7 +16,6 @@ use domain::dnssec::sign::records::Rrset;
 use domain::dnssec::sign::signatures::rrsigs;
 use domain::rdata::dnssec::Timestamp;
 use domain::rdata::{Dnskey, Rrsig, ZoneRecordData};
-use ring::digest::{Context, SHA256};
 use thiserror::Error;
 
 use crate::dns::dnssec::{EncodeKeyRdataError, WireRecord};

@@ -8,7 +8,6 @@ use crate::common::TestApp;
 
 /// Verify that a rollover with combined signing keys completes.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_csk_rollover_preserves_signed_zone() {
     let app = TestApp::start().await;
 

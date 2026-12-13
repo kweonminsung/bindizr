@@ -99,7 +99,6 @@ fn record_values(body: &Value, name: &str, record_type: &str) -> Vec<String> {
 
 /// Verify that external DNS routes are not registered when disabled.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn external_dns_omits_routes_when_disabled() {
     let app = TestApp::start_local().await;
 
@@ -118,7 +117,6 @@ async fn external_dns_omits_routes_when_disabled() {
 
 /// Verify that external DNS domain listing reflects role grants.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn external_dns_domain_listing_reflects_role_grants() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -163,7 +161,6 @@ async fn external_dns_domain_listing_reflects_role_grants() {
 /// Verify that the domain filter unions a role's grants, so sync actions split
 /// across grants still qualify a name while a missing one keeps it out.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn external_dns_domain_listing_unions_split_grants() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -233,7 +230,6 @@ async fn external_dns_domain_listing_unions_split_grants() {
 
 /// Verify that a grant narrowed to a subtree narrows the domain filter.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn external_dns_domain_filter_respects_subtree_grant() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -336,7 +332,6 @@ async fn external_dns_domain_filter_respects_subtree_grant() {
 
 /// Verify that external DNS changes apply and stay idempotent.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn external_dns_changes_apply_and_stay_idempotent() {
     let app = TestApp::start_with_options(TestAppOptions {
         external_dns_enabled: true,
@@ -476,7 +471,6 @@ async fn external_dns_changes_apply_and_stay_idempotent() {
 
 /// Verify that external DNS changes reject ungranted zones atomically.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn external_dns_changes_reject_ungranted_zones_atomically() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -535,7 +529,6 @@ async fn external_dns_changes_reject_ungranted_zones_atomically() {
 
 /// Verify that external DNS never falls back from ungranted subzone to granted parent.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn external_dns_rejects_ungranted_subzone_without_parent_fallback() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -595,7 +588,6 @@ async fn external_dns_rejects_ungranted_subzone_without_parent_fallback() {
 
 /// Verify that external DNS changes enforce record validation.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn external_dns_changes_enforce_record_validation() {
     let app = TestApp::start_with_options(TestAppOptions {
         external_dns_enabled: true,
@@ -651,7 +643,6 @@ async fn external_dns_changes_enforce_record_validation() {
 
 /// Verify that adapter serves webhook protocol with scoped token.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn adapter_serves_webhook_protocol_with_scoped_token() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -794,7 +785,6 @@ async fn adapter_serves_webhook_protocol_with_scoped_token() {
 
 /// Verify that external DNS record listing spans read pages.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn external_dns_record_listing_spans_read_pages() {
     // Past the read page, so the listing has to tile without dropping a row.
     const RECORDS: usize = 5100;

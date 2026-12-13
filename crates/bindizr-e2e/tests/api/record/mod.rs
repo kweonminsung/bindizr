@@ -13,7 +13,6 @@ use crate::common::{TestApp, dns};
 
 /// Verify that a move preview preserves neighbours at both names without changing stored records.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_move_preview_preserves_both_owner_record_sets() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -96,7 +95,6 @@ async fn record_move_preview_preserves_both_owner_record_sets() {
 
 /// Verify that root targets can be created and replaced, and malformed names are rejected.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn root_record_targets_round_trip_through_management() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -193,7 +191,6 @@ async fn root_record_targets_round_trip_through_management() {
 
 /// Verify that escaped targets are preserved through CRUD, independent export parsing, import and value deletion.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn escaped_record_targets_round_trip_through_management() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -321,7 +318,6 @@ async fn escaped_record_targets_round_trip_through_management() {
 
 /// Verify that CAA empty and binary values are preserved through record writes and reads.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn caa_values_preserve_empty_and_binary_properties() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -410,7 +406,6 @@ fn encode_query_value(value: &str) -> String {
 
 /// Verify that records can be created, retrieved, updated, and deleted.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_supports_create_read_update_and_delete() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -508,7 +503,6 @@ async fn record_supports_create_read_update_and_delete() {
 
 /// Verify that record requests normalize the zone name.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_canonicalizes_zone_name() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("example.com");
@@ -546,7 +540,6 @@ async fn record_canonicalizes_zone_name() {
 
 /// Verify that record delete matching moves the zone by one serial.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_delete_matching_moves_the_zone_by_one_serial() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -663,7 +656,6 @@ async fn record_delete_matching_moves_the_zone_by_one_serial() {
 
 /// Verify that record delete matching rejects what would widen it.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_delete_matching_rejects_what_would_widen_it() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -689,7 +681,6 @@ async fn record_delete_matching_rejects_what_would_widen_it() {
 
 /// Verify that a TXT record goes by the value it was created with.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_delete_matches_a_txt_value_as_the_content_it_was_created_with() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -776,7 +767,6 @@ async fn record_delete_matches_a_txt_value_as_the_content_it_was_created_with() 
 
 /// Verify that record listings are scoped to the requested zone.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_listing_filters_by_zone() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -869,7 +859,6 @@ async fn record_listing_filters_by_zone() {
 
 /// Verify that record listings filter and paginate.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_listing_filters_and_paginates() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -992,7 +981,6 @@ async fn record_listing_filters_and_paginates() {
 
 /// Verify that record filter matches every spelling of an owner name.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_filter_matches_every_spelling_of_an_owner_name() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1049,7 +1037,6 @@ async fn record_filter_matches_every_spelling_of_an_owner_name() {
 
 /// Verify that a name filter without a zone reads the same spellings.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_name_filter_matches_owner_spellings_across_zones() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1131,7 +1118,6 @@ async fn record_name_filter_matches_owner_spellings_across_zones() {
 /// Verify that an apex filter maps `@` to the stored empty owner even
 /// without a zone from which to construct an FQDN.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn apex_filter_finds_apex_records_without_a_zone_filter() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1184,7 +1170,6 @@ async fn apex_filter_finds_apex_records_without_a_zone_filter() {
 
 /// Verify that empty name filter is no filter not the apex.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_listing_ignores_empty_name_filter() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1233,7 +1218,6 @@ async fn record_listing_ignores_empty_name_filter() {
 /// Verify that search treats SQL LIKE wildcards as literal characters in owner names and record
 /// values.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn search_treats_like_wildcards_as_literal_text() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1298,7 +1282,6 @@ async fn search_treats_like_wildcards_as_literal_text() {
 
 /// Verify that record listing sorts by the field asked for.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_listing_sorts_by_the_field_asked_for() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1367,7 +1350,6 @@ async fn record_listing_sorts_by_the_field_asked_for() {
 
 /// Verify that DNS octets are accepted independently of IDNA host conventions.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_storage_preserves_non_ascii_label_octets() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1407,7 +1389,6 @@ async fn record_storage_preserves_non_ascii_label_octets() {
 
 /// Verify that a control character in a TXT value is stored escaped.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn txt_record_storage_escapes_control_characters() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1444,7 +1425,6 @@ async fn txt_record_storage_escapes_control_characters() {
 
 /// Verify that invalid NAPTR flags are rejected on create and update.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn naptr_record_validates_flags_on_create_and_update() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -1521,7 +1501,6 @@ async fn naptr_record_validates_flags_on_create_and_update() {
 
 /// Verify that a NAPTR regexp BIND refuses is rejected.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn naptr_record_rejects_invalid_regexp() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1577,7 +1556,6 @@ async fn naptr_record_rejects_invalid_regexp() {
 
 /// Verify that invalid record values are rejected.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_rejects_invalid_values() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1645,7 +1623,6 @@ async fn record_rejects_invalid_values() {
 
 /// Verify that records sharing an owner and type must use one TTL.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_rejects_mixed_ttl_for_one_name_and_type() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1717,7 +1694,6 @@ async fn record_rejects_mixed_ttl_for_one_name_and_type() {
 
 /// Verify that negative TTLs are rejected on record creation and update.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_rejects_negative_ttl_on_create_and_update() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1770,7 +1746,6 @@ async fn record_rejects_negative_ttl_on_create_and_update() {
 
 /// Verify that a priority is rejected on record types without a priority field.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_rejects_priority_on_types_without_one() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1856,7 +1831,6 @@ async fn record_rejects_priority_on_types_without_one() {
 
 /// Verify that TXT segment boundaries and case are preserved.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_preserves_txt_segments_and_case() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1952,7 +1926,6 @@ async fn record_preserves_txt_segments_and_case() {
 
 /// Verify that owners are normalized and names outside the zone are rejected.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_normalizes_owner_and_rejects_out_of_zone() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -2044,7 +2017,6 @@ async fn record_normalizes_owner_and_rejects_out_of_zone() {
 
 /// Verify that every supported user record type can be created.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_create_accepts_supported_types() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -2132,7 +2104,6 @@ async fn record_create_accepts_supported_types() {
 
 /// Verify that records conflicting with a CNAME are rejected.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_rejects_cname_conflicts() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -2218,7 +2189,6 @@ async fn record_rejects_cname_conflicts() {
 /// Verify that the DNAME rules of RFC 6672, Section 2.4 and the alias-target rule
 /// of RFC 2181, Section 10.3 and RFC 2782 hold in either order of arrival.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_enforces_dname_and_alias_target_rules() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -2420,7 +2390,6 @@ async fn record_enforces_dname_and_alias_target_rules() {
 
 /// Verify that preview and apply reject the same cross-owner conflicts without changing the zone.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_mutations_validate_the_complete_proposed_state() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -2510,7 +2479,6 @@ async fn record_mutations_validate_the_complete_proposed_state() {
 
 /// Verify that records listing signed pages the derived plane.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn signed_record_listing_paginates_derived_records() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -2659,7 +2627,6 @@ async fn signed_record_listing_paginates_derived_records() {
 
 /// Verify that a signed listing searches the derived plane by name.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn signed_record_listing_filters_derived_records_by_name() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -2748,7 +2715,6 @@ async fn signed_record_listing_filters_derived_records_by_name() {
 
 /// Verify that unsupported named and numeric types cannot be created or replace an existing record.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_writes_reject_unsupported_types_without_changes() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -2782,7 +2748,6 @@ async fn record_writes_reject_unsupported_types_without_changes() {
 
 /// Verify that binary TXT and WKS retain their exact RDATA when API responses are written back.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn binary_txt_and_wks_round_trip() {
     use std::str::FromStr;
 
@@ -2849,7 +2814,6 @@ async fn binary_txt_and_wks_round_trip() {
 
 /// Verify that a PTR cannot name a CNAME, whichever record was created first (RFC 2181, Section 10.2).
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn ptr_record_rejects_alias_target() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -2885,7 +2849,6 @@ async fn ptr_record_rejects_alias_target() {
 
 /// Verify that the full TTL range is preserved across record reads, writes, and imports.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn record_ttl_preserves_unsigned_boundaries() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -3000,7 +2963,6 @@ async fn record_ttl_preserves_unsigned_boundaries() {
 
 /// Verify that canonical targets cannot sit below a DNAME, whichever record arrives first.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dname_targets_reject_both_creation_orders_and_previews() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -3059,7 +3021,6 @@ async fn dname_targets_reject_both_creation_orders_and_previews() {
 
 /// Verify that DNAME owners, escaped labels, external names and data below a cut are distinct.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dname_targets_respect_label_and_delegation_boundaries() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -3139,7 +3100,6 @@ async fn dname_targets_respect_label_and_delegation_boundaries() {
 
 /// Verify that bulk, import, replacement and ordered UPDATE validate the final state atomically.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dname_targets_validate_mutation_candidates_atomically() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;

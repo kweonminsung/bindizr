@@ -7,7 +7,6 @@ use crate::common::{TestApp, TestAppOptions, loopback_client, loopback_client_bu
 
 /// Verify that health reports healthy with database available.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn health_reports_healthy_with_database_available() {
     let app = TestApp::start().await;
 
@@ -19,7 +18,6 @@ async fn health_reports_healthy_with_database_available() {
 
 /// Verify that home reports running message.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn home_reports_running_message() {
     let app = TestApp::start().await;
 
@@ -31,7 +29,6 @@ async fn home_reports_running_message() {
 
 /// Verify that the API serves over TLS and nothing over plain HTTP.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn api_tls_accepts_https_and_rejects_plain_http() {
     let app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -75,7 +72,6 @@ async fn api_tls_accepts_https_and_rejects_plain_http() {
 /// Verify that `config reload` re-reads the API certificate pair, so a
 /// renewed certificate serves without a restart.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn config_reload_replaces_api_certificate() {
     let app = TestApp::start_with_options(TestAppOptions {
         tls: true,

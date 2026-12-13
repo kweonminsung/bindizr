@@ -23,7 +23,6 @@ fn zone_path(zone_name: &str) -> String {
 
 /// Verify that equivalent escaped names are preserved across creation, lookup, duplicate detection and rename.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn escaped_zone_names_round_trip_through_management() {
     let app = TestApp::start_local().await;
 
@@ -87,7 +86,6 @@ async fn escaped_zone_names_round_trip_through_management() {
 
 /// Verify that wildcard spellings are rejected in both creation and rename without changing a stored zone.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_rejects_escaped_wildcard_names_atomically() {
     let app = TestApp::start_local().await;
     let original = app.create_test_zone().await;
@@ -132,7 +130,6 @@ async fn zone_rejects_escaped_wildcard_names_atomically() {
 /// Verify that SOA timers and the minimum TTL accept zero (RFC 1035, Section
 /// 3.3.13 sets no floor) and refuse a negative value.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_accepts_zero_soa_timers() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("zero-timers.example");
@@ -177,7 +174,6 @@ async fn zone_accepts_zero_soa_timers() {
 
 /// Verify that zones can be created, retrieved, updated, and deleted.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_supports_create_read_update_and_delete() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("test.com");
@@ -275,7 +271,6 @@ async fn zone_supports_create_read_update_and_delete() {
 
 /// Verify that serials are initialized and out-of-range serials are rejected.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_create_accepts_seed_serial_and_rejects_out_of_range() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("seeded-serial.example.com");
@@ -331,7 +326,6 @@ async fn zone_create_accepts_seed_serial_and_rejects_out_of_range() {
 
 /// Verify that zone updates advance the serial even if the body supplies one.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_serial_defaults_to_one_and_ignores_explicit_update() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("counter.example");
@@ -382,7 +376,6 @@ async fn zone_serial_defaults_to_one_and_ignores_explicit_update() {
 /// Verify that version responses and record updates translate the apex's empty stored
 /// owner: versions render it as the zone's absolute name, updates accept `@` or the zone name.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn apex_rows_render_and_update_through_their_presentation_name() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -437,7 +430,6 @@ async fn apex_rows_render_and_update_through_their_presentation_name() {
 
 /// Verify that zone listings filter and paginate.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_listing_filters_and_paginates() {
     let app = TestApp::start().await;
     app.create_test_zone().await;
@@ -531,7 +523,6 @@ async fn zone_listing_filters_and_paginates() {
 
 /// Verify that zone listing sorts and filters on more than the name.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_listing_sorts_and_filters_on_more_than_the_name() {
     let app = TestApp::start().await;
     let prefix = app.namespace().to_string();
@@ -644,7 +635,6 @@ async fn zone_listing_sorts_and_filters_on_more_than_the_name() {
 
 /// Verify that a rename keeps every record inside the wire limit.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_rename_enforces_record_wire_length_limit() {
     let app = TestApp::start().await;
     let (status, _) = app
@@ -716,7 +706,6 @@ async fn zone_rename_enforces_record_wire_length_limit() {
 
 /// Verify that a zone cannot take the catalog zone's name, however spelled.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_rejects_catalog_zone_name() {
     let app = TestApp::start().await;
 
@@ -747,7 +736,6 @@ async fn zone_rejects_catalog_zone_name() {
 
 /// Verify that zone fields are validated and normalized.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_normalizes_names_and_validates_soa() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("test.example.com");
@@ -874,7 +862,6 @@ async fn zone_normalizes_names_and_validates_soa() {
 
 /// Verify that invalid zone names and TTLs are rejected.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_rejects_invalid_name_and_ttl() {
     let app = TestApp::start().await;
 
@@ -955,7 +942,6 @@ async fn zone_rejects_invalid_name_and_ttl() {
 
 /// Verify that a disabled zone stops answering DNS while remaining editable through the API.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn disabled_zone_remains_editable_and_leaves_dns_plane() {
     // The transfer ACL must admit the test's own loopback AXFR.
     let app = TestApp::start_local().await;
@@ -1059,7 +1045,6 @@ async fn disabled_zone_remains_editable_and_leaves_dns_plane() {
 
 /// Verify that an apex NS is kept while the zone is enabled.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_preserves_last_apex_ns_while_enabled() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -1135,7 +1120,6 @@ async fn zone_preserves_last_apex_ns_while_enabled() {
 
 /// Verify that an apex NS is required before explicitly enabling a preparation zone.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_create_omits_records_when_apex_ns_is_disabled() {
     let app = TestApp::start_local().await;
     let zone_name = app.zone_name("bare.example.com");
@@ -1208,7 +1192,6 @@ async fn zone_create_omits_records_when_apex_ns_is_disabled() {
 
 /// Verify that accepted domain octets are preserved when importing an export and restoring a stored version.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn mailbox_domain_octets_survive_import_and_rollback() {
     let app = TestApp::start_local().await;
 
@@ -1317,7 +1300,6 @@ async fn mailbox_domain_octets_survive_import_and_rollback() {
 
 /// Verify that a root MNAME survives creation, preview, update, history and wire/export encoding.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn root_primary_name_round_trips_through_management_and_dns() {
     let app = TestApp::start_local().await;
     app.create_secondary("loopback", "127.0.0.1").await;
@@ -1445,7 +1427,6 @@ async fn root_primary_name_round_trips_through_management_and_dns() {
 
 /// Verify that a root primary does not enable a preparation zone or permit managing the root zone.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn root_primary_name_preserves_zone_policy_and_import_creation() {
     let app = TestApp::start_local().await;
     let zone_name = app.zone_name("root-preparation.example");

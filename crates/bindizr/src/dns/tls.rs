@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use rustls::crypto::aws_lc_rs;
 use rustls::{ServerConfig, version};
 use tokio::io::AsyncWriteExt as _;
 use tokio::net::TcpListener;
@@ -25,9 +26,12 @@ const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Build the server configuration the XoT listener accepts every connection
 /// with.
-pub(crate) fn build_server_config(certificate: Arc<TlsCertificate>) -> Arc<ServerConfig> {
+pub(crate) fn build_server_config(
+    certificate: Arc<TlsCertificate>,
+) -> Result<Arc<ServerConfig>, rustls::Error> {
     // RFC 9103, Section 7.2: XoT uses TLS 1.3 or later and nothing older.
-    let mut config = ServerConfig::builder_with_protocol_versions(&[&version::TLS13])
+    let mut config = ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+        .with_protocol_versions(&[&version::TLS13])?
         .with_no_client_auth()
         .with_cert_resolver(certificate);
 
@@ -35,7 +39,7 @@ pub(crate) fn build_server_config(certificate: Arc<TlsCertificate>) -> Arc<Serve
     // fail here; a client naming none is closed by the listener instead.
     config.alpn_protocols = vec![b"dot".to_vec()];
 
-    Arc::new(config)
+    Ok(Arc::new(config))
 }
 
 /// Accept DNS TLS connections, completing XoT negotiation before serving queries.

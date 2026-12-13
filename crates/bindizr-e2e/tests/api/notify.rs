@@ -14,7 +14,6 @@ use crate::common::{TestApp, TestAppOptions};
 
 /// Verify that committed changes and an all-zones round send promptly while other ACKs are silent.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn silent_notify_waits_do_not_delay_commits_or_later_zones() {
     let app = Arc::new(
         TestApp::start_with_options(TestAppOptions {
@@ -140,7 +139,6 @@ async fn silent_notify_waits_do_not_delay_commits_or_later_zones() {
 
 /// Verify that HTTP and CLI retries reach only the selected lagging secondary.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn targeted_notify_preserves_serial_and_records_delivery() {
     let app = TestApp::start_with_options(TestAppOptions {
         sync_interval_secs: 1,
@@ -227,7 +225,6 @@ async fn targeted_notify_preserves_serial_and_records_delivery() {
 
 /// Verify that NOTIFY reaches one or all enabled zones, with optional serial advancement.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn notify_supports_one_or_all_zones_with_optional_serial_bump() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -297,7 +294,6 @@ async fn notify_supports_one_or_all_zones_with_optional_serial_bump() {
 
 /// Verify that targeted NOTIFY requires a named zone and an open lagging incident.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn notify_validates_the_secondary_scope() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -329,7 +325,6 @@ async fn notify_validates_the_secondary_scope() {
 /// Verify that a scoped token cannot notify the virtual catalog zone, which has no database row
 /// a zone grant can reference.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn scoped_token_rejects_catalog_zone_notify() {
     let mut app = TestApp::start_with_options(TestAppOptions {
         authentication_required: true,
@@ -367,7 +362,6 @@ async fn scoped_token_rejects_catalog_zone_notify() {
 
 /// Verify that a one-second REFRESH bounds a ten-second batch and shutdown flushes the next batch.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn queued_notify_caps_delay_coalesces_writes_and_flushes_on_shutdown() {
     let app = TestApp::start_with_options(TestAppOptions {
         notify_batch_ms: 10000,
@@ -454,7 +448,6 @@ async fn queued_notify_caps_delay_coalesces_writes_and_flushes_on_shutdown() {
 
 /// Verify that a matching NOTIMP completes the manual NOTIFY API call successfully.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn notify_reports_completion_when_secondary_does_not_implement_notify() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;
@@ -491,7 +484,6 @@ async fn notify_reports_completion_when_secondary_does_not_implement_notify() {
 /// Verify that a disabled zone, which the DNS plane answers NOTAUTH for, is
 /// not announced: a write to it sends no NOTIFY, and a manual one is refused.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn notify_skips_disabled_zones() {
     let app = TestApp::start_local().await;
     let zone = app.create_test_zone().await;

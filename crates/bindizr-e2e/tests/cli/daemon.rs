@@ -7,7 +7,6 @@ use crate::common::TestApp;
 
 /// Verify that `status` reports running daemon.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn status_reports_running_daemon() {
     let app = TestApp::start().await;
 
@@ -22,7 +21,6 @@ async fn status_reports_running_daemon() {
 
 /// Verify that restart reexecs daemon in place.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn restart_reexecs_daemon_in_place() {
     let app = TestApp::start_local().await;
     let status_args = ["status", "--output", "json"];
@@ -43,7 +41,6 @@ async fn restart_reexecs_daemon_in_place() {
 
 /// Verify that stop shuts down daemon.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn stop_shuts_down_daemon() {
     let app = TestApp::start_local().await;
 

@@ -7,6 +7,7 @@ use bindizr_db::Db;
 use bindizr_service::authorization::Caller;
 use bindizr_service::types::{CreateSecondaryRequest, CreateZoneRequest, RecordFilter};
 use bindizr_service::{Context, record, secondary, zone};
+use rustls::crypto::aws_lc_rs;
 use rustls::server::ResolvesServerCertUsingSni;
 use rustls::{ServerConfig, version};
 use tokio::io::AsyncReadExt;
@@ -222,9 +223,12 @@ async fn listeners_stop_idle_connections_without_waiting_for_protocol_timeouts()
 
         let server = tokio::spawn(async move {
             if tls {
-                let config = ServerConfig::builder_with_protocol_versions(&[&version::TLS13])
-                    .with_no_client_auth()
-                    .with_cert_resolver(Arc::new(ResolvesServerCertUsingSni::new()));
+                let config =
+                    ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+                        .with_protocol_versions(&[&version::TLS13])
+                        .unwrap()
+                        .with_no_client_auth()
+                        .with_cert_resolver(Arc::new(ResolvesServerCertUsingSni::new()));
 
                 tls::run_tls_server(server_cx, listener, Arc::new(config), stop)
                     .await

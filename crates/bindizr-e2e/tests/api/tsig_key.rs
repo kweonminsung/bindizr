@@ -5,7 +5,6 @@ use crate::common::TestApp;
 
 /// Verify that TSIG keys can be created, retrieved, and deleted.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tsig_key_supports_create_read_and_delete() {
     let app = TestApp::start().await;
 
@@ -71,7 +70,6 @@ async fn tsig_key_supports_create_read_and_delete() {
 
 /// Verify that TSIG key imports existing secret and algorithm.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tsig_key_imports_existing_secret_and_algorithm() {
     let app = TestApp::start().await;
 
@@ -131,7 +129,6 @@ async fn tsig_key_imports_existing_secret_and_algorithm() {
 
 /// Verify that a TSIG key names its role, which must exist.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn tsig_key_names_its_role() {
     let app = TestApp::start().await;
 

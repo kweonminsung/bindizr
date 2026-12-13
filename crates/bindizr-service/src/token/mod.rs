@@ -1,13 +1,13 @@
 //! Creates, lists, and revokes API tokens.
 
+use aws_lc_rs::digest;
+use aws_lc_rs::digest::SHA256;
 use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult};
 use bindizr_core::model::api_token::{ApiToken, ApiTokenId};
 use bindizr_core::model::role_grant::Action;
 use chrono::{DateTime, Duration, Utc};
 use rand::RngExt;
 use rand::distr::Alphanumeric;
-use ring::digest;
-use ring::digest::SHA256;
 
 use crate::authorization::Caller;
 use crate::error::ServiceError;

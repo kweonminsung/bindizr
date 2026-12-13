@@ -5,7 +5,6 @@ use crate::common::TestApp;
 
 /// Verify that a high source serial is preserved during preview and advanced when applying records.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_accepts_the_full_serial_range() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("import-high-serial.example");
@@ -38,7 +37,6 @@ async fn zone_import_accepts_the_full_serial_range() {
 
 /// Verify that a rejected import applies nothing and exits non-zero.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_rejects_the_whole_file_and_exits_non_zero() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("import-reject.example");
@@ -70,7 +68,6 @@ async fn zone_import_rejects_the_whole_file_and_exits_non_zero() {
 
 /// Verify that a zone file is imported from standard input.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_reads_zone_file_from_stdin() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("import.example");
@@ -121,7 +118,6 @@ async fn zone_import_reads_zone_file_from_stdin() {
 
 /// Verify that zone import dry run shows the diff via CLI.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_dry_run_shows_the_diff() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("import-dry-run.example");
@@ -158,7 +154,6 @@ async fn zone_import_dry_run_shows_the_diff() {
 
 /// Verify that zone import from server round-trips over AXFR.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_from_server_round_trips_over_axfr() {
     // The transfer ACL must admit the test's own loopback AXFR.
     let app = TestApp::start_local().await;
@@ -232,7 +227,6 @@ async fn zone_import_from_server_round_trips_over_axfr() {
 /// Verify that one run pulls every zone the file names or the catalog lists,
 /// each as its own import, and reports the ones it could not import.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_import_pulls_several_zones_from_one_server() {
     // The transfer ACL must admit the test's own loopback AXFRs.
     let app = TestApp::start_local().await;

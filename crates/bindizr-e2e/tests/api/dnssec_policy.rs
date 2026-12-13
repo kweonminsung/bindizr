@@ -5,7 +5,6 @@ use crate::common::TestApp;
 
 /// Verify that DNSSEC policies can be created, retrieved, updated, and deleted.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_policy_supports_create_read_update_and_delete() {
     let app = TestApp::start().await;
     let policy_name = format!("{}-strict", app.namespace());
@@ -157,7 +156,6 @@ async fn dnssec_policy_supports_create_read_update_and_delete() {
 
 /// Verify that an assigned DNSSEC policy becomes deletable after DNSSEC is disabled.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn dnssec_policy_rejects_deletion_when_in_use() {
     let app = TestApp::start().await;
     let policy_name = format!("{}-in-use", app.namespace());
@@ -236,7 +234,6 @@ async fn dnssec_policy_rejects_deletion_when_in_use() {
 
 /// Verify that zone moves between policies and rolls algorithm.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_moves_between_policies_and_rolls_algorithm() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
@@ -308,7 +305,6 @@ async fn zone_moves_between_policies_and_rolls_algorithm() {
 
 /// Verify that zone moves between denial chains without going insecure.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn zone_moves_between_denial_chains_without_going_insecure() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;

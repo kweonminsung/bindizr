@@ -13,7 +13,6 @@ fn metric_value(text: &str, name: &str) -> f64 {
 
 /// Verify that `metrics` reports zone totals and database up.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn metrics_reports_zone_totals_and_database_up() {
     let app = TestApp::start().await;
     app.create_test_zone().await;
@@ -31,7 +30,6 @@ async fn metrics_reports_zone_totals_and_database_up() {
 
 /// Verify that a scrape includes the open synchronization incident gauge.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn metrics_reports_zero_open_sync_incidents_on_fresh_database() {
     let app = TestApp::start_local().await;
 
@@ -45,7 +43,6 @@ async fn metrics_reports_zero_open_sync_incidents_on_fresh_database() {
 
 /// Verify that `metrics` counts HTTP requests by route.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn metrics_counts_http_requests_by_route() {
     let app = TestApp::start().await;
 
@@ -63,7 +60,6 @@ async fn metrics_counts_http_requests_by_route() {
 
 /// Verify that a later zone's failure rolls back the earlier zone and its success metric.
 #[tokio::test]
-#[serial_test::serial(bindizr_e2e)]
 async fn serial_bumps_count_only_committed_versions() {
     let app = TestApp::start_with_options(TestAppOptions {
         external_dns_enabled: true,
