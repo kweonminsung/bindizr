@@ -47,15 +47,15 @@ pub async fn import_many(
     let mut client = AxfrClient::new(address);
 
     let zone_names = match (&request.zone_names, &request.from_catalog) {
-        (Some(names), None) => normalize_zone_names(names)?,
-        (None, Some(catalog)) => {
+        (Some(zone_names), None) => normalize_zone_names(zone_names)?,
+        (None, Some(catalog_zone_name)) => {
             // A catalog names every zone its server provisions, so reading it
             // through Bindizr is an all-zones act.
             for action in import::import_actions(mode) {
                 caller.authorize_all_whole_zones(*action)?;
             }
 
-            let catalog_zone_name = zone::normalize_name(catalog)?;
+            let catalog_zone_name = zone::normalize_name(catalog_zone_name)?;
 
             let records = client
                 .fetch_zone(&catalog_zone_name, &config.dns.import)
@@ -68,8 +68,8 @@ pub async fn import_many(
                         error,
                     )
                 })?;
-            let members =
-                dns::extract_member_zones(&records, &catalog_zone_name).map_err(|error| {
+            let member_zone_names = dns::extract_member_zones(&records, &catalog_zone_name)
+                .map_err(|error| {
                     ServiceError::invalid_input_with_source(
                         format!(
                             "catalog {catalog_zone_name} from {address} cannot be read: {error}"
@@ -78,11 +78,11 @@ pub async fn import_many(
                     )
                 })?;
 
-            for member in &members {
-                zone::validate_name(member)?;
+            for member_zone_name in &member_zone_names {
+                zone::validate_name(member_zone_name)?;
             }
 
-            members
+            member_zone_names
         }
         (Some(_), Some(_)) => {
             return Err(ServiceError::invalid_input(

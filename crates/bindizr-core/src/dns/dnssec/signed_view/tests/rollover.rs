@@ -69,7 +69,7 @@ fn published_key_cosigns_key_record_sets_but_not_zone_data() {
         pass: SigningPass::Refresh,
     });
 
-    let apex = OwnerName::apex();
+    let apex_owner = OwnerName::apex();
     let www_owner = OwnerName::parse_in_zone("www", &zone.name).unwrap();
 
     // Both keys are published and advertised to the parent (double-DS).
@@ -84,7 +84,7 @@ fn published_key_cosigns_key_record_sets_but_not_zone_data() {
     assert_eq!(
         rrsigs_covering(
             &diff.added,
-            &apex,
+            &apex_owner,
             i32::from(DnssecRecordType::Dnskey.wire_type())
         )
         .len(),
@@ -95,7 +95,7 @@ fn published_key_cosigns_key_record_sets_but_not_zone_data() {
         1
     );
     assert_eq!(
-        rrsigs_covering(&diff.added, &apex, i32::from(Rtype::SOA.to_int())).len(),
+        rrsigs_covering(&diff.added, &apex_owner, i32::from(Rtype::SOA.to_int())).len(),
         1
     );
 }
@@ -122,7 +122,7 @@ fn retired_key_stays_published_but_leaves_the_cds_set() {
         pass: SigningPass::Refresh,
     });
 
-    let apex = OwnerName::apex();
+    let apex_owner = OwnerName::apex();
 
     // Still in the DNSKEY record set (cached signatures and a possibly lingering
     // old DS need it) and still co-signing that record set...
@@ -133,7 +133,7 @@ fn retired_key_stays_published_but_leaves_the_cds_set() {
     assert_eq!(
         rrsigs_covering(
             &diff.added,
-            &apex,
+            &apex_owner,
             i32::from(DnssecRecordType::Dnskey.wire_type())
         )
         .len(),
@@ -149,7 +149,7 @@ fn retired_key_stays_published_but_leaves_the_cds_set() {
 
     // And it signs no zone data.
     assert_eq!(
-        rrsigs_covering(&diff.added, &apex, i32::from(Rtype::NS.to_int())).len(),
+        rrsigs_covering(&diff.added, &apex_owner, i32::from(Rtype::NS.to_int())).len(),
         1
     );
 }
@@ -179,7 +179,7 @@ fn split_keys_partition_key_record_sets_from_zone_data() {
         pass: SigningPass::Refresh,
     });
 
-    let apex = OwnerName::apex();
+    let apex_owner = OwnerName::apex();
     let www_owner = OwnerName::parse_in_zone("www", &zone.name).unwrap();
 
     assert_eq!(
@@ -193,7 +193,7 @@ fn split_keys_partition_key_record_sets_from_zone_data() {
     assert_eq!(
         rrsigs_covering(
             &diff.added,
-            &apex,
+            &apex_owner,
             i32::from(DnssecRecordType::Dnskey.wire_type())
         )
         .len(),
@@ -202,14 +202,14 @@ fn split_keys_partition_key_record_sets_from_zone_data() {
     assert_eq!(
         rrsigs_covering(
             &diff.added,
-            &apex,
+            &apex_owner,
             i32::from(DnssecRecordType::Cds.wire_type())
         )
         .len(),
         1
     );
     assert_eq!(
-        rrsigs_covering(&diff.added, &apex, i32::from(Rtype::SOA.to_int())).len(),
+        rrsigs_covering(&diff.added, &apex_owner, i32::from(Rtype::SOA.to_int())).len(),
         1
     );
     assert_eq!(
@@ -250,10 +250,10 @@ fn algorithm_rollover_double_signs_zone_data_while_published() {
 
     // RFC 6840, Section 5.11: every algorithm in the DNSKEY record set must sign
     // all data, so the pre-published new-algorithm key signs immediately.
-    let apex = OwnerName::apex();
+    let apex_owner = OwnerName::apex();
 
     assert_eq!(
-        rrsigs_covering(&diff.added, &apex, i32::from(Rtype::NS.to_int())).len(),
+        rrsigs_covering(&diff.added, &apex_owner, i32::from(Rtype::NS.to_int())).len(),
         2
     );
 }
@@ -290,10 +290,10 @@ fn algorithm_rollover_keeps_the_retired_old_algorithm_signing() {
 
     // The old DNSKEY is still served, so the old algorithm must keep covering
     // all data until the key is removed (RFC 6840, Section 5.11).
-    let apex = OwnerName::apex();
+    let apex_owner = OwnerName::apex();
 
     assert_eq!(
-        rrsigs_covering(&diff.added, &apex, i32::from(Rtype::NS.to_int())).len(),
+        rrsigs_covering(&diff.added, &apex_owner, i32::from(Rtype::NS.to_int())).len(),
         2
     );
 }

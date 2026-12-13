@@ -182,7 +182,7 @@ fn record_change_reuses_unaffected_signatures() {
         pass: SigningPass::Refresh,
     });
 
-    let apex = OwnerName::apex();
+    let apex_owner = OwnerName::apex();
     let www_owner = OwnerName::parse_in_zone("www", &zone.name).unwrap();
     let zzz_owner = OwnerName::parse_in_zone("zzz", &zone.name).unwrap();
 
@@ -191,7 +191,7 @@ fn record_change_reuses_unaffected_signatures() {
     assert!(
         rrsigs_covering(
             &diff.added,
-            &apex,
+            &apex_owner,
             i32::from(DnssecRecordType::Dnskey.wire_type())
         )
         .is_empty()
@@ -199,7 +199,7 @@ fn record_change_reuses_unaffected_signatures() {
     assert!(
         rrsigs_covering(
             &diff.removed,
-            &apex,
+            &apex_owner,
             i32::from(DnssecRecordType::Dnskey.wire_type())
         )
         .is_empty()
@@ -209,11 +209,11 @@ fn record_change_reuses_unaffected_signatures() {
 
     // The SOA rdata carries the new serial, so its signature is replaced.
     assert_eq!(
-        rrsigs_covering(&diff.added, &apex, i32::from(Rtype::SOA.to_int())).len(),
+        rrsigs_covering(&diff.added, &apex_owner, i32::from(Rtype::SOA.to_int())).len(),
         1
     );
     assert_eq!(
-        rrsigs_covering(&diff.removed, &apex, i32::from(Rtype::SOA.to_int())).len(),
+        rrsigs_covering(&diff.removed, &apex_owner, i32::from(Rtype::SOA.to_int())).len(),
         1
     );
 

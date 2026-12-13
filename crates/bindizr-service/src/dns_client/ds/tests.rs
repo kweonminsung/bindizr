@@ -310,12 +310,12 @@ fn servers(addrs: &[SocketAddr]) -> Vec<(String, Vec<SocketAddr>)> {
 /// Verify that the explicit targets retain their order and separate DS answers.
 #[tokio::test]
 async fn probe_parent_ds_reports_each_server_apart() {
-    let first = fake_server(ServerBehavior::Ds {
+    let first_addr = fake_server(ServerBehavior::Ds {
         aa: true,
         records: vec![(34217, 3600)],
     })
     .await;
-    let second = fake_server(ServerBehavior::Ds {
+    let second_addr = fake_server(ServerBehavior::Ds {
         aa: true,
         records: vec![(34217, 3600), (2371, 86400)],
     })
@@ -323,7 +323,7 @@ async fn probe_parent_ds_reports_each_server_apart() {
 
     let parent = probe_parent_ds(
         &zone_name("example.com"),
-        &format!("{first}, {second}"),
+        &format!("{first_addr}, {second_addr}"),
         TIMEOUT,
     )
     .await
@@ -333,14 +333,14 @@ async fn probe_parent_ds_reports_each_server_apart() {
         parent,
         [
             ParentDsAnswer {
-                server: first.to_string(),
+                server: first_addr.to_string(),
                 records: Some(DsRecordSet {
                     records: vec![parsed_ds_record(34217)],
                     ttl: Ttl::from_secs(3600),
                 }),
             },
             ParentDsAnswer {
-                server: second.to_string(),
+                server: second_addr.to_string(),
                 records: Some(DsRecordSet {
                     records: vec![parsed_ds_record(2371), parsed_ds_record(34217)],
                     ttl: Ttl::from_secs(3600),
@@ -362,19 +362,19 @@ async fn probe_parent_ds_rejects_an_empty_target_list() {
 /// Verify that query DS retries a truncated response over TCP.
 #[tokio::test]
 async fn query_ds_retries_a_truncated_response_over_tcp() {
-    let server = fake_server(ServerBehavior::DsTruncatedOverUdp {
+    let server_addr = fake_server(ServerBehavior::DsTruncatedOverUdp {
         records: vec![(34217, 3600)],
     })
     .await;
 
-    let answers = query_ds(&zone_name("example.com"), &servers(&[server]), TIMEOUT)
+    let answers = query_ds(&zone_name("example.com"), &servers(&[server_addr]), TIMEOUT)
         .await
         .unwrap();
 
     assert_eq!(
         answers,
         [ParentDsAnswer {
-            server: server.to_string(),
+            server: server_addr.to_string(),
             records: Some(DsRecordSet {
                 records: vec![parsed_ds_record(34217)],
                 ttl: Ttl::from_secs(3600),
@@ -386,13 +386,13 @@ async fn query_ds_retries_a_truncated_response_over_tcp() {
 /// Verify that `query_ds` reports absence per server.
 #[tokio::test]
 async fn query_ds_reports_absence_per_server() {
-    let absent = fake_server(ServerBehavior::Ds {
+    let absent_addr = fake_server(ServerBehavior::Ds {
         aa: true,
         records: Vec::new(),
     })
     .await;
-    let nxdomain = fake_server(ServerBehavior::Nxdomain).await;
-    let present = fake_server(ServerBehavior::Ds {
+    let nxdomain_addr = fake_server(ServerBehavior::Nxdomain).await;
+    let present_addr = fake_server(ServerBehavior::Ds {
         aa: true,
         records: vec![(1, 300)],
     })
@@ -400,7 +400,7 @@ async fn query_ds_reports_absence_per_server() {
 
     let answers = query_ds(
         &zone_name("example.com"),
-        &servers(&[absent, nxdomain]),
+        &servers(&[absent_addr, nxdomain_addr]),
         TIMEOUT,
     )
     .await
@@ -412,7 +412,7 @@ async fn query_ds_reports_absence_per_server() {
     // A lagging server still serving the DS stays visible to the caller.
     let answers = query_ds(
         &zone_name("example.com"),
-        &servers(&[absent, present]),
+        &servers(&[absent_addr, present_addr]),
         TIMEOUT,
     )
     .await
@@ -430,29 +430,32 @@ async fn query_ds_reports_absence_per_server() {
 /// Verify that query DS fails when a server is silent or not authoritative.
 #[tokio::test]
 async fn query_ds_fails_when_a_server_is_silent_or_not_authoritative() {
-    let absent = fake_server(ServerBehavior::Ds {
+    let absent_addr = fake_server(ServerBehavior::Ds {
         aa: true,
         records: Vec::new(),
     })
     .await;
-    let silent = fake_server(ServerBehavior::Silence).await;
+    let silent_addr = fake_server(ServerBehavior::Silence).await;
     let error = query_ds(
         &zone_name("example.com"),
-        &servers(&[absent, silent]),
+        &servers(&[absent_addr, silent_addr]),
         Duration::from_millis(200),
     )
     .await
     .unwrap_err();
 
-    assert!(error.to_string().contains(&silent.to_string()), "{error}");
+    assert!(
+        error.to_string().contains(&silent_addr.to_string()),
+        "{error}"
+    );
     assert!(error.to_string().contains("timeout"), "{error}");
 
-    let cache = fake_server(ServerBehavior::Ds {
+    let cache_addr = fake_server(ServerBehavior::Ds {
         aa: false,
         records: Vec::new(),
     })
     .await;
-    let error = query_ds(&zone_name("example.com"), &servers(&[cache]), TIMEOUT)
+    let error = query_ds(&zone_name("example.com"), &servers(&[cache_addr]), TIMEOUT)
         .await
         .unwrap_err();
 
@@ -462,13 +465,16 @@ async fn query_ds_fails_when_a_server_is_silent_or_not_authoritative() {
 /// Verify that `query_ds` falls through to the next address of a server.
 #[tokio::test]
 async fn query_ds_falls_through_to_the_next_address_of_a_server() {
-    let silent = fake_server(ServerBehavior::Silence).await;
-    let present = fake_server(ServerBehavior::Ds {
+    let silent_addr = fake_server(ServerBehavior::Silence).await;
+    let present_addr = fake_server(ServerBehavior::Ds {
         aa: true,
         records: vec![(7, 60)],
     })
     .await;
-    let servers = vec![("ns1.parent.example".to_string(), vec![silent, present])];
+    let servers = vec![(
+        "ns1.parent.example".to_string(),
+        vec![silent_addr, present_addr],
+    )];
 
     let answers = query_ds(
         &zone_name("example.com"),

@@ -115,17 +115,17 @@ fn initial_signing_emits_key_record_sets_nsec_chain_and_rrsigs() {
     let rrsigs = records_of_type(&diff.added, DnssecRecordType::Rrsig);
 
     assert_eq!(rrsigs.len(), 8);
-    let apex = OwnerName::apex();
+    let apex_owner = OwnerName::apex();
     let www_owner = OwnerName::parse_in_zone("www", &zone.name).unwrap();
 
     assert_eq!(
-        rrsigs_covering(&diff.added, &apex, i32::from(Rtype::SOA.to_int())).len(),
+        rrsigs_covering(&diff.added, &apex_owner, i32::from(Rtype::SOA.to_int())).len(),
         1
     );
     assert_eq!(
         rrsigs_covering(
             &diff.added,
-            &apex,
+            &apex_owner,
             i32::from(DnssecRecordType::Dnskey.wire_type())
         )
         .len(),
@@ -134,14 +134,14 @@ fn initial_signing_emits_key_record_sets_nsec_chain_and_rrsigs() {
     assert_eq!(
         rrsigs_covering(
             &diff.added,
-            &apex,
+            &apex_owner,
             i32::from(DnssecRecordType::Cds.wire_type())
         )
         .len(),
         1
     );
     assert_eq!(
-        rrsigs_covering(&diff.added, &apex, i32::from(Rtype::NS.to_int())).len(),
+        rrsigs_covering(&diff.added, &apex_owner, i32::from(Rtype::NS.to_int())).len(),
         1
     );
     assert_eq!(
