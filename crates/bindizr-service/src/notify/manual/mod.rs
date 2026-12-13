@@ -12,6 +12,7 @@ use crate::authorization::Caller;
 use crate::error::ServiceError;
 use crate::notify::delivery::{NotifyReplyRequirement, SendZoneError};
 use crate::notify::{self, NotifyScope, NotifyTarget, SendError, Zones, delivery};
+use crate::sync::NotifyAttempt;
 use crate::types::{MessageResponse, NotifySerial};
 use crate::{Context, activity, secondary, sync, transaction, zone};
 
@@ -125,10 +126,11 @@ async fn prepare_targeted_send(
     caller: &Caller,
     zone_name: &ZoneName,
     secondary_name: &str,
-) -> Result<(Secondary, sync::NotifyAttempt), ServiceError> {
+) -> Result<(Secondary, NotifyAttempt), ServiceError> {
     let secondary_name = secondary::normalize_name(secondary_name)?;
     let mut tx = transaction::begin_tx(cx, "failed to reserve sync notification").await?;
-    let apply_result = async {
+
+    let apply_result: Result<_, ServiceError> = async {
         let zone = zone::lookup_by_name_tx(&mut tx, zone_name, LockLevel::Shared).await?;
         caller
             .reauthenticate_tx(&mut tx)
@@ -142,6 +144,7 @@ async fn prepare_targeted_send(
         Ok((secondary, attempt))
     }
     .await;
+
     transaction::finish_tx(tx, apply_result, "failed to reserve sync notification").await
 }
 

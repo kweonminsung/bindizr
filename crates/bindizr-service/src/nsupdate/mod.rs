@@ -17,13 +17,13 @@ use bindizr_core::model::record::RecordType;
 use bindizr_core::model::role_grant::Action;
 use bindizr_db::LockLevel;
 use bindizr_db::error::DatabaseError;
-use operation::RecordMutation;
-use plan::UpdateOperation;
-use prerequisite::RecordSets;
 use thiserror::Error;
 
 use crate::authorization::{Caller, RecordAccess};
 use crate::error::ServiceError;
+use crate::nsupdate::operation::RecordMutation;
+use crate::nsupdate::plan::UpdateOperation;
+use crate::nsupdate::prerequisite::RecordSets;
 use crate::{Context, activity, notify, record, transaction, zone};
 
 /// An UPDATE failure and its RFC 2136 response classification.

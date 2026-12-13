@@ -100,9 +100,9 @@ pub(crate) fn normalize_rname(value: &str) -> Result<String, ServiceError> {
     }
 
     validate_email_local_part(local)?;
-    let domain = normalize_domain_name(domain, "rname domain")?;
+    let domain_zone_name = normalize_domain_name(domain, "rname domain")?;
 
-    let normalized = format!("{local}@{domain}");
+    let normalized = format!("{local}@{domain_zone_name}");
 
     SoaMailbox::from_email(&normalized)
         .map_err(|error| ServiceError::invalid_zone_field(format!("rname {error}")))?;

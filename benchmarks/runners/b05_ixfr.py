@@ -46,15 +46,15 @@ async def run(adapter, config, context) -> list:
     # reading a pre-baseline serial would request IXFR from a serial with no
     # delta history, a spurious full-AXFR outlier.
     deadline = time.monotonic() + max(60, baseline / 500)
-    prev = -1
+    previous_count = -1
     propagated = False
 
     while time.monotonic() < deadline:
         count = await dig.count_axfr_records(zone_name, endpoint.host, endpoint.port)
-        if count is not None and count >= baseline and count == prev:
+        if count is not None and count >= baseline and count == previous_count:
             propagated = True
             break
-        prev = count
+        previous_count = count
         await asyncio.sleep(1.0)
 
     if not propagated:
@@ -108,18 +108,18 @@ async def run(adapter, config, context) -> list:
         # first bump may cover only one of a chunked batch's transactions.
         deadline = time.monotonic() + 120
         propagated = False
-        prev = None
+        previous_observation = None
 
         while time.monotonic() < deadline:
             current_serial = await _query_serial(zone_name, endpoint.host, endpoint.port)
             count = await dig.count_axfr_records(zone_name, endpoint.host, endpoint.port)
 
             if (current_serial is not None and current_serial > base_serial
-                    and count is not None and (current_serial, count) == prev):
+                    and count is not None and (current_serial, count) == previous_observation):
                 propagated = True
                 break
 
-            prev = (current_serial, count)
+            previous_observation = (current_serial, count)
 
             await asyncio.sleep(1.0)
 

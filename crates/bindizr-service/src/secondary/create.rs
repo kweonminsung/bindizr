@@ -39,10 +39,10 @@ pub async fn create(
             "secondary with name '{name}' already exists"
         )));
     }
-    if let Some(other) = bindizr_db::secondary::get_by_address(cx.db(), &address).await? {
+    if let Some(other_secondary) = bindizr_db::secondary::get_by_address(cx.db(), &address).await? {
         return Err(ServiceError::secondary_conflict(format!(
             "secondary with address '{address}' already exists (name '{}')",
-            other.name
+            other_secondary.name
         )));
     }
 

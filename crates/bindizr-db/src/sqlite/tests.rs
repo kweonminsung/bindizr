@@ -64,14 +64,14 @@ async fn fixture() -> Pool<Sqlite> {
         let zone_name = ZoneName::parse(zone_name).unwrap();
 
         for name in NAMES {
-            let owner = OwnerName::parse_in_zone(name, &zone_name).unwrap();
+            let name = OwnerName::parse_in_zone(name, &zone_name).unwrap();
 
             for record_type in TYPES {
                 sqlx::query(
                     "INSERT INTO records (name, record_type, value, display_value, ttl, created_at, zone_id)
                      VALUES (?, ?, 'v', 'v', 300, ?, ?)",
                 )
-                .bind(&owner)
+                .bind(&name)
                 .bind(record_type)
                 .bind(Utc::now())
                 .bind(zone_id)
@@ -85,7 +85,7 @@ async fn fixture() -> Pool<Sqlite> {
                     "INSERT INTO dnssec_records (zone_id, name, record_type, covered_record_type, ttl, rdata)
                      VALUES (1, ?, 46, 1, 300, X'00')",
                 )
-                .bind(&owner)
+                .bind(&name)
                 .execute(&pool)
                 .await
                 .unwrap();

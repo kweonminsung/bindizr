@@ -14,6 +14,7 @@ use thiserror::Error;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::time;
+use tokio::time::error::Elapsed;
 
 use crate::cli::commands::doctor::Report;
 use crate::cli::output;
@@ -32,7 +33,7 @@ enum ProbeApiError {
     #[error(transparent)]
     Io(#[from] io::Error),
     #[error("timed out")]
-    TimedOut(#[source] time::error::Elapsed),
+    TimedOut(#[source] Elapsed),
     #[error("invalid or incomplete HTTP status line")]
     InvalidStatusLine,
     #[error("invalid HTTP status code")]

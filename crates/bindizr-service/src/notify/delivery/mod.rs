@@ -17,10 +17,10 @@ use crate::dns_client::SharedResolveAddressError;
 use crate::dns_client::notify::{NotifyHandle, SendNotifyError};
 use crate::error::ServiceError;
 use crate::secondary::SecondaryTarget;
-use crate::{Context, dns_client, secondary};
+use crate::{Context, secondary};
 
 /// Choose what the service records as a successful NOTIFY delivery.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NotifyReplyRequirement {
     /// Treat a validated NOTIMP as a completed announcement.
     Completion,
@@ -34,7 +34,7 @@ pub(crate) enum SendTargetError {
     #[error(transparent)]
     Resolve(SharedResolveAddressError),
     #[error("{0}")]
-    Send(#[source] dns_client::notify::SendNotifyError),
+    Send(#[source] SendNotifyError),
 }
 
 pub(crate) type SendOutcome = (String, Result<(), SendTargetError>);

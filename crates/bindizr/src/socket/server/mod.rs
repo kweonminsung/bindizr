@@ -32,6 +32,7 @@ use tokio::task::{JoinHandle, JoinSet};
 use crate::daemon::ConfigReloader;
 use crate::shutdown::Shutdown;
 use crate::socket;
+use crate::socket::SocketDecodeError;
 use crate::socket::server::control::DaemonControlSender;
 use crate::socket::types::{DaemonCommand, DaemonResponse};
 
@@ -109,7 +110,7 @@ async fn handle_client(
 
         let response = match serde_json::from_str::<DaemonCommand>(&line) {
             Ok(command) => handle_command(socket_cx, command).await,
-            Err(error) => reject_invalid_command(socket::SocketDecodeError(error)),
+            Err(error) => reject_invalid_command(SocketDecodeError(error)),
         };
 
         let mut stream = reader.into_inner().into_inner();
@@ -120,7 +121,7 @@ async fn handle_client(
 }
 
 /// Reject an invalid command without copying its values into diagnostics.
-fn reject_invalid_command(error: socket::SocketDecodeError) -> String {
+fn reject_invalid_command(error: SocketDecodeError) -> String {
     let reason = format!("failed to parse command ({error})");
 
     log::warn!("{reason}");

@@ -54,7 +54,7 @@ pub struct Record {
 }
 
 /// Comparison identity of a record value within one record type.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum RecordValueKey<'a> {
     /// Canonical wire-format RDATA, including any encoded priority.
     Canonical(Vec<u8>),

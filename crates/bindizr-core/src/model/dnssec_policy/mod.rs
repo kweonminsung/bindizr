@@ -255,7 +255,7 @@ pub struct ParseDnssecKeyLayoutError {
 }
 
 /// How a zone divides DNSSEC signing responsibilities among keys.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum DnssecKeyLayout {
     /// One combined signing key.

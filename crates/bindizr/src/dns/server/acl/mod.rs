@@ -25,7 +25,7 @@ const RESOLVE_TIMEOUT: Duration = Duration::from_secs(2);
 const MAX_CACHED_HOSTS: u64 = 1024;
 
 /// Expire both successful and failed resolutions from the time they were stored.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct AddressExpiry;
 
 impl Expiry<String, Vec<IpAddr>> for AddressExpiry {
@@ -60,6 +60,13 @@ impl Expiry<String, Vec<IpAddr>> for AddressExpiry {
 #[derive(Debug)]
 pub(crate) struct AddressCache {
     entries: Cache<String, Vec<IpAddr>>,
+}
+
+impl Default for AddressCache {
+    /// Build an empty resolution cache with the configured expiration policy.
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl AddressCache {

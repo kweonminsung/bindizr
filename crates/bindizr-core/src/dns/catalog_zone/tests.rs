@@ -84,10 +84,10 @@ fn extract_member_zones_reads_ptr_members_under_zones_label() {
         name_record("stray.catalog.example.", Rtype::PTR, "stray.example."),
     ];
 
-    let members = extract_member_zones(&records, &catalog_zone_name).unwrap();
+    let member_zone_names = extract_member_zones(&records, &catalog_zone_name).unwrap();
 
     assert_eq!(
-        members,
+        member_zone_names,
         vec![
             ZoneName::parse("zone-a.example").unwrap(),
             ZoneName::parse("zone-b.example").unwrap(),

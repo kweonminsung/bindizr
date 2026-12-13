@@ -362,7 +362,7 @@ async fn run(
 }
 
 /// Why the lifecycle loop ended.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RunResult {
     Stop,
     Restart,

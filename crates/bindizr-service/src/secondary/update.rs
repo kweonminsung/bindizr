@@ -130,7 +130,7 @@ pub async fn update(
 
         // The response names the key on the row this transaction writes.
         let notify_tsig_key_name = match (notify_tsig_key, secondary.notify_tsig_key_id) {
-            (Some(key), _) => key.map(|key| key.name),
+            (Some(tsig_key), _) => tsig_key.map(|tsig_key| tsig_key.name),
             (None, Some(tsig_key_id)) => Some(
                 bindizr_db::tsig_key::get_tx(&mut tx, tsig_key_id, LockLevel::Unlocked)
                     .await?

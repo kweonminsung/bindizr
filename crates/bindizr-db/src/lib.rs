@@ -36,7 +36,6 @@ use bindizr_core::config::{DatabaseConfig, DatabaseTlsConfig, DatabaseTlsMode, D
 use bindizr_core::model::role::Role;
 use bindizr_core::model::role_grant::{Action, ActionSet};
 use chrono::Utc;
-use error::DatabaseError;
 pub use sql::{
     AccessLogSortField, ActivityLogSortField, ParseSortError, RecordSortField, SortOrder,
     TransferLogSortField, ZoneSortField,
@@ -45,8 +44,10 @@ use sqlx::mysql::{MySqlConnectOptions, MySqlPoolOptions, MySqlSslMode};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{MySql, Pool, Postgres, Sqlite};
-use tx::TransactionKind;
 pub use tx::{LockLevel, Transaction};
+
+use crate::error::DatabaseError;
+use crate::tx::TransactionKind;
 
 /// What the built-in role is described as.
 const ADMIN_ROLE_DESCRIPTION: &str = "every action in all zones";

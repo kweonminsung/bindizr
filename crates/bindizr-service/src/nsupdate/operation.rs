@@ -71,14 +71,14 @@ impl RecordOperation {
 
 /// The records an applied update created, retimed, or deleted.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum RecordMutation {
+pub(crate) enum RecordMutation {
     Created(Record),
     Updated(Record),
     Deleted(Record),
 }
 
 /// Apply one authorized operation and return its mutations in write order.
-pub(super) async fn apply_record_operation_tx(
+pub(crate) async fn apply_record_operation_tx(
     tx: &mut Transaction<'_>,
     caller: &Caller,
     zone: &Zone,

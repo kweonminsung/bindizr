@@ -61,15 +61,15 @@ async def run(adapter, config, context) -> list:
         # asynchronously. Poll until the AXFR count stops growing and covers the
         # set; scale the bound with size so a large transfer isn't cut off early.
         deadline = time.monotonic() + max(120, size / 500)
-        prev = -1
+        previous_count = -1
         propagated = False
 
         while time.monotonic() < deadline:
             count = await dig.count_axfr_records(zone_name, endpoint.host, endpoint.port)
-            if count is not None and count >= size and count == prev:
+            if count is not None and count >= size and count == previous_count:
                 propagated = True
                 break
-            prev = count
+            previous_count = count
             await asyncio.sleep(1.0)
 
         # A timed-out poll means the secondary never fully received the zone (or

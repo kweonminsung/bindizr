@@ -21,21 +21,21 @@ async fn transfer_log_queries_return_encoding_errors_for_unrepresentable_dates()
             ..Default::default()
         },
     ] {
-        let rows = list_by_filter_with_zone(&pool, &filter).await;
+        let list_result = list_by_filter_with_zone(&pool, &filter).await;
         assert!(
             matches!(
-                rows,
+                list_result,
                 Err(DatabaseError::QueryFailed(sqlx::Error::Encode(_)))
             ),
-            "list with {filter:?} returned {rows:?}"
+            "list with {filter:?} returned {list_result:?}"
         );
-        let count = count_by_filter(&pool, &filter).await;
+        let count_result = count_by_filter(&pool, &filter).await;
         assert!(
             matches!(
-                count,
+                count_result,
                 Err(DatabaseError::QueryFailed(sqlx::Error::Encode(_)))
             ),
-            "count with {filter:?} returned {count:?}"
+            "count with {filter:?} returned {count_result:?}"
         );
     }
 }

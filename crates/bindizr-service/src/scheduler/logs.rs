@@ -44,7 +44,7 @@ pub(crate) async fn prune(cx: &Context, run: &Run) -> SchedulerResult {
     scheduler::pass_result(failed)
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Log {
     Activity,
     Access,

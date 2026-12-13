@@ -594,7 +594,7 @@ async fn signed_notify_times_out_under_unsigned_response_flood() {
 async fn shared_socket_failure_preserves_original_io_error() {
     use std::error::Error;
 
-    #[derive(Debug, Error)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
     #[error("socket operation failed")]
     struct SocketCause;
 

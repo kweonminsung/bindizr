@@ -2,8 +2,8 @@ use std::collections::HashSet;
 
 use super::*;
 
-/// Build the test zone or its DNS name.
-fn zone() -> ZoneName {
+/// Build the zone name used by the fixtures.
+fn test_zone_name() -> ZoneName {
     ZoneName::parse("test.example.com").unwrap()
 }
 
@@ -128,7 +128,7 @@ fn containment_compares_whole_labels() {
 /// Verify that owner name parse reduces input to the stored form.
 #[test]
 fn owner_name_parse_reduces_input_to_the_stored_form() {
-    let zone_name = zone();
+    let zone_name = test_zone_name();
 
     // Rows hold the apex out of band, so no label can spell it.
     assert_eq!(
@@ -268,7 +268,7 @@ fn owner_name_parse_enforces_the_length_limit_on_both_paths() {
 /// Verify that owner name parse rejects names outside the zone.
 #[test]
 fn owner_name_parse_rejects_names_outside_the_zone() {
-    let zone_name = zone();
+    let zone_name = test_zone_name();
 
     for name in [
         "a1.",
@@ -352,7 +352,7 @@ fn owner_name_from_row_rejects_invalid_dns_labels() {
 /// Verify that owner name to fqdn resolves within its zone.
 #[test]
 fn owner_name_to_fqdn_resolves_within_its_zone() {
-    let zone_name = zone();
+    let zone_name = test_zone_name();
 
     assert_eq!(OwnerName::apex().to_fqdn(&zone_name), "test.example.com.");
     assert_eq!(
@@ -437,7 +437,7 @@ fn zone_name_parse_rejects_malformed_names() {
 /// Verify that apex, escaped, and relative owners survive storage and presentation round trips.
 #[test]
 fn owner_name_round_trips_storage_and_presentation() {
-    let zone_name = zone();
+    let zone_name = test_zone_name();
 
     for input in [
         "@",
@@ -471,7 +471,7 @@ fn owner_name_round_trips_storage_and_presentation() {
 /// treatment of names outside the zone.
 #[test]
 fn owner_name_constructors_admit_the_same_labels() {
-    let zone_name = zone();
+    let zone_name = test_zone_name();
 
     for label in ["host name", "host\u{7}bell"] {
         let relative = OwnerName::parse_in_zone(label, &zone_name);
@@ -599,7 +599,7 @@ fn encode_name_maps_empty_and_root_to_the_root_name() {
 /// Verify that owner to wire matches the encoded fqdn.
 #[test]
 fn owner_name_to_wire_matches_the_encoded_fqdn() {
-    let zone_name = zone();
+    let zone_name = test_zone_name();
     let owner = OwnerName::parse_in_zone(r"api\.v2.www", &zone_name).unwrap();
     assert_eq!(
         owner.to_wire(&zone_name).unwrap(),
@@ -610,7 +610,7 @@ fn owner_name_to_wire_matches_the_encoded_fqdn() {
 /// Verify that zone to wire matches the encoded fqdn.
 #[test]
 fn zone_name_to_wire_matches_the_encoded_fqdn() {
-    let zone_name = zone();
+    let zone_name = test_zone_name();
     assert_eq!(
         zone_name.to_wire().unwrap(),
         encode_name(&zone_name.to_fqdn()).unwrap()

@@ -14,13 +14,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub(crate) use assertions::{assert_cli_failure_contains, assert_cli_success};
-use compose::ComposeStack;
 pub(crate) use process::TestProcess;
 use reqwest::{Client, ClientBuilder, Method, StatusCode};
 use rustls::pki_types::CertificateDer;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::time;
+
+use crate::common::compose::ComposeStack;
 
 /// The most a listing returns in one call; the HTTP API refuses more.
 const PAGE_LIMIT: u32 = 1000;

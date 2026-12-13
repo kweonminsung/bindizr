@@ -40,11 +40,11 @@ async fn context() -> Arc<Context> {
 }
 
 /// Create a zone with its apex nameserver.
-async fn create_zone(cx: &Context, caller: &Caller, name: &str) -> ZoneName {
+async fn create_zone(cx: &Context, caller: &Caller, zone_name: &str) -> ZoneName {
     let request = CreateZoneRequest {
-        name: name.to_string(),
-        mname: format!("ns.{name}"),
-        rname: format!("hostmaster@{name}"),
+        name: zone_name.to_string(),
+        mname: format!("ns.{zone_name}"),
+        rname: format!("hostmaster@{zone_name}"),
         default_ttl: None,
         serial: None,
         refresh: None,
@@ -57,7 +57,7 @@ async fn create_zone(cx: &Context, caller: &Caller, name: &str) -> ZoneName {
         dry_run: false,
     };
     zone::create(cx, caller, &request).await.unwrap();
-    ZoneName::parse(name).unwrap()
+    ZoneName::parse(zone_name).unwrap()
 }
 
 /// Refresh the catalog from the enabled zones in its own transaction.
@@ -328,17 +328,17 @@ async fn notify_reports_only_serials_it_advanced() {
 
 /// Verify that a later missing zone preserves its error and still announces a committed bump.
 #[tokio::test]
-async fn announce_committed_bump_before_returning_later_failure() {
+async fn serial_bumps_announce_committed_changes_before_returning_later_failure() {
     let cx = context().await;
     let caller = Caller::socket();
-    let first = create_zone(&cx, &caller, "a.example.test").await;
-    let removed = create_zone(&cx, &caller, "b.example.test").await;
+    let first_zone_name = create_zone(&cx, &caller, "a.example.test").await;
+    let removed_zone_name = create_zone(&cx, &caller, "b.example.test").await;
     let selected = zone::list_enabled(&cx).await.unwrap();
-    let before = zone::get_by_name(&cx, &caller, &first)
+    let before = zone::get_by_name(&cx, &caller, &first_zone_name)
         .await
         .unwrap()
         .serial;
-    zone::delete(&cx, &caller, &removed, Run::Apply)
+    zone::delete(&cx, &caller, &removed_zone_name, Run::Apply)
         .await
         .unwrap();
     let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -355,12 +355,12 @@ async fn announce_committed_bump_before_returning_later_failure() {
     .unwrap();
 
     let receive = async {
-        let mut data = [0; 4096];
-        let (len, peer) = socket.recv_from(&mut data).await.unwrap();
-        let query = ParsedQuery::parse(&data[..len], Keepalive::None).unwrap();
+        let mut buffer = [0; 4096];
+        let (len, peer) = socket.recv_from(&mut buffer).await.unwrap();
+        let query = ParsedQuery::parse(&buffer[..len], Keepalive::None).unwrap();
         assert_eq!(query.opcode, Opcode::NOTIFY);
-        assert_eq!(query.zone_name, first.as_str());
-        let after = zone::get_by_name(&cx, &caller, &first)
+        assert_eq!(query.zone_name, first_zone_name.as_str());
+        let after = zone::get_by_name(&cx, &caller, &first_zone_name)
             .await
             .unwrap()
             .serial;
@@ -380,5 +380,5 @@ async fn announce_committed_bump_before_returning_later_failure() {
     .unwrap();
     let error = result.unwrap_err();
     assert_eq!(error.code(), ErrorCode::ZoneNotFound);
-    assert!(error.to_string().contains(removed.as_str()));
+    assert!(error.to_string().contains(removed_zone_name.as_str()));
 }

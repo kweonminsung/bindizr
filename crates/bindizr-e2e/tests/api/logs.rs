@@ -845,16 +845,19 @@ async fn sync_log_filters_rows_and_totals_before_paging() {
             .await;
         assert_eq!(status, StatusCode::CREATED, "{body}");
     }
-    let checks = "/logs/sync?status=UNREACHABLE&secondary_name=silent";
+    let checks_path = "/logs/sync?status=UNREACHABLE&secondary_name=silent";
     time::timeout(Duration::from_secs(25), async {
         loop {
-            let (status, body) = app.send_request(Method::GET, checks, None).await;
+            let (status, body) = app.send_request(Method::GET, checks_path, None).await;
             assert_eq!(status, StatusCode::OK, "{body}");
-            let rows = body["items"].as_array().unwrap();
-            if [zone_name, hidden_zone_name.as_str()].iter().all(|zone| {
-                rows.iter()
-                    .any(|row| row["zone_name"] == *zone && row["incident_id"].is_number())
-            }) {
+            let logs = body["items"].as_array().unwrap();
+            if [zone_name, hidden_zone_name.as_str()]
+                .iter()
+                .all(|zone_name| {
+                    logs.iter()
+                        .any(|log| log["zone_name"] == *zone_name && log["incident_id"].is_number())
+                })
+            {
                 break;
             }
             time::sleep(Duration::from_millis(100)).await;
@@ -863,40 +866,43 @@ async fn sync_log_filters_rows_and_totals_before_paging() {
     .await
     .expect("both silent zones should produce confirmed checks");
 
-    for zone in [zone_name, hidden_zone_name.as_str()] {
+    for zone_name in [zone_name, hidden_zone_name.as_str()] {
         let (status, body) = app
             .send_request(
                 Method::PUT,
-                &format!("/zones/{zone}"),
+                &format!("/zones/{zone_name}"),
                 Some(json!({"enabled": false})),
             )
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
     }
-    let (status, body) = app.send_request(Method::GET, checks, None).await;
+    let (status, body) = app.send_request(Method::GET, checks_path, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let rows = body["items"].as_array().unwrap();
-    for zone in [zone_name, hidden_zone_name.as_str()] {
-        let zone_checks: Vec<&Value> = rows.iter().filter(|row| row["zone_name"] == zone).collect();
+    let logs = body["items"].as_array().unwrap();
+    for zone_name in [zone_name, hidden_zone_name.as_str()] {
+        let zone_checks: Vec<&Value> = logs
+            .iter()
+            .filter(|log| log["zone_name"] == zone_name)
+            .collect();
         assert!(zone_checks.len() >= 3, "{body}");
         let check_times: BTreeSet<_> = zone_checks
             .iter()
-            .map(|row| row["checked_at"].as_str().unwrap())
+            .map(|log| log["checked_at"].as_str().unwrap())
             .collect();
         assert_eq!(zone_checks.len(), check_times.len(), "{body}");
         let confirmations: Vec<&Value> = zone_checks
             .iter()
             .copied()
-            .filter(|row| row["id"] == row["incident_id"])
+            .filter(|log| log["id"] == log["incident_id"])
             .collect();
         assert_eq!(confirmations.len(), 1, "{body}");
         assert_eq!(confirmations[0]["close_reason"], "withdrawn");
         assert!(confirmations[0]["closed_at"].is_string());
     }
-    let until = rows[0]["checked_at"].as_str().unwrap();
-    let visible_total = rows
+    let until = logs[0]["checked_at"].as_str().unwrap();
+    let visible_total = logs
         .iter()
-        .filter(|row| row["zone_name"] == zone_name && row["checked_at"] != until)
+        .filter(|log| log["zone_name"] == zone_name && log["checked_at"] != until)
         .count();
 
     for query in [
@@ -916,7 +922,7 @@ async fn sync_log_filters_rows_and_totals_before_paging() {
     let (status, body) = app
         .send_request(
             Method::GET,
-            &format!("{checks}&zone_name={hidden_zone_name}"),
+            &format!("{checks_path}&zone_name={hidden_zone_name}"),
             None,
         )
         .await;
@@ -927,7 +933,7 @@ async fn sync_log_filters_rows_and_totals_before_paging() {
     let (status, body) = app
         .send_request(
             Method::GET,
-            &format!("{checks}&until={until}&limit=1"),
+            &format!("{checks_path}&until={until}&limit=1"),
             None,
         )
         .await;
@@ -971,33 +977,33 @@ async fn sync_log_preserves_completed_checks_after_a_transient_failure() {
     let silent = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let silent_address = silent.local_addr().unwrap().to_string();
     app.create_secondary("ns2", &silent_address).await;
-    let checks = format!("/logs/sync?zone_name={zone_name}&secondary_name=ns2");
-    let mut failed = time::timeout(Duration::from_secs(12), async {
+    let checks_path = format!("/logs/sync?zone_name={zone_name}&secondary_name=ns2");
+    let mut failed_log = time::timeout(Duration::from_secs(12), async {
         loop {
             let (status, body) = app
                 .send_request(
                     Method::GET,
-                    &format!("{checks}&status=unreachable&limit=1"),
+                    &format!("{checks_path}&status=unreachable&limit=1"),
                     None,
                 )
                 .await;
             assert_eq!(status, StatusCode::OK, "{body}");
-            if let Some(row) = body["items"].get(0) {
-                break row.clone();
+            if let Some(log) = body["items"].get(0) {
+                break log.clone();
             }
             time::sleep(Duration::from_millis(100)).await;
         }
     })
     .await
     .expect("the timed-out SOA check should appear in the log");
-    assert_eq!(failed["active"], true);
-    assert!(failed["incident_id"].is_null());
-    assert_eq!(failed["address"], silent_address);
-    assert_eq!(failed["status"], "unreachable");
-    assert_eq!(failed["expected_serial"], SERVED_SERIAL);
-    assert!(failed["visible_serial"].is_null());
+    assert_eq!(failed_log["active"], true);
+    assert!(failed_log["incident_id"].is_null());
+    assert_eq!(failed_log["address"], silent_address);
+    assert_eq!(failed_log["status"], "unreachable");
+    assert_eq!(failed_log["expected_serial"], SERVED_SERIAL);
+    assert!(failed_log["visible_serial"].is_null());
     assert!(
-        failed["error"]
+        failed_log["error"]
             .as_str()
             .is_some_and(|error| error.contains("timeout"))
     );
@@ -1016,17 +1022,17 @@ async fn sync_log_preserves_completed_checks_after_a_transient_failure() {
             let (status, body) = app
                 .send_request(
                     Method::GET,
-                    &format!("{checks}&status=IN_SYNC&limit=1"),
+                    &format!("{checks_path}&status=IN_SYNC&limit=1"),
                     None,
                 )
                 .await;
             assert_eq!(status, StatusCode::OK, "{body}");
             if body["pagination"]["total"].as_u64().unwrap() >= 2 {
-                let row = &body["items"][0];
-                assert_eq!(row["address"], secondary.addr());
-                assert_eq!(row["status"], "in_sync");
-                assert_eq!(row["visible_serial"], SERVED_SERIAL);
-                assert!(row["error"].is_null());
+                let log = &body["items"][0];
+                assert_eq!(log["address"], secondary.addr());
+                assert_eq!(log["status"], "in_sync");
+                assert_eq!(log["visible_serial"], SERVED_SERIAL);
+                assert!(log["error"].is_null());
                 break;
             }
             time::sleep(Duration::from_millis(100)).await;
@@ -1035,13 +1041,13 @@ async fn sync_log_preserves_completed_checks_after_a_transient_failure() {
     .await
     .expect("matching SOAs should accumulate one row per check");
 
-    let (status, body) = app.send_request(Method::GET, &checks, None).await;
+    let (status, body) = app.send_request(Method::GET, &checks_path, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let rows = body["items"].as_array().unwrap();
-    assert_eq!(rows[0]["status"], "in_sync", "{body}");
-    failed["active"] = json!(false);
-    assert!(rows.contains(&failed), "{body}");
-    assert!(rows[0]["incident_id"].is_null(), "{body}");
+    let logs = body["items"].as_array().unwrap();
+    assert_eq!(logs[0]["status"], "in_sync", "{body}");
+    failed_log["active"] = json!(false);
+    assert!(logs.contains(&failed_log), "{body}");
+    assert!(logs[0]["incident_id"].is_null(), "{body}");
 
     let output = app
         .run_cli_success(

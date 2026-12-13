@@ -130,13 +130,15 @@ pub(crate) async fn save_result(
     target: ActivityTarget,
     origin: &ChangeOrigin,
 ) {
-    let saved = async {
+    let save_result: Result<_, ServiceError> = async {
         let mut tx = cx.db().begin().await?;
+
         save_detail_tx(&mut tx, operation, result, target, None, origin).await?;
         tx.commit().await.map_err(ServiceError::from)
     }
     .await;
-    if let Err(error) = saved {
+
+    if let Err(error) = save_result {
         log::warn!("Failed to save activity for {operation}: {error}");
     }
 }

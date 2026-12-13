@@ -157,13 +157,13 @@ async fn targeted_notify_preserves_serial_and_records_delivery() {
         loop {
             let (status, body) = app.send_request(Method::GET, &logs_path, None).await;
             assert_eq!(status, StatusCode::OK, "{body}");
-            let rows = body["items"].as_array().unwrap();
-            if ["selected", "other"].iter().all(|name| {
-                rows.iter()
-                    .filter(|row| {
-                        row["secondary_name"] == *name
-                            && row["incident_id"].is_number()
-                            && row["closed_at"].is_null()
+            let logs = body["items"].as_array().unwrap();
+            if ["selected", "other"].iter().all(|secondary_name| {
+                logs.iter()
+                    .filter(|log| {
+                        log["secondary_name"] == *secondary_name
+                            && log["incident_id"].is_number()
+                            && log["closed_at"].is_null()
                     })
                     .count()
                     >= 2
@@ -207,13 +207,13 @@ async fn targeted_notify_preserves_serial_and_records_delivery() {
 
     let (status, body) = app.send_request(Method::GET, &logs_path, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    for item in body["items"].as_array().unwrap() {
-        assert_eq!(item["expected_serial"], zone["serial"], "{item}");
-        if item["secondary_name"] == "selected" {
-            assert_eq!(item["notify_result"], "accepted", "{item}");
-            assert!(item["notified_at"].is_string(), "{item}");
+    for log in body["items"].as_array().unwrap() {
+        assert_eq!(log["expected_serial"], zone["serial"], "{log}");
+        if log["secondary_name"] == "selected" {
+            assert_eq!(log["notify_result"], "accepted", "{log}");
+            assert!(log["notified_at"].is_string(), "{log}");
         } else {
-            assert!(item["notify_result"].is_null(), "{item}");
+            assert!(log["notify_result"].is_null(), "{log}");
         }
     }
     let (status, body) = app

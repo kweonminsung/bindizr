@@ -173,7 +173,7 @@ async fn promote_sep_keys_by_zone_id_tx(
     };
 
     // The same rule `advance` applies, minus the errors it reports.
-    let Ok(awaiting) = dnssec::promotable_sep_key_ids(&signed, Holddown::Wait) else {
+    let Ok(promotable_key_ids) = dnssec::promotable_sep_key_ids(&signed, Holddown::Wait) else {
         return Ok(None);
     };
 
@@ -188,7 +188,7 @@ async fn promote_sep_keys_by_zone_id_tx(
         }
     };
 
-    let parent_ds_ttl = match delegation.confirm_rollover(&signed.zone.name, &awaiting) {
+    let parent_ds_ttl = match delegation.confirm_rollover(&signed.zone.name, &promotable_key_ids) {
         Ok(ttl) => ttl,
         Err(error) => {
             if error.code() == ErrorCode::DnssecDsUnverified {
@@ -202,9 +202,14 @@ async fn promote_sep_keys_by_zone_id_tx(
         }
     };
 
-    signed.keys =
-        dnssec::promote_published_keys_tx(tx, &signed.zone, signed.keys, &awaiting, parent_ds_ttl)
-            .await?;
+    signed.keys = dnssec::promote_published_keys_tx(
+        tx,
+        &signed.zone,
+        signed.keys,
+        &promotable_key_ids,
+        parent_ds_ttl,
+    )
+    .await?;
     let origin = ChangeOrigin::system();
     let serial = dnssec::resign_zone_tx(tx, &signed, SigningPass::Refresh, &origin).await?;
 
@@ -257,18 +262,18 @@ async fn prune_retired_keys_by_zone_id_tx(
         return Ok(None);
     };
 
-    let removable = removable_key_ids(&signed.keys, Utc::now());
+    let removable_key_ids = removable_key_ids(&signed.keys, Utc::now());
 
     // Decided before any row goes: taking every key would leave the signed
     // records with no DNSKEY to validate them.
-    if removable.is_empty() || removable.len() == signed.keys.len() {
+    if removable_key_ids.is_empty() || removable_key_ids.len() == signed.keys.len() {
         return Ok(None);
     }
 
     let mut remaining = Vec::with_capacity(signed.keys.len());
 
     for key in mem::take(&mut signed.keys) {
-        if removable.contains(&key.id) {
+        if removable_key_ids.contains(&key.id) {
             bindizr_db::dnssec_key::delete_tx(tx, key.id).await?;
         } else {
             remaining.push(key);
