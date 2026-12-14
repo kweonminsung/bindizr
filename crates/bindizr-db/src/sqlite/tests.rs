@@ -258,7 +258,7 @@ async fn listings_match_role_grants_visibility() {
 
         assert_eq!(listed, expected, "DNSSEC records, {case}");
 
-        let listed: BTreeSet<_> = zone::list_by_filter(
+        let listed_zone_ids: BTreeSet<_> = zone::list_by_filter(
             &pool,
             &ZoneFilter {
                 scope_role_id: Some(role_id),
@@ -271,13 +271,13 @@ async fn listings_match_role_grants_visibility() {
         .map(|zone| zone.id)
         .collect();
 
-        let expected: BTreeSet<_> = all_zones
+        let expected_zone_ids: BTreeSet<_> = all_zones
             .iter()
             .filter(|zone| rules.reaches_zone(zone.id))
             .map(|zone| zone.id)
             .collect();
 
-        assert_eq!(listed, expected, "zones, {case}");
+        assert_eq!(listed_zone_ids, expected_zone_ids, "zones, {case}");
     }
 }
 

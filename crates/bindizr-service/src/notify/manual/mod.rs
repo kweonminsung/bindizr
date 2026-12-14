@@ -190,13 +190,15 @@ async fn bump_zone_serials(
     caller: &Caller,
     zone_names: impl IntoIterator<Item = ZoneName>,
 ) -> Result<bool, ServiceError> {
-    let mut bumped = Vec::new();
+    let mut bumped_zone_names = Vec::new();
     for zone_name in zone_names {
         match zone::bump_serial_for_notify(cx, caller, &zone_name).await {
-            Ok(true) => bumped.push(zone_name),
+            Ok(true) => bumped_zone_names.push(zone_name),
             Ok(false) => {}
             Err(error) => {
-                if let Err(notify_error) = notify::dispatch(cx, Zones::Many(bumped)).await {
+                if let Err(notify_error) =
+                    notify::dispatch(cx, Zones::Many(bumped_zone_names)).await
+                {
                     log::warn!(
                         "Failed to send NOTIFY for committed zones after a serial bump failed: {notify_error:?}"
                     );
@@ -206,7 +208,7 @@ async fn bump_zone_serials(
         }
     }
 
-    Ok(!bumped.is_empty())
+    Ok(!bumped_zone_names.is_empty())
 }
 
 #[cfg(test)]

@@ -113,15 +113,15 @@ async fn udp_preserves_both_address_families_when_bound_to_ipv6_wildcard() {
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn udp_preserves_destination_across_interleaved_requests() {
-    let destinations = [
+    let destination_ips = [
         Ipv4Addr::new(127, 0, 0, 2).into(),
         Ipv4Addr::LOCALHOST.into(),
         Ipv4Addr::new(127, 0, 0, 3).into(),
         Ipv4Addr::new(127, 0, 0, 2).into(),
     ];
 
-    exchange(Ipv4Addr::UNSPECIFIED.into(), &destinations).await;
-    exchange(Ipv6Addr::UNSPECIFIED.into(), &destinations).await;
+    exchange(Ipv4Addr::UNSPECIFIED.into(), &destination_ips).await;
+    exchange(Ipv6Addr::UNSPECIFIED.into(), &destination_ips).await;
 }
 
 /// Verify that a truncated datagram is rejected before it can be parsed or answered.

@@ -193,12 +193,12 @@ async fn save_appends_a_row_per_transfer_and_latest_reads_the_newest() {
 async fn list_latest_by_client_ips_keeps_one_row_per_zone_across_ips() {
     let (cx, zone_ids) = context(SavedTransfers::All, &["example.test"]).await;
     let (axfr, tcp) = (TransferKind::Axfr, DnsTransport::Tcp);
-    let other_client = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 2));
+    let other_client_ip = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 2));
 
     save_ok(&cx, CLIENT, zone_ids[0], axfr, tcp, false, Serial::from(7)).await;
     save_ok(
         &cx,
-        other_client,
+        other_client_ip,
         zone_ids[0],
         axfr,
         tcp,
@@ -207,7 +207,7 @@ async fn list_latest_by_client_ips_keeps_one_row_per_zone_across_ips() {
     )
     .await;
 
-    let latest = list_latest_by_client_ips(&cx, &[CLIENT, other_client])
+    let latest = list_latest_by_client_ips(&cx, &[CLIENT, other_client_ip])
         .await
         .unwrap();
 
@@ -414,13 +414,7 @@ async fn prune_older_than_preserves_latest_when_inserts_arrive_out_of_order() {
     let mut retained: Vec<_> = list_logs(&cx, &transfer_log::TransferLogFilter::default())
         .await
         .into_iter()
-        .map(|entry| {
-            (
-                entry.zone_name.to_string(),
-                entry.log.client_ip,
-                entry.log.serial,
-            )
-        })
+        .map(|log| (log.zone_name.to_string(), log.log.client_ip, log.log.serial))
         .collect();
     retained.sort();
     assert_eq!(

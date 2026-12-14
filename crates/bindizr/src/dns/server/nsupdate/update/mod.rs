@@ -56,7 +56,7 @@ pub(crate) async fn apply_update(
 ) {
     let cx = dns_cx.daemon();
     let mut signer = None;
-    let mut verified_key = None;
+    let mut verified_tsig_key = None;
 
     let result = async {
         // A signature is verified first, whatever the listener's answer:
@@ -65,7 +65,7 @@ pub(crate) async fn apply_update(
             let (tsig_key, verified) =
                 auth::verify_request_tsig(dns_cx, query_data, &tsig.name).await?;
             signer = Some(verified);
-            verified_key = Some(tsig_key);
+            verified_tsig_key = Some(tsig_key);
         }
 
         // RFC 6891, Section 6.1.3: BADVERS precedes every policy refusal.
@@ -75,7 +75,7 @@ pub(crate) async fn apply_update(
 
         // Unsigned UPDATE admits every reachable client; the service refuses it
         // under `tsig_required` after the authority check (RFC 2136, Section 3.1.1).
-        let caller = match &verified_key {
+        let caller = match &verified_tsig_key {
             Some(tsig_key) => Caller::authenticate_tsig_key(cx, tsig_key)
                 .await
                 .map_err(NsupdateError::from)?,
@@ -97,7 +97,7 @@ pub(crate) async fn apply_update(
     }
     .await;
 
-    (result, signer, verified_key)
+    (result, signer, verified_tsig_key)
 }
 
 #[cfg(test)]

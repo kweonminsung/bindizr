@@ -74,7 +74,7 @@ pub async fn update(
         // The detail names keys, so the replaced one is read by id; gone
         // meanwhile, it reads as the id.
         let notify_tsig_key_change = match &notify_tsig_key {
-            Some(next) => {
+            Some(next_tsig_key) => {
                 let previous = match secondary.notify_tsig_key_id {
                     Some(tsig_key_id) => {
                         bindizr_db::tsig_key::get_tx(&mut tx, tsig_key_id, LockLevel::Unlocked)
@@ -87,7 +87,8 @@ pub async fn update(
                 activity::changed(
                     "notify_tsig_key_name",
                     previous,
-                    next.as_ref()
+                    next_tsig_key
+                        .as_ref()
                         .map_or("none".to_string(), |tsig_key| tsig_key.name.clone()),
                 )
             }

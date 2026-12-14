@@ -94,8 +94,10 @@ fn authorize_action_requires_all_zones_grant() {
             .is_ok()
     );
 
-    let one_zone = token(vec![grant(&[Action::ZoneCreate], "*", "*")]);
-    let error = one_zone.authorize_action(Action::ZoneCreate).unwrap_err();
+    let one_zone_caller = token(vec![grant(&[Action::ZoneCreate], "*", "*")]);
+    let error = one_zone_caller
+        .authorize_action(Action::ZoneCreate)
+        .unwrap_err();
 
     assert_eq!(error.code(), ErrorCode::Forbidden);
     assert!(error.to_string().contains("zone:create"));
@@ -239,13 +241,17 @@ fn sees_record_requires_matching_record_read_grant() {
     // Derived DNSSEC types are outside the grant vocabulary, so a type
     // constraint excludes them; the owner name still follows its grant pattern.
     assert!(!is_record_visible(&caller, "host.dyn", None));
-    let whole = token(vec![grant(&[Action::RecordRead], "*", "*")]);
+    let whole_zone_caller = token(vec![grant(&[Action::RecordRead], "*", "*")]);
 
-    assert!(is_record_visible(&whole, "host.dyn", None));
+    assert!(is_record_visible(&whole_zone_caller, "host.dyn", None));
 
-    let write_only = token(vec![grant(&[Action::RecordCreate], "*", "*")]);
+    let write_only_caller = token(vec![grant(&[Action::RecordCreate], "*", "*")]);
 
-    assert!(!is_record_visible(&write_only, "app", Some(RecordType::A)));
+    assert!(!is_record_visible(
+        &write_only_caller,
+        "app",
+        Some(RecordType::A)
+    ));
 }
 
 /// Verify that `authorize_whole_zone` rejects a constrained grant.
@@ -278,29 +284,29 @@ fn authorize_whole_zone_rejects_a_constrained_grant() {
 /// Verify that equally privileged socket and API callers retain distinct request origins.
 #[test]
 fn change_origin_preserves_credential_across_access_scopes() {
-    let socket = Caller::socket();
-    let api = Caller::unauthenticated_api();
+    let socket_caller = Caller::socket();
+    let api_caller = Caller::unauthenticated_api();
 
-    for caller in [&socket, &api] {
+    for caller in [&socket_caller, &api_caller] {
         assert!(caller.authorize_action(Action::ZoneCreate).is_ok());
         assert_eq!(caller.scope_role_id(), None);
     }
 
-    assert_eq!(socket.change_origin().source, ChangeSource::Socket);
-    assert_eq!(api.change_origin().source, ChangeSource::Api);
-    assert_eq!(socket.change_origin().actor, None);
-    assert_eq!(api.change_origin().actor, None);
+    assert_eq!(socket_caller.change_origin().source, ChangeSource::Socket);
+    assert_eq!(api_caller.change_origin().source, ChangeSource::Api);
+    assert_eq!(socket_caller.change_origin().actor, None);
+    assert_eq!(api_caller.change_origin().actor, None);
 
-    let admin = token(vec![all_zones(&Action::ALL)]);
-    let scoped = token(Vec::new());
+    let admin_caller = token(vec![all_zones(&Action::ALL)]);
+    let scoped_caller = token(Vec::new());
 
-    assert_eq!(admin.change_origin(), scoped.change_origin());
+    assert_eq!(admin_caller.change_origin(), scoped_caller.change_origin());
     assert_eq!(
-        admin.change_origin().actor,
+        admin_caller.change_origin().actor,
         Some(ChangeActor::Token {
             name: "deploy".to_string()
         })
     );
-    assert_eq!(scoped.scope_role_id(), Some(RoleId::from(3)));
-    assert!(scoped.authorize_action(Action::ZoneCreate).is_err());
+    assert_eq!(scoped_caller.scope_role_id(), Some(RoleId::from(3)));
+    assert!(scoped_caller.authorize_action(Action::ZoneCreate).is_err());
 }

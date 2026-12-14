@@ -25,7 +25,7 @@ pub(crate) async fn create_many_tx(
     // Bound each statement to 6000 parameters.
     const CHUNK: usize = 500;
 
-    for chunk in logs.chunks(CHUNK) {
+    for chunk_logs in logs.chunks(CHUNK) {
         let mut query = QueryBuilder::<Sqlite>::new(
             r#"
             INSERT INTO activity_log (
@@ -34,7 +34,7 @@ pub(crate) async fn create_many_tx(
             )
             "#,
         );
-        query.push_values(chunk, |mut row, log| {
+        query.push_values(chunk_logs, |mut row, log| {
             let (actor_kind, actor_name) = log.actor.as_ref().map(ChangeActor::as_columns).unzip();
             row.push_bind(log.operation.as_str())
                 .push_bind(log.result.as_str())

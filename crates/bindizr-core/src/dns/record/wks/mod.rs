@@ -25,7 +25,7 @@ impl WksRecordValue {
         let (Some(address), Some(protocol)) = (fields.next(), fields.next()) else {
             return Err(ParseRecordValueError::WksShape);
         };
-        let address = address
+        let ip = address
             .parse::<Ipv4Addr>()
             .map_err(|_| ParseRecordValueError::WksAddress)?;
         let protocol = match protocol.to_ascii_uppercase().as_str() {
@@ -45,7 +45,7 @@ impl WksRecordValue {
         }
 
         Ok(Self {
-            address,
+            address: ip,
             protocol,
             services,
         })

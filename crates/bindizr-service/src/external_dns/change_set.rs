@@ -201,7 +201,7 @@ fn parse_supported_record_type(record_type: &str) -> Result<RecordType, ServiceE
     record_type
         .parse::<RecordType>()
         .ok()
-        .filter(|parsed| external_dns::RECORD_TYPES.contains(parsed))
+        .filter(|parsed_record_type| external_dns::RECORD_TYPES.contains(parsed_record_type))
         .ok_or_else(|| {
             ServiceError::invalid_input(format!(
                 "record type '{record_type}' is not supported by the ExternalDNS API"

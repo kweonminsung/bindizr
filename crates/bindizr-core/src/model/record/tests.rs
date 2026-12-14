@@ -459,23 +459,26 @@ fn record_match_rejects_priority_for_unsupported_type() {
 fn record_type_spells_itself_once() {
     use utoipa::PartialSchema;
 
-    for value in RecordType::ALL {
+    for record_type in RecordType::ALL {
         assert_eq!(
-            serde_json::to_value(value).unwrap(),
-            serde_json::json!(value.as_str())
+            serde_json::to_value(record_type).unwrap(),
+            serde_json::json!(record_type.as_str())
         );
         assert_eq!(
-            serde_json::from_value::<RecordType>(serde_json::json!(value.as_str())).unwrap(),
-            value
+            serde_json::from_value::<RecordType>(serde_json::json!(record_type.as_str())).unwrap(),
+            record_type
         );
-        assert_eq!(value.to_string(), value.as_str());
-        assert_eq!(value.as_str().parse::<RecordType>().unwrap(), value);
+        assert_eq!(record_type.to_string(), record_type.as_str());
+        assert_eq!(
+            record_type.as_str().parse::<RecordType>().unwrap(),
+            record_type
+        );
     }
 
     let schema = serde_json::to_value(RecordType::schema()).unwrap();
     let listed: Vec<_> = RecordType::ALL
         .iter()
-        .map(|value| serde_json::json!(value.as_str()))
+        .map(|record_type| serde_json::json!(record_type.as_str()))
         .collect();
 
     assert_eq!(schema["enum"], serde_json::Value::Array(listed));

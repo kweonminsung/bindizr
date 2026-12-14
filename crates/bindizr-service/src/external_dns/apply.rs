@@ -108,7 +108,7 @@ pub async fn apply_changes(
             entry.push(write.relative_name, operation)?;
         }
 
-        let mut changed_zones = Vec::new();
+        let mut changed_zone_names = Vec::new();
         let mut activities = Vec::new();
         let mut added = 0u64;
         let mut deleted = 0u64;
@@ -177,36 +177,38 @@ pub async fn apply_changes(
 
             deleted += change_set.deletes.len() as u64;
             added += change_set.creates.len() as u64;
-            changed_zones.push(zone.name.clone());
+            changed_zone_names.push(zone.name.clone());
         }
 
         // Publish only after all affected zones have been written and versioned.
         activity::save_operations_tx(&mut tx, activities, caller.change_origin()).await?;
 
-        Ok((changed_zones, added, deleted))
+        Ok((changed_zone_names, added, deleted))
     }
     .await;
 
-    let (changed_zones, added, deleted) =
+    let (changed_zone_names, added, deleted) =
         transaction::finish_tx(tx, apply_result, "failed to apply ExternalDNS changes").await?;
 
     // Every affected zone must commit before any secondary is asked to transfer.
-    cx.metrics().track_serial_bumps(changed_zones.len() as u64);
+    cx.metrics()
+        .track_serial_bumps(changed_zone_names.len() as u64);
 
-    for zone_name in &changed_zones {
+    for zone_name in &changed_zone_names {
         notify::send_after_commit(cx, zone_name).await;
     }
 
-    let changed_zones: Vec<String> = changed_zones.iter().map(ToString::to_string).collect();
+    let changed_zone_names: Vec<String> =
+        changed_zone_names.iter().map(ToString::to_string).collect();
     log::info!(
         "event=external_dns_apply zones={} ops={requested_operations} added={added} deleted={deleted} noop={} ms={:.1}",
-        changed_zones.join(","),
-        changed_zones.is_empty(),
+        changed_zone_names.join(","),
+        changed_zone_names.is_empty(),
         time::elapsed_ms(started)
     );
 
     Ok(ApplyExternalDnsChangesResponse {
-        changed_zones,
+        changed_zones: changed_zone_names,
         added,
         deleted,
     })

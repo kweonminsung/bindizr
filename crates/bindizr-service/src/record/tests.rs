@@ -49,10 +49,10 @@ async fn grant(cx: &Context, actions: &[&str]) -> RoleGrantResponse {
 
 /// Create a managed zone and a credential with read, create and update access.
 async fn credential(cx: &Context) -> String {
-    let admin = Caller::socket();
+    let admin_caller = Caller::socket();
     zone::create(
         cx,
-        &admin,
+        &admin_caller,
         &CreateZoneRequest {
             name: "example.test".to_string(),
             mname: "ns.example.test".to_string(),
@@ -73,7 +73,7 @@ async fn credential(cx: &Context) -> String {
     .unwrap();
     role::create(
         cx,
-        &admin,
+        &admin_caller,
         &CreateRoleRequest {
             name: "writer".to_string(),
             description: None,
@@ -84,7 +84,7 @@ async fn credential(cx: &Context) -> String {
     grant(cx, &["record:read", "record:create", "record:update"]).await;
     token::create(
         cx,
-        &admin,
+        &admin_caller,
         &CreateApiTokenRequest {
             name: "writer-token".to_string(),
             description: None,
@@ -104,10 +104,10 @@ async fn record_write_actions_follow_transactional_grants() {
         for granted in [false, true] {
             let cx = context().await;
             let secret = credential(&cx).await;
-            let admin = Caller::socket();
+            let admin_caller = Caller::socket();
             let existing = create(
                 &cx,
-                &admin,
+                &admin_caller,
                 &CreateRecordRequest {
                     name: "existing".to_string(),
                     record_type: "A".to_string(),
@@ -128,7 +128,7 @@ async fn record_write_actions_follow_transactional_grants() {
             let caller = Caller::authenticate_token(&cx, &secret).await.unwrap().0;
 
             if let Some(old_grant) = old_grant {
-                role::grant::revoke(&cx, &admin, "writer", old_grant.id)
+                role::grant::revoke(&cx, &admin_caller, "writer", old_grant.id)
                     .await
                     .unwrap();
             } else {
@@ -136,7 +136,9 @@ async fn record_write_actions_follow_transactional_grants() {
             }
 
             let zone_name = ZoneName::parse("example.test").unwrap();
-            let before = zone::get_by_name(&cx, &admin, &zone_name).await.unwrap();
+            let before = zone::get_by_name(&cx, &admin_caller, &zone_name)
+                .await
+                .unwrap();
             let count = count_all(&cx).await.unwrap();
             let created = create(
                 &cx,
@@ -211,7 +213,7 @@ async fn record_write_actions_follow_transactional_grants() {
             if dry_run {
                 assert_eq!(count_all(&cx).await.unwrap(), count);
                 assert_eq!(
-                    zone::get_by_name(&cx, &admin, &zone_name)
+                    zone::get_by_name(&cx, &admin_caller, &zone_name)
                         .await
                         .unwrap()
                         .serial,
@@ -230,10 +232,10 @@ async fn record_writes_reject_revoked_credentials() {
     for dry_run in [true, false] {
         let cx = context().await;
         let secret = credential(&cx).await;
-        let admin = Caller::socket();
+        let admin_caller = Caller::socket();
         let existing = create(
             &cx,
-            &admin,
+            &admin_caller,
             &CreateRecordRequest {
                 name: "existing".to_string(),
                 record_type: "A".to_string(),
@@ -247,9 +249,11 @@ async fn record_writes_reject_revoked_credentials() {
         .await
         .unwrap();
         let caller = Caller::authenticate_token(&cx, &secret).await.unwrap().0;
-        token::delete(&cx, &admin, "writer-token").await.unwrap();
+        token::delete(&cx, &admin_caller, "writer-token")
+            .await
+            .unwrap();
         let zone_name = ZoneName::parse("example.test").unwrap();
-        let serial = zone::get_by_name(&cx, &admin, &zone_name)
+        let serial = zone::get_by_name(&cx, &admin_caller, &zone_name)
             .await
             .unwrap()
             .serial;
@@ -321,7 +325,7 @@ async fn record_writes_reject_revoked_credentials() {
         assert_eq!(error.code(), ErrorCode::InvalidToken);
         assert_eq!(count_all(&cx).await.unwrap(), count);
         assert_eq!(
-            zone::get_by_name(&cx, &admin, &zone_name)
+            zone::get_by_name(&cx, &admin_caller, &zone_name)
                 .await
                 .unwrap()
                 .serial,

@@ -219,7 +219,7 @@ async fn listeners_stop_idle_connections_without_waiting_for_protocol_timeouts()
 
         let shutdown = Shutdown::new();
         let stop = shutdown.waiter();
-        let server_cx = dns_cx.clone();
+        let server_dns_cx = dns_cx.clone();
 
         let server = tokio::spawn(async move {
             if tls {
@@ -230,11 +230,11 @@ async fn listeners_stop_idle_connections_without_waiting_for_protocol_timeouts()
                         .with_no_client_auth()
                         .with_cert_resolver(Arc::new(ResolvesServerCertUsingSni::new()));
 
-                tls::run_tls_server(server_cx, listener, Arc::new(config), stop)
+                tls::run_tls_server(server_dns_cx, listener, Arc::new(config), stop)
                     .await
                     .unwrap();
             } else {
-                tcp::run_tcp_server(server_cx, listener, stop)
+                tcp::run_tcp_server(server_dns_cx, listener, stop)
                     .await
                     .unwrap();
             }

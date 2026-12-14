@@ -70,8 +70,8 @@ pub(crate) async fn list_external_dns_records(
     State(cx): State<Arc<Context>>,
     RequestCaller(caller): RequestCaller,
 ) -> Result<Response, ApiError> {
-    let records = external_dns::list_records(&cx, &caller).await?;
-    let response = ListExternalDnsRecordsResponse { records };
+    let response = external_dns::list_records(&cx, &caller).await?;
+    let response = ListExternalDnsRecordsResponse { records: response };
     Ok((StatusCode::OK, Json(response)).into_response())
 }
 

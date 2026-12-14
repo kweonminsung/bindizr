@@ -21,14 +21,14 @@ pub(crate) async fn get_tx(
     tx: &mut Transaction<'_, Postgres>,
     zone_id: ZoneId,
 ) -> Result<Option<ZoneId>, DatabaseError> {
-    let withdrawal = sqlx::query_scalar::<_, ZoneId>(
+    let withdrawal_zone_id = sqlx::query_scalar::<_, ZoneId>(
         "SELECT zone_id FROM dnssec_withdrawals WHERE zone_id = $1",
     )
     .bind(zone_id)
     .fetch_optional(&mut **tx)
     .await?;
 
-    Ok(withdrawal)
+    Ok(withdrawal_zone_id)
 }
 
 /// Clear a zone's DNSSEC withdrawal marker in the current transaction.

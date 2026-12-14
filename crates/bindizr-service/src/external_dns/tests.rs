@@ -165,15 +165,15 @@ async fn list_records_requires_the_callers_read_evidence() {
 
     let secret = credential(&cx).await;
     grant(&cx, "a.example.test", &["record:read"]).await;
-    let before_grant = Caller::authenticate_token(&cx, &secret).await.unwrap().0;
+    let before_grant_caller = Caller::authenticate_token(&cx, &secret).await.unwrap().0;
     grant(&cx, "b.example.test", &["record:read"]).await;
 
-    let records = list_records(&cx, &before_grant).await.unwrap();
+    let records = list_records(&cx, &before_grant_caller).await.unwrap();
     assert_eq!(records.len(), 1);
     assert_eq!(records[0].name, "app.a.example.test");
 
-    let after_grant = Caller::authenticate_token(&cx, &secret).await.unwrap().0;
-    let records = list_records(&cx, &after_grant).await.unwrap();
+    let after_grant_caller = Caller::authenticate_token(&cx, &secret).await.unwrap().0;
+    let records = list_records(&cx, &after_grant_caller).await.unwrap();
     assert_eq!(records.len(), 2);
     assert_eq!(records[1].name, "app.b.example.test");
 }
@@ -213,7 +213,7 @@ async fn apply_changes_uses_transactional_zone_visibility() {
     let cx = context().await;
     create_zone(&cx, "example.test").await;
     let secret = credential(&cx).await;
-    let before_grant = Caller::authenticate_token(&cx, &secret).await.unwrap().0;
+    let before_grant_caller = Caller::authenticate_token(&cx, &secret).await.unwrap().0;
     let permission = grant(&cx, "example.test", &["record:create"]).await;
     let request = ApplyExternalDnsChangesRequest {
         creates: vec![record_set("app.example.test", "A", None, &["192.0.2.1"])],
@@ -221,14 +221,14 @@ async fn apply_changes_uses_transactional_zone_visibility() {
         deletes: Vec::new(),
     };
     assert_eq!(
-        apply_changes(&cx, &before_grant, &request)
+        apply_changes(&cx, &before_grant_caller, &request)
             .await
             .unwrap()
             .added,
         1
     );
 
-    let before_revoke = Caller::authenticate_token(&cx, &secret).await.unwrap().0;
+    let before_revoke_caller = Caller::authenticate_token(&cx, &secret).await.unwrap().0;
     role::grant::revoke(&cx, &Caller::socket(), "external-dns", permission.id)
         .await
         .unwrap();
@@ -239,7 +239,7 @@ async fn apply_changes_uses_transactional_zone_visibility() {
         .serial;
 
     // Even an idempotent request must not pass after its grant is gone.
-    let error = apply_changes(&cx, &before_revoke, &request)
+    let error = apply_changes(&cx, &before_revoke_caller, &request)
         .await
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::ZoneNotFound);

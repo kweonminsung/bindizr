@@ -169,7 +169,7 @@ pub(crate) async fn validate_record_changes_tx(
     added_records: &[Record],
 ) -> Result<(), ServiceError> {
     let removed_record_ids: HashSet<_> = removed_records.iter().map(|record| record.id).collect();
-    let related_types = [
+    let related_record_types = [
         RecordType::Ds,
         RecordType::Ns,
         RecordType::Dname,
@@ -182,13 +182,13 @@ pub(crate) async fn validate_record_changes_tx(
     let mut stored_records = if zone.id == ZoneId::UNWRITTEN {
         Vec::new()
     } else {
-        bindizr_db::record::list_by_record_types_tx(tx, zone.id, &related_types).await?
+        bindizr_db::record::list_by_record_types_tx(tx, zone.id, &related_record_types).await?
     };
     stored_records.retain(|record| !removed_record_ids.contains(&record.id));
     let records = stored_records.iter().chain(
         added_records
             .iter()
-            .filter(|record| related_types.contains(&record.record_type)),
+            .filter(|record| related_record_types.contains(&record.record_type)),
     );
 
     let owners_of = |record_type| -> HashSet<&OwnerName> {
@@ -198,9 +198,9 @@ pub(crate) async fn validate_record_changes_tx(
             .map(|record| &record.name)
             .collect()
     };
-    let delegations = owners_of(RecordType::Ns);
+    let delegation_owners = owners_of(RecordType::Ns);
 
-    if zone.enabled && !delegations.iter().any(|owner| owner.is_apex()) {
+    if zone.enabled && !delegation_owners.iter().any(|owner| owner.is_apex()) {
         return Err(ServiceError::record_conflict(
             "an enabled zone requires at least one apex NS record (RFC 2181, Section 6.1)",
         ));
@@ -208,18 +208,17 @@ pub(crate) async fn validate_record_changes_tx(
 
     // RFC 4035, Section 2.4 SHOULD exception: preserve explicit per-type NS/DS TTLs
     // for independent edits/imports; each RRset still requires one TTL.
-    if records
-        .clone()
-        .any(|record| record.record_type == RecordType::Ds && !delegations.contains(&record.name))
-    {
+    if records.clone().any(|record| {
+        record.record_type == RecordType::Ds && !delegation_owners.contains(&record.name)
+    }) {
         return Err(ServiceError::record_conflict(
             "DS records require delegation NS records at the same name",
         ));
     }
 
-    let dnames = owners_of(RecordType::Dname);
+    let dname_owners = owners_of(RecordType::Dname);
 
-    if !dnames.is_empty() {
+    if !dname_owners.is_empty() {
         let mut owners: HashSet<_> = if zone.id == ZoneId::UNWRITTEN {
             HashSet::new()
         } else {
@@ -251,7 +250,7 @@ pub(crate) async fn validate_record_changes_tx(
                 .map(|record| record.name),
         );
         owners.extend(added_records.iter().map(|record| record.name.clone()));
-        let dname_labels: HashSet<_> = dnames.iter().map(|owner| owner.labels()).collect();
+        let dname_labels: HashSet<_> = dname_owners.iter().map(|owner| owner.labels()).collect();
 
         if owners.iter().any(|owner| {
             let labels = owner.labels();
@@ -263,20 +262,20 @@ pub(crate) async fn validate_record_changes_tx(
         }
     }
 
-    let cnames = owners_of(RecordType::Cname);
+    let cname_owners = owners_of(RecordType::Cname);
 
     // RFC 5936, Section 3.5: data below an earlier delegation is occluded.
-    let authoritative_dnames: Vec<_> = dnames
+    let authoritative_dname_owners: Vec<_> = dname_owners
         .iter()
         .copied()
         .filter(|owner| {
-            !delegations
-                .iter()
-                .any(|cut| !cut.is_apex() && owner.is_same_or_under(cut))
+            !delegation_owners.iter().any(|delegation_owner| {
+                !delegation_owner.is_apex() && owner.is_same_or_under(delegation_owner)
+            })
         })
         .collect();
 
-    if !cnames.is_empty() || !authoritative_dnames.is_empty() {
+    if !cname_owners.is_empty() || !authoritative_dname_owners.is_empty() {
         for record in records {
             let target = match record.record_type {
                 RecordType::Srv => SrvRecordValue::parse(&record.value, record.priority)
@@ -291,14 +290,14 @@ pub(crate) async fn validate_record_changes_tx(
                 continue;
             };
 
-            if cnames.contains(&owner) {
+            if cname_owners.contains(&owner) {
                 return Err(ServiceError::record_conflict(
                     "an NS, MX, PTR, or SRV record cannot name a CNAME record of this zone as its target (RFC 2181, Sections 10.2–10.3; RFC 2782)",
                 ));
             }
-            if authoritative_dnames
+            if authoritative_dname_owners
                 .iter()
-                .any(|dname| &owner != *dname && owner.is_same_or_under(dname))
+                .any(|dname_owner| &owner != *dname_owner && owner.is_same_or_under(dname_owner))
             {
                 return Err(ServiceError::record_conflict(
                     "an NS, MX, PTR, or SRV record cannot name a descendant of a DNAME record of this zone as its target (RFC 6672, Section 5.1)",

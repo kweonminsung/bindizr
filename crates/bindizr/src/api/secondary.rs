@@ -76,8 +76,10 @@ pub(crate) async fn create_secondary(
     RequestCaller(caller): RequestCaller,
     JsonBody(body): JsonBody<CreateSecondaryRequest>,
 ) -> Result<Response, ApiError> {
-    let secondary = secondary::create(&cx, &caller, &body).await?;
-    let response = SingleSecondaryResponse { secondary };
+    let response = secondary::create(&cx, &caller, &body).await?;
+    let response = SingleSecondaryResponse {
+        secondary: response,
+    };
     Ok((StatusCode::CREATED, Json(response)).into_response())
 }
 
@@ -104,8 +106,10 @@ pub(crate) async fn get_secondary(
     RequestCaller(caller): RequestCaller,
     Path(params): Path<NameParams>,
 ) -> Result<Response, ApiError> {
-    let secondary = secondary::get_by_name(&cx, &caller, &params.name).await?;
-    let response = SingleSecondaryResponse { secondary };
+    let response = secondary::get_by_name(&cx, &caller, &params.name).await?;
+    let response = SingleSecondaryResponse {
+        secondary: response,
+    };
     Ok((StatusCode::OK, Json(response)).into_response())
 }
 
@@ -138,8 +142,10 @@ pub(crate) async fn update_secondary(
     Path(params): Path<NameParams>,
     JsonBody(body): JsonBody<UpdateSecondaryRequest>,
 ) -> Result<Response, ApiError> {
-    let secondary = secondary::update(&cx, &caller, &params.name, &body).await?;
-    let response = SingleSecondaryResponse { secondary };
+    let response = secondary::update(&cx, &caller, &params.name, &body).await?;
+    let response = SingleSecondaryResponse {
+        secondary: response,
+    };
     Ok((StatusCode::OK, Json(response)).into_response())
 }
 

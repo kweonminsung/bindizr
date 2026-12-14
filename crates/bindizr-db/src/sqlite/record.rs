@@ -21,10 +21,10 @@ pub(crate) async fn create_many_tx(
 
     let mut created_records = Vec::with_capacity(records.len());
 
-    for chunk in records.chunks(CHUNK) {
+    for chunk_records in records.chunks(CHUNK) {
         let mut sql = "INSERT INTO records (name, record_type, value, display_value, ttl, priority, zone_id, created_at) VALUES ".to_string();
 
-        for i in 0..chunk.len() {
+        for i in 0..chunk_records.len() {
             if i > 0 {
                 sql.push(',');
             }
@@ -34,7 +34,7 @@ pub(crate) async fn create_many_tx(
         let now = Utc::now();
         let mut query = sqlx::query(AssertSqlSafe(sql));
 
-        for record in chunk {
+        for record in chunk_records {
             query = query
                 .bind(&record.name)
                 .bind(record.record_type)
@@ -51,9 +51,9 @@ pub(crate) async fn create_many_tx(
         // SQLite assigns contiguous rowids within a single insert; the last
         // one is `last_insert_rowid()`, so the chunk spans first..=last.
         let last = sqlite::last_insert_id(&result)?;
-        let first = last - chunk.len() as i32 + 1;
+        let first = last - chunk_records.len() as i32 + 1;
 
-        for (index, record) in chunk.iter().enumerate() {
+        for (index, record) in chunk_records.iter().enumerate() {
             let mut created_record = record.clone();
             created_record.id = RecordId::from(first + index as i32);
             created_record.created_at = now;
@@ -207,12 +207,12 @@ pub(crate) async fn list_by_names_tx(
 
     let mut records = Vec::new();
 
-    for chunk in names.chunks(CHUNK) {
+    for chunk_names in names.chunks(CHUNK) {
         let mut query = QueryBuilder::<Sqlite>::new(
             "SELECT id, name, record_type, value, ttl, priority, created_at, zone_id FROM records WHERE zone_id = ",
         );
         query.push_bind(zone_id).push(" AND ");
-        sql::push_in(&mut query, "name", chunk);
+        sql::push_in(&mut query, "name", chunk_names);
         records.extend(
             query
                 .build_query_as::<Record>()
@@ -455,9 +455,9 @@ pub(crate) async fn delete_many_tx(
     // One bind per id; keep the count under SQLite's 32766 bind-variable limit.
     const CHUNK: usize = 900;
 
-    for chunk in record_ids.chunks(CHUNK) {
+    for chunk_record_ids in record_ids.chunks(CHUNK) {
         let mut query = QueryBuilder::<Sqlite>::new("DELETE FROM records WHERE ");
-        sql::push_in(&mut query, "id", chunk);
+        sql::push_in(&mut query, "id", chunk_record_ids);
 
         query.build().execute(&mut **tx).await?;
     }

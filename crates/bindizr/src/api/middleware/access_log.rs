@@ -23,7 +23,7 @@ const MAX_TARGET_LEN: usize = 1024;
 /// Query, body, and client diagnostics stay out, since they may carry secrets.
 pub(crate) async fn save_access_log(
     State(cx): State<Arc<Context>>,
-    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
     request: Request,
     next: Next,
 ) -> Response {
@@ -49,7 +49,7 @@ pub(crate) async fn save_access_log(
         AccessLogEntry {
             source: AccessSource::Api,
             // An IPv4-mapped peer of a dual-stack listener reads as IPv4.
-            client_ip: peer.ip().to_canonical().to_string(),
+            client_ip: addr.ip().to_canonical().to_string(),
             method,
             target,
             response_code: status.as_str().to_string(),

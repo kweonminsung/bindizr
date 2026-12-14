@@ -328,10 +328,10 @@ fn owner_name_equality_and_hashing_fold_case() {
     );
     assert!(OwnerName::from_row("").unwrap().is_apex());
 
-    let mut seen = HashSet::new();
-    seen.insert(OwnerName::from_row("WWW").unwrap());
+    let mut seen_owners = HashSet::new();
+    seen_owners.insert(OwnerName::from_row("WWW").unwrap());
 
-    assert!(seen.contains(&OwnerName::from_row("www").unwrap()));
+    assert!(seen_owners.contains(&OwnerName::from_row("www").unwrap()));
 }
 
 /// Verify that a stored name that fails DNS decoding returns its parse error.

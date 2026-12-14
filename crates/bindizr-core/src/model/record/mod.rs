@@ -111,7 +111,7 @@ impl Record {
         value: Option<&str>,
         priority: Option<i32>,
     ) -> bool {
-        if record_type.is_some_and(|wanted| wanted != self.record_type) {
+        if record_type.is_some_and(|wanted_record_type| wanted_record_type != self.record_type) {
             return false;
         }
         if value.is_some_and(|value| {

@@ -102,8 +102,8 @@ pub(crate) async fn get_self_token(
     State(cx): State<Arc<Context>>,
     AuthenticatedToken(token): AuthenticatedToken,
 ) -> Result<Response, ApiError> {
-    let token = token::get_self(&cx, &token).await?;
-    let response = SingleApiTokenResponse { token };
+    let response = token::get_self(&cx, &token).await?;
+    let response = SingleApiTokenResponse { token: response };
     Ok((StatusCode::OK, Json(response)).into_response())
 }
 
