@@ -196,11 +196,14 @@ async fn catalog_serial_wraps_to_one_when_the_digest_changes_past_max() {
     let from = Serial::from(u32::MAX);
     let catalog_zone_name = ZoneName::parse("catalog.example").unwrap();
 
-    for (digest, expected) in [
+    for (index, (digest, expected)) in [
         ("one", from),
         ("two", Serial::from(1)),
         ("two", Serial::from(1)),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let mut tx = pool.begin().await.unwrap();
         catalog_zone::upsert_tx(&mut tx, &catalog_zone_name)
             .await
@@ -209,6 +212,6 @@ async fn catalog_serial_wraps_to_one_when_the_digest_changes_past_max() {
             .await
             .unwrap();
         tx.commit().await.unwrap();
-        assert_eq!(serial, expected);
+        assert_eq!(serial, expected, "case {index}, digest={digest}");
     }
 }
