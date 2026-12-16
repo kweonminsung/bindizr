@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from adapters import registry  # noqa: E402
-from datasets.gen_dataset import generate  # noqa: E402
+from datasets import gen_dataset  # noqa: E402
 from lib import docker  # noqa: E402
 
 ZONE_NAME = "bench.example."
@@ -84,7 +84,7 @@ async def run_variant(transfer_cache: bool) -> dict:
 
         print(f"[transfer_cache={label}] importing {RECORDS} records...", flush=True)
 
-        await adapter.import_records(ZONE_NAME, generate(RECORDS, 1337, ZONE_NAME))
+        await adapter.import_records(ZONE_NAME, gen_dataset.generate(RECORDS, 1337, ZONE_NAME))
         if adapter.bulk_errors:
             raise RuntimeError(f"importing the cache workload failed for {adapter.bulk_errors} records")
 

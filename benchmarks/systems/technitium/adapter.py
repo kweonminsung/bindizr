@@ -6,7 +6,7 @@ The same server manages and answers records.
 from __future__ import annotations
 
 import asyncio
-from ipaddress import ip_address
+import ipaddress
 from pathlib import Path
 
 import aiohttp
@@ -169,7 +169,7 @@ class TechnitiumAdapter(DnsAdapter):
         data = found_record["rData"]
         expected = self._build_record_params(record)
         if record_type in ("A", "AAAA"):
-            return ip_address(data["ipAddress"]) == ip_address(expected["ipAddress"])
+            return ipaddress.ip_address(data["ipAddress"]) == ipaddress.ip_address(expected["ipAddress"])
         if record_type == "CNAME":
             return data["cname"].rstrip(".").lower() == expected["cname"].lower()
         if record_type == "MX":

@@ -7,7 +7,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-from datasets.gen_dataset import generate
+from datasets import gen_dataset
 from lib import dig
 
 
@@ -53,7 +53,7 @@ async def run(adapter, config, context) -> list:
             continue
 
         await adapter.create_zone(zone_name)
-        await adapter.import_records(zone_name, generate(size, config["seed"], zone_name))
+        await adapter.import_records(zone_name, gen_dataset.generate(size, config["seed"], zone_name))
         if adapter.bulk_errors:
             raise RuntimeError(f"preparing the AXFR zone failed for {adapter.bulk_errors} records")
 

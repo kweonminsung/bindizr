@@ -6,7 +6,7 @@ import asyncio
 import re
 import subprocess
 import time
-from dataclasses import dataclass
+import dataclasses
 from typing import Literal
 
 from . import process
@@ -17,7 +17,7 @@ XFR_SIZE = re.compile(r"^;; XFR size: (\d+) records \(messages \d+, bytes \d+\)\
 RESPONSE_STATUS = re.compile(r"^;; ->>HEADER<<- .*status: ([A-Z0-9]+),", re.MULTILINE)
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class Transfer:
     """A completed transfer's duration, records, output bytes, and observed shape."""
 

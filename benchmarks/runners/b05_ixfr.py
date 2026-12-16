@@ -7,7 +7,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-from datasets.gen_dataset import generate
+from datasets import gen_dataset
 from lib import dig
 
 # Fallbacks used only when the config lacks the ixfr_* keys; a normal run
@@ -38,7 +38,7 @@ async def run(adapter, config, context) -> list:
 
     await adapter.delete_zone(zone_name)
     await adapter.create_zone(zone_name)
-    await adapter.import_records(zone_name, generate(baseline, config["seed"], zone_name))
+    await adapter.import_records(zone_name, gen_dataset.generate(baseline, config["seed"], zone_name))
     if adapter.bulk_errors:
         raise RuntimeError(f"preparing the IXFR baseline failed for {adapter.bulk_errors} records")
 
@@ -68,7 +68,7 @@ async def run(adapter, config, context) -> list:
         } for change_count in change_sizes]
 
     rows = []
-    change_pool = generate(sum(change_sizes) + baseline, config["seed"] + 50, zone_name)
+    change_pool = gen_dataset.generate(sum(change_sizes) + baseline, config["seed"] + 50, zone_name)
     change_index = 0
 
     for change_count in change_sizes:

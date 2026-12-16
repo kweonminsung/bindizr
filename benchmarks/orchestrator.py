@@ -20,7 +20,7 @@ from adapters import registry
 from lib import docker
 from lib import env
 from lib import report, settings
-from lib.resources import load_sampler
+from lib import resources
 
 ZONE_NAME = "bench.example."
 
@@ -75,7 +75,7 @@ async def run_one(bench: str, system: str, config: dict) -> list[dict]:
         # second sampler would only add `docker stats` load to the same run.
         resource_usage = {}
         if adapter is not None and not getattr(runner, "SELF_SAMPLES", False):
-            with load_sampler(adapter, config) as sampler:
+            with resources.load_sampler(adapter, config) as sampler:
                 result = await runner.run(adapter, config, context)
             resource_usage = sampler.summary()
         else:

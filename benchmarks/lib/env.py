@@ -9,7 +9,7 @@ from pathlib import Path
 
 import yaml
 
-from lib.docker import is_arm_override_enabled
+from lib import docker
 
 SYSTEMS_DIR = Path(__file__).resolve().parent.parent / "systems"
 
@@ -32,7 +32,7 @@ def _load_compose_images() -> dict[str, str]:
         files = [compose]
         override = compose.with_name("compose.arm.yml")
 
-        if is_arm_override_enabled() and override.exists():
+        if docker.is_arm_override_enabled() and override.exists():
             files.append(override)
 
         for file in files:

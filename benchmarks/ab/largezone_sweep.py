@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from adapters import registry  # noqa: E402
-from datasets.gen_dataset import generate  # noqa: E402
+from datasets import gen_dataset  # noqa: E402
 from lib import docker, loadgen  # noqa: E402
 
 ZONE_NAME = "bench.example."
@@ -27,7 +27,7 @@ async def measure(adapter, prepop: int) -> dict:
     await adapter.delete_zone(ZONE_NAME)
     await adapter.create_zone(ZONE_NAME)
 
-    pool = generate(prepop, 1337)
+    pool = gen_dataset.generate(prepop, 1337)
 
     for index, record in enumerate(pool):
         record["name"] = f"pool{index:07d}"
@@ -37,7 +37,7 @@ async def measure(adapter, prepop: int) -> dict:
         raise RuntimeError(
             f"prepopulating {prepop} records failed for {adapter.bulk_errors} records")
 
-    create_records = generate(300_000, 4242)
+    create_records = gen_dataset.generate(300_000, 4242)
 
     async def step(seq: int) -> bool:
         """Create one uniquely named record in the growing zone."""

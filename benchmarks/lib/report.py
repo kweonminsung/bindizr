@@ -7,8 +7,8 @@ from __future__ import annotations
 import csv
 import json
 from pathlib import Path
-from statistics import stdev
-from tempfile import NamedTemporaryFile
+import statistics
+import tempfile
 from typing import Any
 
 
@@ -21,7 +21,7 @@ def replace_results(results_dir: Path, benchmark: str, results: list[dict]) -> N
         return
 
     raw_dir.mkdir(parents=True, exist_ok=True)
-    file = NamedTemporaryFile(mode="w", encoding="utf-8", dir=raw_dir, prefix=".raw-", delete=False)
+    file = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=raw_dir, prefix=".raw-", delete=False)
     temporary = Path(file.name)
     try:
         with file:
@@ -103,7 +103,7 @@ def _aggregate(rows: list[dict]) -> list[dict]:
             if key not in DIMENSION_FIELDS and numeric:
                 if len(numeric) == len(values):
                     aggregate[key] = round(sum(numeric) / len(numeric), 3)
-                    aggregate[f"{key}_std"] = round(stdev(numeric), 3) if len(numeric) > 1 else 0.0
+                    aggregate[f"{key}_std"] = round(statistics.stdev(numeric), 3) if len(numeric) > 1 else 0.0
                 else:
                     aggregate[key] = None
             else:

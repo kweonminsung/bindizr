@@ -9,7 +9,8 @@ import sys
 import threading
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock, Mock, patch
+from unittest import mock
+from unittest.mock import AsyncMock, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib import docker, resources
@@ -21,7 +22,7 @@ class SamplerTests(unittest.TestCase):
         for failure in (ValueError("workload failed"), asyncio.CancelledError()):
             with self.subTest(failure=type(failure).__name__):
                 sampler = resources.ResourceSampler(["test"], 0.01)
-                with patch.object(docker, "read_stats", side_effect=OSError("observation failed")), \
+                with mock.patch.object(docker, "read_stats", side_effect=OSError("observation failed")), \
                         self.assertLogs("lib.resources", level="ERROR"), \
                         self.assertRaises(type(failure)) as caught:
                     with sampler:
@@ -42,7 +43,7 @@ class SamplerTests(unittest.TestCase):
 
         sampler = resources.ResourceSampler(["test"], 0.01)
         stopper = threading.Thread(target=lambda: (sampler.stop(), returned.set()))
-        with patch.object(docker, "read_stats", side_effect=snapshot):
+        with mock.patch.object(docker, "read_stats", side_effect=snapshot):
             sampler.start()
             try:
                 self.assertTrue(entered.wait(1))
@@ -66,8 +67,8 @@ class SamplerTests(unittest.TestCase):
             return run([sys.executable, "-c", "import time; time.sleep(30)"], **kwargs)
 
         sampler = resources.ResourceSampler(["test"], 0.01)
-        with patch.object(docker, "STATS_TIMEOUT_SECS", 0.05), \
-                patch.object(docker.subprocess, "run", side_effect=slow_docker):
+        with mock.patch.object(docker, "STATS_TIMEOUT_SECS", 0.05), \
+                mock.patch.object(docker.subprocess, "run", side_effect=slow_docker):
             sampler.start()
             sampler._thread.join(2)
             with self.assertRaises(subprocess.TimeoutExpired) as failure:
@@ -83,7 +84,7 @@ class SamplerTests(unittest.TestCase):
             """Exercise exit handling using a known failing local command."""
             return run([sys.executable, "-c", "raise SystemExit(17)"], **kwargs)
 
-        with patch.object(docker.subprocess, "run", side_effect=failing_docker):
+        with mock.patch.object(docker.subprocess, "run", side_effect=failing_docker):
             with self.assertRaises(subprocess.CalledProcessError) as failure:
                 docker.read_stats(["expected"])
         self.assertEqual(failure.exception.returncode, 17)
@@ -93,10 +94,10 @@ class SamplerTests(unittest.TestCase):
         sampler = resources.ResourceSampler([])
         self.assertEqual(sampler.summary(), {"samples": 0})
         snapshot = subprocess.CompletedProcess([], 0, '{"Name":"one"}\n')
-        with patch.object(docker, "run", return_value=snapshot):
+        with mock.patch.object(docker, "run", return_value=snapshot):
             with self.assertRaisesRegex(RuntimeError, "1 of 2"):
                 docker.read_stats(["first", "second"])
-        with patch.object(docker, "read_stats", return_value=[{"Name": "fixture"}]):
+        with mock.patch.object(docker, "read_stats", return_value=[{"Name": "fixture"}]):
             sampler = resources.ResourceSampler(["fixture"])
             sampler.start()
             sampler._thread.join(1)
@@ -135,17 +136,15 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
 
         record = {"name": "a", "type": "A", "value": "192.0.2.1"}
         with ExitStack() as patches:
-            for module in modules.values():
-                patches.enter_context(patch.object(module, "load_sampler", side_effect=load_sampler))
-            for name in ("b07_database", "b09_resource_usage"):
-                patches.enter_context(patch.object(modules[name], "generate", return_value=[record]))
-            patches.enter_context(patch.object(modules["b09_resource_usage"].dig,
+            patches.enter_context(mock.patch.object(resources, "load_sampler", side_effect=load_sampler))
+            patches.enter_context(mock.patch.object(modules["b07_database"].gen_dataset, "generate", return_value=[record]))
+            patches.enter_context(mock.patch.object(modules["b09_resource_usage"].dig,
                                                "first_unqueryable", return_value=None))
             for failure in (RuntimeError("workload failed"), asyncio.CancelledError()):
                 load = AsyncMock(side_effect=failure)
-                patches.enter_context(patch.object(modules["b07_database"].loadgen,
+                patches.enter_context(mock.patch.object(modules["b07_database"].loadgen,
                                                    "run_closed_loop", load))
-                patches.enter_context(patch.object(modules["b09_resource_usage"].dnsquery,
+                patches.enter_context(mock.patch.object(modules["b09_resource_usage"].dnsquery,
                                                    "query_load", load))
                 cases = [
                     lambda: modules["b02_bulk_import"]._measure(
@@ -175,10 +174,10 @@ class RunnerTests(unittest.IsolatedAsyncioTestCase):
         sampler.start = Mock()
         sampler.stop = Mock(side_effect=OSError("observation failed"))
         module = SimpleNamespace(SELF_SAMPLES=False, run=AsyncMock(side_effect=ValueError("workload failed")))
-        with patch.object(orchestrator.registry, "is_bindizr", return_value=False), \
-                patch.object(orchestrator.registry, "build_adapter", return_value=adapter), \
-                patch.object(orchestrator.importlib, "import_module", return_value=module), \
-                patch.object(orchestrator, "load_sampler", return_value=sampler), \
+        with mock.patch.object(orchestrator.registry, "is_bindizr", return_value=False), \
+                mock.patch.object(orchestrator.registry, "build_adapter", return_value=adapter), \
+                mock.patch.object(orchestrator.importlib, "import_module", return_value=module), \
+                mock.patch.object(orchestrator.resources, "load_sampler", return_value=sampler), \
                 redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             result = await orchestrator.run_one("b01_crud_tps", "test", {
                 "systems": {"test": {"label": "test"}},

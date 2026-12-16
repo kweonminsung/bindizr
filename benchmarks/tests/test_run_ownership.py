@@ -11,7 +11,8 @@ import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, TestCase
-from unittest.mock import AsyncMock, patch
+from unittest import mock
+from unittest.mock import AsyncMock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import orchestrator
@@ -22,8 +23,8 @@ class OwnershipTests(TestCase):
     def test_same_second_reserves_distinct_result_directories(self):
         """Verify that same-second invocations reserve their own default directories."""
         stamp = datetime(2026, 7, 10, 23, 38, 56)
-        with TemporaryDirectory() as directory, patch.object(settings, "ROOT", Path(directory)), \
-                patch.dict(os.environ, {"BENCH_RESULTS_DIR": ""}), patch.object(settings, "datetime") as clock:
+        with TemporaryDirectory() as directory, mock.patch.object(settings, "ROOT", Path(directory)), \
+                mock.patch.dict(os.environ, {"BENCH_RESULTS_DIR": ""}), mock.patch.object(settings, "datetime") as clock:
             clock.now.return_value = stamp
             with settings.results_directory() as first, settings.results_directory() as second:
                 self.assertNotEqual(first, second)
@@ -33,7 +34,7 @@ class OwnershipTests(TestCase):
 
     def test_override_is_exclusive_until_reporting_finishes(self):
         """Verify that two writers cannot share the same explicit results directory."""
-        with TemporaryDirectory() as directory, patch.dict(os.environ, {"BENCH_RESULTS_DIR": directory}):
+        with TemporaryDirectory() as directory, mock.patch.dict(os.environ, {"BENCH_RESULTS_DIR": directory}):
             with settings.results_directory():
                 with self.assertRaisesRegex(RuntimeError, "already using"):
                     with settings.results_directory():
@@ -126,8 +127,8 @@ class RunTests(IsolatedAsyncioTestCase):
         """Verify that Compose keeps the startup profile for service and log lookups."""
         compose = docker.Compose(Path("compose.yml"), "bench-profiles", env={"COMPOSE_PROFILES": "knot"})
         container = subprocess.CompletedProcess([], 0, "container\n")
-        with patch.object(docker.process, "run", return_value=container) as lifecycle, \
-                patch.object(docker, "run", return_value=container) as inspect:
+        with mock.patch.object(docker.process, "run", return_value=container) as lifecycle, \
+                mock.patch.object(docker, "run", return_value=container) as inspect:
             await compose.up("knot")
             self.assertEqual(compose.resolve_container_id("knot"), "container")
             compose.read_logs("knot")
@@ -144,7 +145,7 @@ class RunTests(IsolatedAsyncioTestCase):
         self.assertNotEqual(project, docker.project_name("bind9_rndc"))
         compose = docker.Compose(Path("compose.yml"), project)
         failure = subprocess.CalledProcessError(1, "compose up")
-        with patch.object(docker.process, "run", AsyncMock(side_effect=[failure, subprocess.CompletedProcess([], 0)])) as run:
+        with mock.patch.object(docker.process, "run", AsyncMock(side_effect=[failure, subprocess.CompletedProcess([], 0)])) as run:
             await compose.down()
             run.assert_not_called()
             with self.assertRaises(subprocess.CalledProcessError):
@@ -160,14 +161,14 @@ class RunTests(IsolatedAsyncioTestCase):
         other = "b01_crud_tps"
         failure = {"system": "mock", "status": "FAILED"}
         config = {"benchmarks": {benchmark: ["mock"]}, "systems": {"mock": {"enabled": True}}}
-        with TemporaryDirectory() as directory, patch.dict(os.environ, {"BENCH_RESULTS_DIR": directory}):
+        with TemporaryDirectory() as directory, mock.patch.dict(os.environ, {"BENCH_RESULTS_DIR": directory}):
             root = Path(directory)
             report.replace_results(root, benchmark, [{"qps": 2}])
             report.replace_results(root, other, [{"record_rate": 3}])
-            with patch.object(settings, "load", return_value=config), \
-                    patch.object(orchestrator, "run_one", AsyncMock(return_value=[failure])), \
-                    patch.object(orchestrator.env, "collect", return_value={}), \
-                    patch.object(report, "write_report") as render, redirect_stdout(io.StringIO()):
+            with mock.patch.object(settings, "load", return_value=config), \
+                    mock.patch.object(orchestrator, "run_one", AsyncMock(return_value=[failure])), \
+                    mock.patch.object(orchestrator.env, "collect", return_value={}), \
+                    mock.patch.object(report, "write_report") as render, redirect_stdout(io.StringIO()):
                 await orchestrator.main_async(SimpleNamespace(benchmarks=[benchmark], systems=None))
             self.assertEqual(json.loads((root / "raw" / f"{benchmark}.json").read_text())["results"], [failure])
             self.assertEqual(json.loads((root / "raw" / f"{other}.json").read_text())["results"], [{"record_rate": 3}])
@@ -177,15 +178,15 @@ class RunTests(IsolatedAsyncioTestCase):
         """Verify that cancelled workloads leave the previous report and raw rows usable."""
         benchmark = "b08_query_perf"
         config = {"benchmarks": {benchmark: ["mock"]}, "systems": {"mock": {"enabled": True}}}
-        with TemporaryDirectory() as directory, patch.dict(os.environ, {"BENCH_RESULTS_DIR": directory}):
+        with TemporaryDirectory() as directory, mock.patch.dict(os.environ, {"BENCH_RESULTS_DIR": directory}):
             root = Path(directory)
             report.replace_results(root, benchmark, [{"qps": 2}])
             raw = root / "raw" / f"{benchmark}.json"
             previous = raw.read_bytes()
             summary = root / "performance.json"
             summary.write_text("previous report")
-            with patch.object(settings, "load", return_value=config), \
-                    patch.object(orchestrator, "run_one", AsyncMock(side_effect=asyncio.CancelledError)), \
+            with mock.patch.object(settings, "load", return_value=config), \
+                    mock.patch.object(orchestrator, "run_one", AsyncMock(side_effect=asyncio.CancelledError)), \
                     self.assertRaises(asyncio.CancelledError):
                 await orchestrator.main_async(SimpleNamespace(benchmarks=[benchmark], systems=None))
             self.assertEqual(raw.read_bytes(), previous)

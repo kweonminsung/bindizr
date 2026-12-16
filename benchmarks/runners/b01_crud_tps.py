@@ -5,7 +5,7 @@ Reads/updates use a prepopulated pool; deletes target only records created in th
 from __future__ import annotations
 
 
-from datasets.gen_dataset import generate
+from datasets import gen_dataset
 from lib import loadgen
 
 
@@ -21,7 +21,7 @@ async def run(adapter, config, context) -> dict:
     await adapter.create_zone(zone_name)
 
     # Prepopulate a non-destructive pool for READ/UPDATE.
-    pool_records = generate(pool_size, config["seed"] + 1)
+    pool_records = gen_dataset.generate(pool_size, config["seed"] + 1)
 
     for index, record in enumerate(pool_records):
         record["name"] = f"pool{index:07d}"
@@ -31,7 +31,7 @@ async def run(adapter, config, context) -> dict:
     for record in pool_records:
         pool_handles.append(await adapter.create_record(zone_name, record))
 
-    create_records = generate(200_000, config["seed"] + 3)
+    create_records = gen_dataset.generate(200_000, config["seed"] + 3)
     created: list[str] = []
 
     async def create_step(seq: int) -> bool:

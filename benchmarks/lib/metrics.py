@@ -5,7 +5,7 @@ Failed requests affect error rate, never latency percentiles; latencies use seco
 from __future__ import annotations
 
 import statistics
-from dataclasses import dataclass, field
+import dataclasses
 
 
 def _percentile(data: list[float], percent: float) -> float:
@@ -18,9 +18,9 @@ def _percentile(data: list[float], percent: float) -> float:
     return data[lower] + (data[upper] - data[lower]) * (position - lower)
 
 
-@dataclass
+@dataclasses.dataclass
 class LatencyRecorder:
-    latencies_ms: list[float] = field(default_factory=list)
+    latencies_ms: list[float] = dataclasses.field(default_factory=list)
     errors: int = 0
     started_at: float | None = None
     ended_at: float | None = None

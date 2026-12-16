@@ -6,7 +6,8 @@ import sys
 import tempfile
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import AsyncMock, Mock, patch
+from unittest import mock
+from unittest.mock import AsyncMock, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib import process
@@ -34,7 +35,7 @@ class ProcessTests(IsolatedAsyncioTestCase):
             children.append(child)
             return child
 
-        with patch.object(asyncio, "create_subprocess_exec", side_effect=capture):
+        with mock.patch.object(asyncio, "create_subprocess_exec", side_effect=capture):
             with self.assertRaises(subprocess.TimeoutExpired) as failure:
                 await process.run(sys.executable, "-c", "import time; time.sleep(30)", timeout=0.05)
         self.assertEqual(failure.exception.timeout, 0.05)
@@ -55,7 +56,7 @@ class ProcessTests(IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             ready = Path(directory) / "ready"
             script = f"import pathlib,time; pathlib.Path({str(ready)!r}).touch(); time.sleep(30)"
-            with patch.object(asyncio, "create_subprocess_exec", side_effect=capture):
+            with mock.patch.object(asyncio, "create_subprocess_exec", side_effect=capture):
                 task = asyncio.create_task(process.run(sys.executable, "-c", script))
                 try:
                     async with asyncio.timeout(2):
@@ -82,7 +83,7 @@ class ProcessTests(IsolatedAsyncioTestCase):
             await release.wait()
             return child
 
-        with patch.object(asyncio, "create_subprocess_exec", side_effect=delayed):
+        with mock.patch.object(asyncio, "create_subprocess_exec", side_effect=delayed):
             task = asyncio.create_task(process.run(sys.executable, "-c", "import time; time.sleep(30)"))
             try:
                 await asyncio.wait_for(acquired.wait(), 2)
@@ -98,7 +99,7 @@ class ProcessTests(IsolatedAsyncioTestCase):
     async def test_spawn_failure_is_preserved(self):
         """Verify that spawn failure preserves the original error."""
         error = FileNotFoundError("missing command")
-        with patch.object(asyncio, "create_subprocess_exec", side_effect=error):
+        with mock.patch.object(asyncio, "create_subprocess_exec", side_effect=error):
             with self.assertRaises(FileNotFoundError) as failure:
                 await process.run("missing-command")
         self.assertIs(failure.exception, error)
@@ -108,7 +109,7 @@ class ProcessTests(IsolatedAsyncioTestCase):
         error = ValueError("communication failed")
         child = SimpleNamespace(returncode=None, communicate=AsyncMock(side_effect=error),
                                 kill=Mock(side_effect=OSError("cleanup failed")))
-        with patch.object(asyncio, "create_subprocess_exec", AsyncMock(return_value=child)), \
+        with mock.patch.object(asyncio, "create_subprocess_exec", AsyncMock(return_value=child)), \
                 self.assertLogs("lib.process", level="ERROR"), \
                 self.assertRaises(ValueError) as failure:
             await process.run("unit-command")

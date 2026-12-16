@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import patch
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib import loadgen
@@ -21,7 +21,7 @@ class LoadgenTests(IsolatedAsyncioTestCase):
                 now = 2.0
                 return ok
 
-            with self.subTest(ok=ok), patch.object(
+            with self.subTest(ok=ok), mock.patch.object(
                     loadgen, "time", SimpleNamespace(monotonic=lambda: now)):
                 recorder = await loadgen.run_closed_loop(step, 1, 1.0, warmup_secs=1.0)
             self.assertEqual(recorder.total, 0)
@@ -38,7 +38,7 @@ class LoadgenTests(IsolatedAsyncioTestCase):
             now += 1.0 if seq == 0 else 2.0
             return True
 
-        with patch.object(loadgen, "time", SimpleNamespace(monotonic=lambda: now)):
+        with mock.patch.object(loadgen, "time", SimpleNamespace(monotonic=lambda: now)):
             recorder = await loadgen.run_closed_loop(step, 1, 1.0, warmup_secs=1.0)
         self.assertEqual(starts, [0.0, 1.0])
         self.assertEqual(recorder.count, 1)

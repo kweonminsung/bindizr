@@ -7,9 +7,9 @@ from __future__ import annotations
 import time
 
 from adapters import registry
-from datasets.gen_dataset import generate
+from datasets import gen_dataset
 from lib import loadgen
-from lib.resources import load_sampler
+from lib import resources
 
 # Sampled around the measured phase below, not by the orchestrator.
 SELF_SAMPLES = True
@@ -44,7 +44,7 @@ async def _bench_backend(adapter, config, zone_name, label, pairing) -> dict:
     # Populate the read workload's record pool before resource sampling starts.
     await adapter.create_zone(zone_name)
 
-    pool = generate(pool_size, config["seed"] + 1)
+    pool = gen_dataset.generate(pool_size, config["seed"] + 1)
     handles = []
 
     for index, record in enumerate(pool):
@@ -52,9 +52,9 @@ async def _bench_backend(adapter, config, zone_name, label, pairing) -> dict:
         handles.append(await adapter.create_record(zone_name, record))
 
     # The resource window includes create-data preparation and both warmups.
-    sampler = load_sampler(adapter, config)
+    sampler = resources.load_sampler(adapter, config)
     with sampler:
-        create_records = generate(200_000, config["seed"] + 3)
+        create_records = gen_dataset.generate(200_000, config["seed"] + 3)
 
         async def create_step(seq):
             """Create one uniquely named record for the measured workload."""
@@ -98,9 +98,9 @@ async def _bulk_backend(adapter, config, zone_name, backend, size, pairing) -> d
     await adapter.delete_zone(zone_name)
     await adapter.create_zone(zone_name)
 
-    records = generate(size, config["seed"], zone_name)
+    records = gen_dataset.generate(size, config["seed"], zone_name)
 
-    sampler = load_sampler(adapter, config)
+    sampler = resources.load_sampler(adapter, config)
     with sampler:
         started = time.monotonic()
 

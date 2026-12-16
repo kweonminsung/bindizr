@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 
-from datasets.gen_dataset import generate
+from datasets import gen_dataset
 from lib import dnsquery, dig
-from lib.resources import load_sampler
+from lib import resources
 
 # Samples its own query phase, including warmup, rather than the orchestrator's full run.
 SELF_SAMPLES = True
@@ -18,7 +18,7 @@ async def run(adapter, config, context) -> dict:
 
     await adapter.create_zone(zone_name)
 
-    records = [record for record in generate(size * 2, config["seed"], zone_name)
+    records = [record for record in gen_dataset.generate(size * 2, config["seed"], zone_name)
                if record["type"] == "A"][:size]
 
     await adapter.import_records(zone_name, records)
@@ -45,7 +45,7 @@ async def run(adapter, config, context) -> dict:
         }
 
     # Resource samples include query warmup; throughput and latency samples exclude it.
-    sampler = load_sampler(adapter, config)
+    sampler = resources.load_sampler(adapter, config)
     with sampler:
         recorder = await dnsquery.query_load(
             endpoint.host, endpoint.port, names, dnsquery.QTYPE["A"], config["query"]["concurrency"],

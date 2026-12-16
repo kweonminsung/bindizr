@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import abc
 import asyncio
-from dataclasses import dataclass
+import dataclasses
 
 # Attempts per record in the default import_records before it is counted as failed.
 BULK_ATTEMPTS = 4
 
 
-@dataclass
+@dataclasses.dataclass
 class Endpoint:
     host: str
     port: int

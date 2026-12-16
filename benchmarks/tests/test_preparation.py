@@ -4,7 +4,8 @@ from pathlib import Path
 import sys
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import AsyncMock, Mock, patch
+from unittest import mock
+from unittest.mock import AsyncMock, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib import dig
@@ -26,14 +27,13 @@ class PreparationTests(IsolatedAsyncioTestCase):
                     bulk_errors=errors, xfr_endpoint=lambda: SimpleNamespace(host="127.0.0.1", port=1))
                 sampler = Mock(__enter__=Mock(), __exit__=Mock(return_value=False))
                 with self.subTest(runner=module.__name__, errors=errors), ExitStack() as stack:
-                    stack.enter_context(patch.object(dig, "zone_is_cleared", AsyncMock(return_value=True)))
-                    count = stack.enter_context(patch.object(dig, "count_axfr_records", AsyncMock(return_value=7)))
-                    axfr = stack.enter_context(patch.object(dig, "axfr", AsyncMock()))
-                    ixfr = stack.enter_context(patch.object(dig, "ixfr", AsyncMock()))
-                    visible = stack.enter_context(patch.object(dig, "first_unqueryable", AsyncMock(return_value=None)))
-                    query = stack.enter_context(patch.object(b08_query_perf.dnsquery, "query_load", AsyncMock()))
-                    stack.enter_context(patch.object(b06_large_zone, "load_sampler", return_value=sampler))
-                    resource_sampler = stack.enter_context(patch.object(b09_resource_usage, "load_sampler"))
+                    stack.enter_context(mock.patch.object(dig, "zone_is_cleared", AsyncMock(return_value=True)))
+                    count = stack.enter_context(mock.patch.object(dig, "count_axfr_records", AsyncMock(return_value=7)))
+                    axfr = stack.enter_context(mock.patch.object(dig, "axfr", AsyncMock()))
+                    ixfr = stack.enter_context(mock.patch.object(dig, "ixfr", AsyncMock()))
+                    visible = stack.enter_context(mock.patch.object(dig, "first_unqueryable", AsyncMock(return_value=None)))
+                    query = stack.enter_context(mock.patch.object(b08_query_perf.dnsquery, "query_load", AsyncMock()))
+                    resource_sampler = stack.enter_context(mock.patch.object(b06_large_zone.resources, "load_sampler", return_value=sampler))
                     with self.assertRaisesRegex(RuntimeError, f"failed for {errors} records"):
                         await module.run(adapter, self.config, self.context)
                     adapter.import_records.assert_awaited_once()
@@ -42,7 +42,8 @@ class PreparationTests(IsolatedAsyncioTestCase):
                     ixfr.assert_not_awaited()
                     visible.assert_not_awaited()
                     query.assert_not_awaited()
-                    resource_sampler.assert_not_called()
+                    if module is not b06_large_zone:
+                        resource_sampler.assert_not_called()
                     if module is b06_large_zone:
                         sampler.__exit__.assert_called_once()
 
@@ -62,10 +63,10 @@ class PreparationTests(IsolatedAsyncioTestCase):
 
             adapter.import_records = AsyncMock(side_effect=import_records)
             with self.subTest(errors=errors), \
-                    patch.object(dig, "count_axfr_records", AsyncMock(return_value=8)) as count, \
-                    patch.object(b05_ixfr, "_query_serial", AsyncMock(return_value=1)) as serial, \
-                    patch.object(dig, "ixfr", AsyncMock()) as transfer, \
-                    patch.object(b05_ixfr.asyncio, "sleep", AsyncMock()):
+                    mock.patch.object(dig, "count_axfr_records", AsyncMock(return_value=8)) as count, \
+                    mock.patch.object(b05_ixfr, "_query_serial", AsyncMock(return_value=1)) as serial, \
+                    mock.patch.object(dig, "ixfr", AsyncMock()) as transfer, \
+                    mock.patch.object(b05_ixfr.asyncio, "sleep", AsyncMock()):
                 with self.assertRaisesRegex(RuntimeError, f"IXFR change batch failed for {errors} records"):
                     await b05_ixfr.run(adapter, self.config, self.context)
                 self.assertEqual(adapter.import_records.await_count, 2)

@@ -6,7 +6,8 @@ import sys
 from tempfile import TemporaryDirectory
 from types import ModuleType
 from unittest import TestCase
-from unittest.mock import MagicMock, patch
+from unittest import mock
+from unittest.mock import MagicMock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib import report
@@ -24,7 +25,7 @@ class ReportTests(TestCase):
         self.pyplot = ModuleType("matplotlib.pyplot")
         self.pyplot.subplots = MagicMock(return_value=(self.figure, self.axis))
         self.pyplot.close = MagicMock()
-        modules = patch.dict(sys.modules, {"matplotlib": matplotlib, "matplotlib.pyplot": self.pyplot})
+        modules = mock.patch.dict(sys.modules, {"matplotlib": matplotlib, "matplotlib.pyplot": self.pyplot})
         modules.start()
         self.addCleanup(modules.stop)
         self.environment = {
@@ -49,7 +50,7 @@ class ReportTests(TestCase):
         ]
         self.write_raw("b08_query_perf", rows)
 
-        with patch.object(report, "_aggregate", wraps=report._aggregate) as aggregate:
+        with mock.patch.object(report, "_aggregate", wraps=report._aggregate) as aggregate:
             report.write_report(self.results_dir, self.environment, {"seed": 7})
 
         self.assertEqual(aggregate.call_count, 1, "rendering another view must reuse the same aggregation")

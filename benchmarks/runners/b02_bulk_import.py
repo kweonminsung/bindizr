@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import time
 
-from datasets.gen_dataset import generate
-from lib.resources import load_sampler
+from datasets import gen_dataset
+from lib import resources
 
 # Sampled around the measured phase below, not by the orchestrator.
 SELF_SAMPLES = True
@@ -19,7 +19,7 @@ async def _measure(adapter, zone_name, size, label, load, errors) -> dict:
     await adapter.delete_zone(zone_name)
     await adapter.create_zone(zone_name)
 
-    sampler = load_sampler(adapter, adapter.config)
+    sampler = resources.load_sampler(adapter, adapter.config)
     with sampler:
         started = time.monotonic()
 
@@ -50,7 +50,7 @@ async def run(adapter, config, context) -> list:
     rows = []
 
     for size in config["sizes"]:
-        records = generate(size, config["seed"], zone_name)
+        records = gen_dataset.generate(size, config["seed"], zone_name)
 
         rows.append(await _measure(
             adapter, zone_name, size, context["label"],

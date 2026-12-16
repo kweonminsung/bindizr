@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 from unittest import TestCase
-from unittest.mock import patch
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib.metrics import LatencyRecorder
@@ -12,7 +12,7 @@ class MetricsTests(TestCase):
     def test_summary_reuses_one_sorted_snapshot_without_mutating_samples(self):
         """Verify that percentiles exclude failed requests and retain sample order."""
         recorder = LatencyRecorder(latencies_ms=[9.0, 1.0, 5.0, 3.0], errors=1, started_at=0, ended_at=1)
-        with patch("lib.metrics.sorted", wraps=sorted, create=True) as sort:
+        with mock.patch("lib.metrics.sorted", wraps=sorted, create=True) as sort:
             summary = recorder.summary()
         self.assertEqual(sort.call_count, 1)
         self.assertEqual(recorder.latencies_ms, [9.0, 1.0, 5.0, 3.0])
