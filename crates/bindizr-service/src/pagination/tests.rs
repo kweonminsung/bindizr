@@ -3,7 +3,9 @@ use bindizr_core::dns::name::{OwnerName, ZoneName};
 use bindizr_core::dns::record::Rdata;
 use bindizr_core::dns::{Serial, SoaInterval, Ttl};
 use bindizr_core::metrics::Metrics;
-use bindizr_core::model::activity_log::{ActivityLog, ActivityOperation, ActivityResult};
+use bindizr_core::model::activity_log::{
+    ActivityLog, ActivityLogId, ActivityOperation, ActivityResult,
+};
 use bindizr_core::model::change::ChangeSource;
 use bindizr_core::model::dnssec_record::{DnssecRecord, DnssecRecordId, DnssecRecordType};
 use bindizr_core::model::record::{Record, RecordId, RecordType};
@@ -295,7 +297,7 @@ async fn listings_preserve_unbounded_windows_across_records_and_management() {
         bindizr_db::activity_log::create_tx(
             &mut tx,
             &ActivityLog {
-                id: 0,
+                id: ActivityLogId::UNWRITTEN,
                 operation: ActivityOperation::RoleCreate,
                 result: ActivityResult::Changed,
                 target: activity::build_named_target(&format!("page{index:04}")),

@@ -87,13 +87,13 @@ impl From<ActivityLog> for ActivityLogEntryResponse {
     /// Project a stored log row into the shared management response.
     fn from(log: ActivityLog) -> Self {
         Self {
-            id: log.id,
+            id: i64::from(log.id),
             operation: log.operation,
             result: log.result,
             target: ActivityTargetResponse {
                 name: log.target.name,
                 zone_name: log.target.zone_name,
-                record_id: log.target.record_id,
+                record_id: log.target.record_id.map(i32::from),
                 record_name: log.target.record_name,
                 record_type: log.target.record_type,
             },

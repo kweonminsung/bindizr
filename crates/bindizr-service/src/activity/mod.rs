@@ -4,7 +4,7 @@ use std::fmt;
 
 use bindizr_core::dns::name::OwnerName;
 use bindizr_core::model::activity_log::{
-    ActivityLog, ActivityOperation, ActivityResult, ActivityTarget,
+    ActivityLog, ActivityLogId, ActivityOperation, ActivityResult, ActivityTarget,
 };
 use bindizr_core::model::role_grant::Action;
 use bindizr_db::SortOrder;
@@ -41,7 +41,7 @@ pub(crate) async fn save_detail_tx(
     bindizr_db::activity_log::create_tx(
         tx,
         &ActivityLog {
-            id: 0,
+            id: ActivityLogId::UNWRITTEN,
             operation,
             result,
             target,
@@ -108,7 +108,7 @@ pub(crate) async fn save_operations_tx(
     let logs: Vec<ActivityLog> = operations
         .into_iter()
         .map(|(operation, target)| ActivityLog {
-            id: 0,
+            id: ActivityLogId::UNWRITTEN,
             operation,
             result: ActivityResult::Changed,
             target,
