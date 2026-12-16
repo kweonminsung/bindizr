@@ -169,7 +169,7 @@ pub(crate) async fn withdraw_on_secondary_update_tx(
 }
 
 /// A scheduled round and the completed round that can precede its observations.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Round {
     serial: i64,
     previous_serial: Option<i64>,

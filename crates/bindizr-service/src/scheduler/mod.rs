@@ -27,7 +27,7 @@ const LEASE_DURATION: Duration = Duration::from_secs(45);
 const SYNC_JOB_NAME: &str = "sync";
 
 /// Independently scheduled work and its stable key in the system table.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Job {
     Sync(SyncLogConfig),
     Dnssec,

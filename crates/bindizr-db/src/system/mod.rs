@@ -7,7 +7,7 @@ use crate::tx::TransactionKind;
 use crate::{Backend, Db, LockLevel, Transaction, mysql, postgres, sqlite};
 
 /// Persisted scheduling state, including the current lease and latest completion.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct JobState {
     pub serial: i64,
     pub started_at: i64,

@@ -89,7 +89,7 @@ pub struct UpdateDnssecSettingsRequest {
 }
 
 /// One of the zone's SEP keys against the parent's DS records.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 pub struct DnssecDelegationKeyResponse {
     #[schema(example = 1, value_type = i32)]
     pub id: DnssecKeyId,

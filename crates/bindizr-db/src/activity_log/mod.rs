@@ -8,7 +8,7 @@ use crate::tx::TransactionKind;
 use crate::{ActivityLogSortField, Backend, Db, SortOrder, Transaction, mysql, postgres, sqlite};
 
 /// Filters and paging for the interactive activity log.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ActivityLogFilter {
     pub operation: Option<ActivityOperation>,
     pub result: Option<ActivityResult>,

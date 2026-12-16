@@ -32,7 +32,7 @@ fn expires_at(now: i64, duration: Duration) -> i64 {
 }
 
 /// Identify one replica's ownership of one scheduled run.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Lease {
     name: &'static str,
     state: JobState,

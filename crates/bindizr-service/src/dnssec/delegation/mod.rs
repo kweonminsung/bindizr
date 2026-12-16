@@ -31,7 +31,7 @@ enum ProbeDelegationError {
 }
 
 /// The parent servers' DS observations for one signed zone snapshot.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Delegation<'a> {
     parent_ns_addrs: Vec<String>,
     has_ds: bool,
@@ -41,7 +41,7 @@ pub(crate) struct Delegation<'a> {
     checked_at: DateTime<Utc>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct KeyDelegation<'a> {
     key: &'a DnssecKey,
     published: bool,
@@ -60,7 +60,7 @@ impl Delegation<'_> {
         zone_name: &ZoneName,
         awaiting_key_ids: &[DnssecKeyId],
     ) -> Result<Option<Ttl>, ServiceError> {
-        let (unsupported, missing): (Vec<_>, Vec<_>) = self
+        let (unsupported, missing): (Vec<&KeyDelegation<'_>>, Vec<_>) = self
             .keys
             .iter()
             .filter(|entry| awaiting_key_ids.contains(&entry.key.id) && !entry.published)

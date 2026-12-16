@@ -43,6 +43,7 @@ impl NotifyTarget<'_> {
 }
 
 /// The zone names selected by a single-zone request or a batch.
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Zones<'a> {
     One(&'a ZoneName),
     Many(Vec<ZoneName>),
