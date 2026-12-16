@@ -53,7 +53,8 @@ fn secondary_status_uses_rfc1982_order() {
                 Ok(Serial::from(visible))
             )
             .status,
-            status
+            status,
+            "expected serial={expected}, visible serial={visible}"
         );
     }
 }
@@ -168,7 +169,8 @@ async fn probe_secondaries_preserves_order_when_later_targets_finish_first() {
     assert!(
         statuses
             .iter()
-            .all(|status| status.status == SecondaryStatus::Unreachable)
+            .all(|status| status.status == SecondaryStatus::Unreachable),
+        "statuses={statuses:?}: refused SOA replies must keep both targets unreachable"
     );
 }
 
@@ -229,7 +231,10 @@ async fn diagnostic_reuses_resolved_target_after_secondary_changes() {
         .unwrap();
     assert_eq!(reports.len(), 1);
     assert_eq!(reports[0].0, addr.to_string());
-    assert!(reports[0].1.is_ok());
+    assert!(
+        reports[0].1.is_ok(),
+        "reports={reports:?}: NOTIFY must use the diagnostic target selected before the edit"
+    );
     assert_eq!(target.client_ips(), vec![addr.ip()]);
     server.await.unwrap();
 

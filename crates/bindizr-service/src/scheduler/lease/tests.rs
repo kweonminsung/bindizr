@@ -16,10 +16,14 @@ async fn last_completed(db: &Db, name: &str) -> i64 {
         .map_or(0, |state| state.last_completed_at)
 }
 
-/// Exercise contention and expiry between two connections to the same database.
-async fn assert_handoff(config: &DatabaseConfig) {
-    let first = Db::connect(config).await.unwrap();
-    let second = Db::connect(config).await.unwrap();
+/// Verify that SQLite rejects a run superseded by a new owner.
+#[tokio::test]
+async fn sqlite_fences_previous_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = DatabaseConfig::default();
+    config.sqlite.file_path = dir.path().join("shared.db").to_string_lossy().into_owned();
+    let first = Db::connect(&config).await.unwrap();
+    let second = Db::connect(&config).await.unwrap();
 
     let unrelated = Lease::claim(&first, "unrelated", 1, LEASE_DURATION)
         .await
@@ -28,12 +32,13 @@ async fn assert_handoff(config: &DatabaseConfig) {
     unrelated.finish(&first, false).await.unwrap();
 
     for job in ["scan", "cleanup"] {
-        assert_eq!(last_completed(&second, job).await, 0);
+        assert_eq!(last_completed(&second, job).await, 0, "job={job}");
         assert!(
             Lease::claim(&first, job, 0, LEASE_DURATION)
                 .await
                 .unwrap()
-                .is_none()
+                .is_none(),
+            "job={job}"
         );
         let (left, right) = tokio::join!(
             Lease::claim(&first, job, u64::MAX, LEASE_DURATION),
@@ -41,11 +46,11 @@ async fn assert_handoff(config: &DatabaseConfig) {
         );
         let left = left.unwrap();
         let right = right.unwrap();
-        assert_ne!(left.is_some(), right.is_some());
+        assert_ne!(left.is_some(), right.is_some(), "job={job}");
         let old = left.or(right).unwrap();
         // Observe independent state without changing the other job's schedule.
         let mut tx = first.begin().await.unwrap();
-        assert!(old.check_tx(&mut tx).await.unwrap());
+        assert!(old.check_tx(&mut tx).await.unwrap(), "job={job}");
         let (mut state, _) = find_state_tx(&mut tx, job, LockLevel::Exclusive)
             .await
             .unwrap()
@@ -54,7 +59,7 @@ async fn assert_handoff(config: &DatabaseConfig) {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(other.expires_at, 0);
+        assert_eq!(other.expires_at, 0, "job={job}");
         state.expires_at = 0;
         bindizr_db::system::update_tx(&mut tx, job, &state)
             .await
@@ -65,10 +70,10 @@ async fn assert_handoff(config: &DatabaseConfig) {
             .await
             .unwrap()
             .unwrap();
-        assert!(new.state.serial > old.state.serial);
+        assert!(new.state.serial > old.state.serial, "job={job}");
         let mut tx = first.begin().await.unwrap();
-        assert!(!old.check_tx(&mut tx).await.unwrap());
-        assert!(new.check_tx(&mut tx).await.unwrap());
+        assert!(!old.check_tx(&mut tx).await.unwrap(), "job={job}");
+        assert!(new.check_tx(&mut tx).await.unwrap(), "job={job}");
         tx.commit().await.unwrap();
 
         let stale_run = Run::new(old, CancellationToken::new());
@@ -77,52 +82,62 @@ async fn assert_handoff(config: &DatabaseConfig) {
             .await
             .unwrap();
         if first.uses_single_writer() {
-            assert!(mutation.is_none(), "SQLite rejects a stale run at begin");
+            assert!(
+                mutation.is_none(),
+                "job={job}: SQLite rejects a stale run at begin"
+            );
         } else {
             let mut mutation = mutation.unwrap();
             bindizr_db::system::create_tx(mutation.transaction(), "stale_write")
                 .await
                 .unwrap();
-            assert_eq!(mutation.finish(Ok(())).await.unwrap(), None);
+            assert_eq!(mutation.finish(Ok(())).await.unwrap(), None, "job={job}");
             assert!(
                 bindizr_db::system::get_by_name(&first, "stale_write")
                     .await
                     .unwrap()
-                    .is_none()
+                    .is_none(),
+                "job={job}"
             );
         }
 
-        assert_eq!(old.renew(&first).await.unwrap(), LeaseRenewal::Lost);
+        assert_eq!(
+            old.renew(&first).await.unwrap(),
+            LeaseRenewal::Lost,
+            "job={job}"
+        );
         old.finish(&first, true).await.unwrap();
-        assert_eq!(last_completed(&second, job).await, 0);
-        assert_eq!(new.renew(&second).await.unwrap(), LeaseRenewal::Extended);
+        assert_eq!(last_completed(&second, job).await, 0, "job={job}");
+        assert_eq!(
+            new.renew(&second).await.unwrap(),
+            LeaseRenewal::Extended,
+            "job={job}"
+        );
         new.finish(&second, true).await.unwrap();
-        assert!(last_completed(&first, job).await > 0);
+        assert!(last_completed(&first, job).await > 0, "job={job}");
         let mut tx = first.begin_read().await.unwrap();
         let (completed, now) = find_state_tx(&mut tx, job, LockLevel::Unlocked)
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(completed.last_completed_serial, new.state.serial);
-        assert!(completed.last_completed_at >= new.state.started_at);
-        assert!(!completed.is_running(now));
+        assert_eq!(
+            completed.last_completed_serial, new.state.serial,
+            "job={job}"
+        );
+        assert!(
+            completed.last_completed_at >= new.state.started_at,
+            "job={job}"
+        );
+        assert!(!completed.is_running(now), "job={job}");
         tx.commit().await.unwrap();
         assert!(
             Lease::claim(&first, job, u64::MAX, LEASE_DURATION)
                 .await
                 .unwrap()
-                .is_none()
+                .is_none(),
+            "job={job}"
         );
     }
-}
-
-/// Verify that SQLite rejects a run superseded by a new owner.
-#[tokio::test]
-async fn sqlite_fences_previous_owner() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut config = DatabaseConfig::default();
-    config.sqlite.file_path = dir.path().join("shared.db").to_string_lossy().into_owned();
-    assert_handoff(&config).await;
 }
 
 /// Verify that SQLite can renew the lease with the commit when the transaction
@@ -163,7 +178,122 @@ async fn postgres_fences_previous_owner() {
         ..Default::default()
     };
     config.postgresql.url = env::var("BINDIZR_TEST_SYSTEM_DB_URL").unwrap();
-    assert_handoff(&config).await;
+    let first = Db::connect(&config).await.unwrap();
+    let second = Db::connect(&config).await.unwrap();
+
+    let unrelated = Lease::claim(&first, "unrelated", 1, LEASE_DURATION)
+        .await
+        .unwrap()
+        .unwrap();
+    unrelated.finish(&first, false).await.unwrap();
+
+    for job in ["scan", "cleanup"] {
+        assert_eq!(last_completed(&second, job).await, 0, "job={job}");
+        assert!(
+            Lease::claim(&first, job, 0, LEASE_DURATION)
+                .await
+                .unwrap()
+                .is_none(),
+            "job={job}"
+        );
+        let (left, right) = tokio::join!(
+            Lease::claim(&first, job, u64::MAX, LEASE_DURATION),
+            Lease::claim(&second, job, u64::MAX, LEASE_DURATION)
+        );
+        let left = left.unwrap();
+        let right = right.unwrap();
+        assert_ne!(left.is_some(), right.is_some(), "job={job}");
+        let old = left.or(right).unwrap();
+        // Observe independent state without changing the other job's schedule.
+        let mut tx = first.begin().await.unwrap();
+        assert!(old.check_tx(&mut tx).await.unwrap(), "job={job}");
+        let (mut state, _) = find_state_tx(&mut tx, job, LockLevel::Exclusive)
+            .await
+            .unwrap()
+            .unwrap();
+        let (other, _) = find_state_tx(&mut tx, "unrelated", LockLevel::Shared)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(other.expires_at, 0, "job={job}");
+        state.expires_at = 0;
+        bindizr_db::system::update_tx(&mut tx, job, &state)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+
+        let new = Lease::claim(&second, job, u64::MAX, LEASE_DURATION)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(new.state.serial > old.state.serial, "job={job}");
+        let mut tx = first.begin().await.unwrap();
+        assert!(!old.check_tx(&mut tx).await.unwrap(), "job={job}");
+        assert!(new.check_tx(&mut tx).await.unwrap(), "job={job}");
+        tx.commit().await.unwrap();
+
+        let stale_run = Run::new(old, CancellationToken::new());
+        let mutation = stale_run
+            .begin_tx(&first, "failed to fence test write")
+            .await
+            .unwrap();
+        if first.uses_single_writer() {
+            assert!(
+                mutation.is_none(),
+                "job={job}: SQLite rejects a stale run at begin"
+            );
+        } else {
+            let mut mutation = mutation.unwrap();
+            bindizr_db::system::create_tx(mutation.transaction(), "stale_write")
+                .await
+                .unwrap();
+            assert_eq!(mutation.finish(Ok(())).await.unwrap(), None, "job={job}");
+            assert!(
+                bindizr_db::system::get_by_name(&first, "stale_write")
+                    .await
+                    .unwrap()
+                    .is_none(),
+                "job={job}"
+            );
+        }
+
+        assert_eq!(
+            old.renew(&first).await.unwrap(),
+            LeaseRenewal::Lost,
+            "job={job}"
+        );
+        old.finish(&first, true).await.unwrap();
+        assert_eq!(last_completed(&second, job).await, 0, "job={job}");
+        assert_eq!(
+            new.renew(&second).await.unwrap(),
+            LeaseRenewal::Extended,
+            "job={job}"
+        );
+        new.finish(&second, true).await.unwrap();
+        assert!(last_completed(&first, job).await > 0, "job={job}");
+        let mut tx = first.begin_read().await.unwrap();
+        let (completed, now) = find_state_tx(&mut tx, job, LockLevel::Unlocked)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            completed.last_completed_serial, new.state.serial,
+            "job={job}"
+        );
+        assert!(
+            completed.last_completed_at >= new.state.started_at,
+            "job={job}"
+        );
+        assert!(!completed.is_running(now), "job={job}");
+        tx.commit().await.unwrap();
+        assert!(
+            Lease::claim(&first, job, u64::MAX, LEASE_DURATION)
+                .await
+                .unwrap()
+                .is_none(),
+            "job={job}"
+        );
+    }
 }
 
 /// Verify that MySQL rejects a run superseded by a new owner.
@@ -175,7 +305,122 @@ async fn mysql_fences_previous_owner() {
         ..Default::default()
     };
     config.mysql.url = env::var("BINDIZR_TEST_SYSTEM_DB_URL").unwrap();
-    assert_handoff(&config).await;
+    let first = Db::connect(&config).await.unwrap();
+    let second = Db::connect(&config).await.unwrap();
+
+    let unrelated = Lease::claim(&first, "unrelated", 1, LEASE_DURATION)
+        .await
+        .unwrap()
+        .unwrap();
+    unrelated.finish(&first, false).await.unwrap();
+
+    for job in ["scan", "cleanup"] {
+        assert_eq!(last_completed(&second, job).await, 0, "job={job}");
+        assert!(
+            Lease::claim(&first, job, 0, LEASE_DURATION)
+                .await
+                .unwrap()
+                .is_none(),
+            "job={job}"
+        );
+        let (left, right) = tokio::join!(
+            Lease::claim(&first, job, u64::MAX, LEASE_DURATION),
+            Lease::claim(&second, job, u64::MAX, LEASE_DURATION)
+        );
+        let left = left.unwrap();
+        let right = right.unwrap();
+        assert_ne!(left.is_some(), right.is_some(), "job={job}");
+        let old = left.or(right).unwrap();
+        // Observe independent state without changing the other job's schedule.
+        let mut tx = first.begin().await.unwrap();
+        assert!(old.check_tx(&mut tx).await.unwrap(), "job={job}");
+        let (mut state, _) = find_state_tx(&mut tx, job, LockLevel::Exclusive)
+            .await
+            .unwrap()
+            .unwrap();
+        let (other, _) = find_state_tx(&mut tx, "unrelated", LockLevel::Shared)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(other.expires_at, 0, "job={job}");
+        state.expires_at = 0;
+        bindizr_db::system::update_tx(&mut tx, job, &state)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+
+        let new = Lease::claim(&second, job, u64::MAX, LEASE_DURATION)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(new.state.serial > old.state.serial, "job={job}");
+        let mut tx = first.begin().await.unwrap();
+        assert!(!old.check_tx(&mut tx).await.unwrap(), "job={job}");
+        assert!(new.check_tx(&mut tx).await.unwrap(), "job={job}");
+        tx.commit().await.unwrap();
+
+        let stale_run = Run::new(old, CancellationToken::new());
+        let mutation = stale_run
+            .begin_tx(&first, "failed to fence test write")
+            .await
+            .unwrap();
+        if first.uses_single_writer() {
+            assert!(
+                mutation.is_none(),
+                "job={job}: SQLite rejects a stale run at begin"
+            );
+        } else {
+            let mut mutation = mutation.unwrap();
+            bindizr_db::system::create_tx(mutation.transaction(), "stale_write")
+                .await
+                .unwrap();
+            assert_eq!(mutation.finish(Ok(())).await.unwrap(), None, "job={job}");
+            assert!(
+                bindizr_db::system::get_by_name(&first, "stale_write")
+                    .await
+                    .unwrap()
+                    .is_none(),
+                "job={job}"
+            );
+        }
+
+        assert_eq!(
+            old.renew(&first).await.unwrap(),
+            LeaseRenewal::Lost,
+            "job={job}"
+        );
+        old.finish(&first, true).await.unwrap();
+        assert_eq!(last_completed(&second, job).await, 0, "job={job}");
+        assert_eq!(
+            new.renew(&second).await.unwrap(),
+            LeaseRenewal::Extended,
+            "job={job}"
+        );
+        new.finish(&second, true).await.unwrap();
+        assert!(last_completed(&first, job).await > 0, "job={job}");
+        let mut tx = first.begin_read().await.unwrap();
+        let (completed, now) = find_state_tx(&mut tx, job, LockLevel::Unlocked)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            completed.last_completed_serial, new.state.serial,
+            "job={job}"
+        );
+        assert!(
+            completed.last_completed_at >= new.state.started_at,
+            "job={job}"
+        );
+        assert!(!completed.is_running(now), "job={job}");
+        tx.commit().await.unwrap();
+        assert!(
+            Lease::claim(&first, job, u64::MAX, LEASE_DURATION)
+                .await
+                .unwrap()
+                .is_none(),
+            "job={job}"
+        );
+    }
 }
 
 /// Verify that losing ownership lets committed work finish its notification.

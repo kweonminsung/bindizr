@@ -48,7 +48,10 @@ async fn soa_probe_returns_serial_after_tcp_fallback() {
         assert_eq!(query_data, buffer[..len]);
         let response = build_soa_response(query_id, 0x8400, "example.com", true, 2026);
 
-        stream.write_u16(response.len() as u16).await.unwrap();
+        stream
+            .write_u16(u16::try_from(response.len()).unwrap())
+            .await
+            .unwrap();
         stream.write_all(&response).await.unwrap();
     });
     let serial = probe_address(&qname(), addr, Duration::from_secs(1))
@@ -95,7 +98,7 @@ fn build_soa_response(
         rdata.extend_from_slice(&604_800u32.to_be_bytes());
         rdata.extend_from_slice(&3600u32.to_be_bytes());
 
-        buffer.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+        buffer.extend_from_slice(&u16::try_from(rdata.len()).unwrap().to_be_bytes());
         buffer.extend_from_slice(&rdata);
     }
 

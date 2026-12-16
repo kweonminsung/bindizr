@@ -44,14 +44,19 @@ async fn udp_exchange_ignores_oversized_matching_responses() {
             assert!(
                 time::timeout(Duration::from_millis(20), &mut exchange)
                     .await
-                    .is_err()
+                    .is_err(),
+                "advertised={advertised:?}, limit={limit}, size={size}"
             );
         }
 
         socket.send_to(&valid_response, peer).await.unwrap();
         let (len, response) = exchange.await.unwrap().unwrap();
 
-        assert_eq!(&response[..len], valid_response);
+        assert_eq!(
+            &response[..len],
+            valid_response,
+            "advertised={advertised:?}, limit={limit}"
+        );
     }
 }
 

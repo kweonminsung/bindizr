@@ -348,11 +348,15 @@ fn normalize_filter_preserves_selector_and_address_semantics() {
         })
         .unwrap();
 
-        assert_eq!(filter.source, Some(AccessSource::Api));
-        assert_eq!(filter.result, Some(AccessResult::Ok));
+        assert_eq!(
+            filter.source,
+            Some(AccessSource::Api),
+            "address={address:?}"
+        );
+        assert_eq!(filter.result, Some(AccessResult::Ok), "address={address:?}");
         assert_eq!(filter.client_ip.as_deref(), expected, "{address:?}");
-        assert_eq!(filter.sort, defaults.sort);
-        assert_eq!(filter.order, defaults.order);
+        assert_eq!(filter.sort, defaults.sort, "address={address:?}");
+        assert_eq!(filter.order, defaults.order, "address={address:?}");
     }
 
     let filter = normalize_filter(&AccessLogFilter {

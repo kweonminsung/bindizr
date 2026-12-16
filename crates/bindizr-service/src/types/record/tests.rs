@@ -42,7 +42,10 @@ fn served_record_type_spells_itself_once() {
     }
 
     for invalid in ["SOA", "ANY", "AAAAA"] {
-        assert!(serde_json::from_value::<ServedRecordType>(json!(invalid)).is_err());
+        assert!(
+            serde_json::from_value::<ServedRecordType>(json!(invalid)).is_err(),
+            "invalid={invalid:?}"
+        );
     }
 }
 

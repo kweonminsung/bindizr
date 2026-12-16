@@ -176,8 +176,16 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
             let mut buffer = [0; 4096];
             let (len, peer) = selected.recv_from(&mut buffer).await.unwrap();
             let query = ParsedQuery::parse(&buffer[..len], Keepalive::None).unwrap();
-            assert_eq!(query.opcode, Opcode::NOTIFY);
-            assert_eq!(query.zone_name, zone_name.as_str());
+            assert_eq!(
+                query.opcode,
+                Opcode::NOTIFY,
+                "rcode={rcode}: selected secondary must receive the requested NOTIFY"
+            );
+            assert_eq!(
+                query.zone_name,
+                zone_name.as_str(),
+                "rcode={rcode}: selected secondary must receive the requested NOTIFY"
+            );
             let response = query
                 .build_signed_error_response(rcode, None, None)
                 .unwrap();
@@ -194,7 +202,10 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
             .await
             .unwrap();
         let log = &logs.items[0];
-        assert_eq!(log.secondary_name, "selected");
+        assert_eq!(
+            log.secondary_name, "selected",
+            "rcode={rcode}: selected secondary must receive the requested NOTIFY"
+        );
         assert_eq!(log.notify_result, Some(outcome), "{rcode}: {log:?}");
         assert_eq!(log.notify_error.is_none(), accepted, "{rcode}: {log:?}");
     }
@@ -269,13 +280,17 @@ async fn notify_reports_only_serials_it_advanced() {
         let response = send(&cx, &caller, target, NotifySerial::Bump)
             .await
             .unwrap();
-        assert!(response.message.ends_with(" (serial bumped)"));
+        assert!(
+            response.message.ends_with(" (serial bumped)"),
+            "target={target:?}, before={before}, response={response:?}"
+        );
         assert!(
             zone::get_by_name(&cx, &caller, &zone_name)
                 .await
                 .unwrap()
                 .serial
-                .is_newer_than(before)
+                .is_newer_than(before),
+            "target={target:?}, before={before}, response={response:?}"
         );
     }
 

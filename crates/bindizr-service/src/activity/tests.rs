@@ -69,7 +69,11 @@ fn normalize_filter_reads_sort_and_order() {
         })
         .unwrap_err();
 
-        assert_eq!(error.code(), ErrorCode::InvalidInput);
+        assert_eq!(
+            error.code(),
+            ErrorCode::InvalidInput,
+            "sort={sort:?}, order={order:?}"
+        );
     }
 }
 

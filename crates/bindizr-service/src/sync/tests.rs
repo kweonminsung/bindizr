@@ -43,10 +43,14 @@ fn observation_confirms_failures_across_slow_rounds() {
         let round = Round::from_state(state, config.interval_secs);
         let now = DateTime::from_timestamp(started_at + 3, 0).unwrap();
         let sample = build_observation(probe_answer(None), serial, previous.as_ref(), now, round);
-        assert_eq!(sample.consecutive_failures, number);
+        assert_eq!(
+            sample.consecutive_failures, number,
+            "number={number}, round={round:?}, sample={sample:?}"
+        );
         assert_eq!(
             is_persistent(&sample, sample.first_abnormal_at.unwrap(), &config),
-            number == 3
+            number == 3,
+            "number={number}, round={round:?}, sample={sample:?}"
         );
         previous = Some(sample);
     }
@@ -70,7 +74,11 @@ fn observation_resets_pending_failures_after_a_gap() {
         let now = DateTime::from_timestamp(state.started_at + 3, 0).unwrap();
         let sample = build_observation(probe_answer(None), serial, Some(&failed), now, round);
         assert_eq!(sample.consecutive_failures, 1, "{state:?}");
-        assert_eq!(sample.first_abnormal_at, Some(now));
+        assert_eq!(
+            sample.first_abnormal_at,
+            Some(now),
+            "state={state:?}, sample={sample:?}"
+        );
     }
 }
 
@@ -99,8 +107,16 @@ fn observation_preserves_the_grace_period_when_the_primary_serial_changes() {
             now + TimeDelta::minutes(i),
             round,
         );
-        assert_eq!(state.first_abnormal_at, Some(now));
-        assert_eq!(is_persistent(&state, now, &config), i == 2);
+        assert_eq!(
+            state.first_abnormal_at,
+            Some(now),
+            "i={i}, round={round:?}, observation={state:?}"
+        );
+        assert_eq!(
+            is_persistent(&state, now, &config),
+            i == 2,
+            "i={i}, round={round:?}, observation={state:?}"
+        );
     }
     let recovered = Round {
         serial: 4,

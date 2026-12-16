@@ -6,7 +6,7 @@ use bindizr_core::model::zone::ZoneId;
 use super::*;
 use crate::error::ErrorCode;
 
-/// Build the test zone or its DNS name.
+/// Build the signed zone fixture for rollover tests.
 fn zone() -> Zone {
     Zone {
         id: ZoneId::from(1),

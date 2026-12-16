@@ -128,7 +128,8 @@ fn add_rejects_duplicate_wks_address_and_protocol() {
                 RECORD_SET_TTL,
                 None
             )
-            .is_ok()
+            .is_ok(),
+            "value={value:?}: distinct WKS address or protocol must remain valid"
         );
     }
 }

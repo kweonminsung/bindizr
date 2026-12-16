@@ -506,7 +506,11 @@ fn parse_record_set_rejects_unsupported_types() {
     for record_type in ["NS", "MX", "SRV", "SOA", "PTR"] {
         let error =
             parse_record_set(&record_set("a.example.com", record_type, None, &["x"])).unwrap_err();
-        assert_eq!(error.code(), ErrorCode::InvalidInput);
+        assert_eq!(
+            error.code(),
+            ErrorCode::InvalidInput,
+            "unsupported record_type={record_type}"
+        );
     }
     assert!(parse_record_set(&record_set("a.example.com", "BOGUS", None, &["x"])).is_err());
 }

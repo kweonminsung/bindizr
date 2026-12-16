@@ -39,7 +39,8 @@ async fn fetch_zone_honors_keepalive_timeouts() {
                         )
                         .await
                         .unwrap()
-                        .is_err()
+                        .is_err(),
+                        "timeout={timeout:?}, final_timeout={final_timeout:?}, idle={idle}"
                     );
                     idle_closed.take().unwrap().send(()).unwrap();
 
@@ -91,7 +92,9 @@ async fn fetch_zone_honors_keepalive_timeouts() {
                     response[10..12].copy_from_slice(&1u16.to_be_bytes());
                     response.extend_from_slice(&name::encode_name("example.com.").unwrap());
                     response.extend_from_slice(&[0, 6, 0, 1, 0, 0, 1, 44]);
-                    response.extend_from_slice(&(soa.as_bytes().len() as u16).to_be_bytes());
+                    response.extend_from_slice(
+                        &u16::try_from(soa.as_bytes().len()).unwrap().to_be_bytes(),
+                    );
                     response.extend_from_slice(soa.as_bytes());
                     response.extend_from_slice(&[0, 0, 41, 4, 208, 0, 0, 0, 0]);
                     response.extend_from_slice(
@@ -127,7 +130,8 @@ async fn fetch_zone_honors_keepalive_timeouts() {
                 .await
                 .unwrap()
                 .len(),
-            1
+            1,
+            "timeout={timeout:?}, final_timeout={final_timeout:?}, idle={idle}"
         );
 
         if idle != 0 {
@@ -140,7 +144,8 @@ async fn fetch_zone_honors_keepalive_timeouts() {
                 .await
                 .unwrap()
                 .len(),
-            1
+            1,
+            "timeout={timeout:?}, final_timeout={final_timeout:?}, idle={idle}"
         );
 
         let reused = time::timeout(Duration::from_secs(5), server)
@@ -251,8 +256,11 @@ async fn fetch_zone_accepts_case_varied_closing_soa_and_preserves_rdata() {
             .await
             .unwrap();
 
-        assert_eq!(records.len(), 1);
-        assert_eq!(records[0].rdata, opening_rdata);
+        assert_eq!(records.len(), 1, "mname={mname}, rname={rname}");
+        assert_eq!(
+            records[0].rdata, opening_rdata,
+            "mname={mname}, rname={rname}"
+        );
     }
 }
 

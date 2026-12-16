@@ -72,17 +72,27 @@ async fn failed_zone_and_catalog_transfers_preserve_their_sources() {
             format!("AXFR of catalog catalog.example from {address} failed"),
         ),
     ] {
-        assert_eq!(error.code(), ErrorCode::InvalidInput);
+        assert_eq!(
+            error.code(),
+            ErrorCode::InvalidInput,
+            "context={context}, error={error:?}"
+        );
         let source = error.source().unwrap();
 
-        assert!(source.downcast_ref::<FetchZoneError>().is_some());
+        assert!(
+            source.downcast_ref::<FetchZoneError>().is_some(),
+            "context={context}, error={error:?}"
+        );
         assert_eq!(error.to_string(), format!("{context}: {source}"));
         let cause = source.source().unwrap().source().unwrap();
 
-        assert!(matches!(
-            cause.downcast_ref::<io::Error>(),
-            Some(cause) if cause.kind() == io::ErrorKind::ConnectionRefused
-        ));
+        assert!(
+            matches!(
+                cause.downcast_ref::<io::Error>(),
+                Some(cause) if cause.kind() == io::ErrorKind::ConnectionRefused
+            ),
+            "context={context}, error={error:?}"
+        );
     }
 
     assert!(zone::list_enabled(&cx).await.unwrap().is_empty());

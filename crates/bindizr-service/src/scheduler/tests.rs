@@ -228,7 +228,9 @@ async fn pruning_jobs_finish_with_unrepresentable_cutoffs() {
                 .unwrap()
                 .unwrap()
                 .last_completed_at
-                > 0
+                > 0,
+            "job={}",
+            job.as_str()
         );
     }
 }

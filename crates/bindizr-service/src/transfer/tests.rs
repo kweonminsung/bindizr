@@ -338,11 +338,7 @@ async fn list_by_filter_with_zone_applies_zone_time_window_and_page() {
             .map(|(zone_name, days)| (zone_name.to_string(), days))
             .collect();
 
-        assert_eq!(
-            list_ages(&cx, now, &filter.clone()).await,
-            expected,
-            "{filter:?}"
-        );
+        assert_eq!(list_ages(&cx, now, &filter).await, expected, "{filter:?}");
     }
 }
 

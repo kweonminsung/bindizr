@@ -34,7 +34,7 @@ fn missing_parent_nameservers_remains_a_typed_service_error() {
     ));
 }
 
-/// Build the test zone or its DNS name.
+/// Build the signed zone fixture for parent-delegation tests.
 fn zone() -> Zone {
     Zone {
         id: ZoneId::from(1),

@@ -17,7 +17,7 @@ fn normalize_name_trims_and_folds_case() {
 fn normalize_name_rejects_empty_and_whitespace_names() {
     for name in ["", "   ", "bad name", "bad\tname"] {
         let error = normalize_name(name).unwrap_err();
-        assert_eq!(error.code(), ErrorCode::InvalidInput);
+        assert_eq!(error.code(), ErrorCode::InvalidInput, "name={name:?}");
     }
 }
 

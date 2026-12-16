@@ -74,7 +74,7 @@ enum ServerBehavior {
 /// Write `name` in wire form; the other client test modules borrow it.
 pub(crate) fn encode_name(name: &str, buffer: &mut Vec<u8>) {
     for label in name.split('.').filter(|label| !label.is_empty()) {
-        buffer.push(label.len() as u8);
+        buffer.push(u8::try_from(label.len()).unwrap());
         buffer.extend_from_slice(label.as_bytes());
     }
     buffer.push(0);
@@ -115,8 +115,8 @@ fn build_response(
     buffer.extend_from_slice(&query_data[0..2]);
     buffer.extend_from_slice(&(0x8000 | flags | rcode).to_be_bytes());
     buffer.extend_from_slice(&1u16.to_be_bytes());
-    buffer.extend_from_slice(&(answers.len() as u16).to_be_bytes());
-    buffer.extend_from_slice(&(authority.len() as u16).to_be_bytes());
+    buffer.extend_from_slice(&u16::try_from(answers.len()).unwrap().to_be_bytes());
+    buffer.extend_from_slice(&u16::try_from(authority.len()).unwrap().to_be_bytes());
     buffer.extend_from_slice(&0u16.to_be_bytes());
     buffer.extend_from_slice(&query_data[12..question_end]);
 
@@ -145,7 +145,7 @@ fn build_parent_soa_record(query_data: &[u8]) -> Vec<u8> {
         rdata.extend_from_slice(&field.to_be_bytes());
     }
 
-    record.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+    record.extend_from_slice(&u16::try_from(rdata.len()).unwrap().to_be_bytes());
     record.extend_from_slice(&rdata);
 
     record
@@ -157,7 +157,7 @@ fn build_record(rtype: u16, ttl: u32, rdata: &[u8]) -> Vec<u8> {
     buffer.extend_from_slice(&rtype.to_be_bytes());
     buffer.extend_from_slice(&Class::IN.to_int().to_be_bytes());
     buffer.extend_from_slice(&ttl.to_be_bytes());
-    buffer.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+    buffer.extend_from_slice(&u16::try_from(rdata.len()).unwrap().to_be_bytes());
     buffer.extend_from_slice(rdata);
 
     buffer
@@ -224,8 +224,7 @@ fn build_full_response(query_data: &[u8], behavior: &ServerBehavior) -> Option<V
     }
 }
 
-/// Start a fake server with the selected behavior over UDP and TCP on one
-/// port, until dropped.
+/// Start a fake UDP/TCP server on one port for the test runtime lifetime.
 async fn spawn_fake_server(behavior: ServerBehavior) -> SocketAddr {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -284,7 +283,10 @@ async fn spawn_fake_server(behavior: ServerBehavior) -> SocketAddr {
             let Some(response) = build_full_response(&query_data, &behavior) else {
                 continue;
             };
-            let mut frame = (response.len() as u16).to_be_bytes().to_vec();
+            let mut frame = u16::try_from(response.len())
+                .unwrap()
+                .to_be_bytes()
+                .to_vec();
             frame.extend_from_slice(&response);
 
             let _ = stream.write_all(&frame).await;

@@ -207,20 +207,29 @@ async fn record_write_actions_follow_transactional_grants() {
                 assert_eq!(
                     record.actions.contains(&Action::RecordDelete),
                     granted,
-                    "{record:?}"
+                    "dry_run={dry_run}, granted={granted}, record={record:?}"
                 );
             }
             if dry_run {
-                assert_eq!(count_all(&cx).await.unwrap(), count);
+                assert_eq!(
+                    count_all(&cx).await.unwrap(),
+                    count,
+                    "dry_run={dry_run}, granted={granted}"
+                );
                 assert_eq!(
                     zone::get_by_name(&cx, &admin_caller, &zone_name)
                         .await
                         .unwrap()
                         .serial,
-                    before.serial
+                    before.serial,
+                    "dry_run={dry_run}, granted={granted}"
                 );
             } else {
-                assert_eq!(count_all(&cx).await.unwrap(), count + 2);
+                assert_eq!(
+                    count_all(&cx).await.unwrap(),
+                    count + 2,
+                    "dry_run={dry_run}, granted={granted}"
+                );
             }
         }
     }
@@ -274,7 +283,11 @@ async fn record_writes_reject_revoked_credentials() {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code(), ErrorCode::InvalidToken);
+        assert_eq!(
+            error.code(),
+            ErrorCode::InvalidToken,
+            "dry_run={dry_run}: revoked credentials must neither preview nor mutate"
+        );
 
         let error = create_bulk(
             &cx,
@@ -293,7 +306,11 @@ async fn record_writes_reject_revoked_credentials() {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code(), ErrorCode::InvalidToken);
+        assert_eq!(
+            error.code(),
+            ErrorCode::InvalidToken,
+            "dry_run={dry_run}: revoked credentials must neither preview nor mutate"
+        );
 
         let error = update(
             &cx,
@@ -307,7 +324,11 @@ async fn record_writes_reject_revoked_credentials() {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code(), ErrorCode::InvalidToken);
+        assert_eq!(
+            error.code(),
+            ErrorCode::InvalidToken,
+            "dry_run={dry_run}: revoked credentials must neither preview nor mutate"
+        );
 
         let error = update_by_name(
             &cx,
@@ -322,14 +343,23 @@ async fn record_writes_reject_revoked_credentials() {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code(), ErrorCode::InvalidToken);
-        assert_eq!(count_all(&cx).await.unwrap(), count);
+        assert_eq!(
+            error.code(),
+            ErrorCode::InvalidToken,
+            "dry_run={dry_run}: revoked credentials must neither preview nor mutate"
+        );
+        assert_eq!(
+            count_all(&cx).await.unwrap(),
+            count,
+            "dry_run={dry_run}: revoked credentials must neither preview nor mutate"
+        );
         assert_eq!(
             zone::get_by_name(&cx, &admin_caller, &zone_name)
                 .await
                 .unwrap()
                 .serial,
-            serial
+            serial,
+            "dry_run={dry_run}: revoked credentials must neither preview nor mutate"
         );
     }
 }

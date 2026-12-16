@@ -288,8 +288,11 @@ fn change_origin_preserves_credential_across_access_scopes() {
     let api_caller = Caller::unauthenticated_api();
 
     for caller in [&socket_caller, &api_caller] {
-        assert!(caller.authorize_action(Action::ZoneCreate).is_ok());
-        assert_eq!(caller.scope_role_id(), None);
+        assert!(
+            caller.authorize_action(Action::ZoneCreate).is_ok(),
+            "caller={caller:?}"
+        );
+        assert_eq!(caller.scope_role_id(), None, "caller={caller:?}");
     }
 
     assert_eq!(socket_caller.change_origin().source, ChangeSource::Socket);
