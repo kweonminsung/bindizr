@@ -373,7 +373,7 @@ async fn serial_bumps_announce_committed_changes_before_returning_later_failure(
     let (_, result) = time::timeout(Duration::from_secs(4), async {
         tokio::join!(
             receive,
-            bump_zone_serials(&cx, &caller, selected.into_iter().map(|zone| zone.name)),
+            bump_zone_serials(&cx, &caller, selected.into_iter().map(|zone| zone.name))
         )
     })
     .await

@@ -34,7 +34,7 @@ pub async fn refresh_db_gauges(cx: &Context) -> Result<(), ServiceError> {
         dnssec::count_rrsigs_expiring_within_refresh(cx, Utc::now()),
         dnssec::count_rrsigs_expired(cx, Utc::now()),
         scheduler::sync_last_completed(cx),
-        async { Ok(bindizr_db::sync_log::count_open(cx.db()).await?) },
+        async { Ok(bindizr_db::sync_log::count_open(cx.db()).await?) }
     )?;
 
     metrics

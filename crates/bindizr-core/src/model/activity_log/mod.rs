@@ -24,7 +24,7 @@ pub struct ParseActivityOperationError {
 macro_rules! activity_operations {
     ($($operation:ident => $name:literal),+ $(,)?) => {
         /// A named management operation, independent of transport and result.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
         pub enum ActivityOperation {
             $(
                 #[serde(rename = $name)]
@@ -104,7 +104,7 @@ activity_operations! {
     DnssecMaintain => "dnssec.maintain",
     DnssecPolicyCreate => "dnssec_policy.create",
     DnssecPolicyUpdate => "dnssec_policy.update",
-    DnssecPolicyDelete => "dnssec_policy.delete",
+    DnssecPolicyDelete => "dnssec_policy.delete"
 }
 
 impl fmt::Display for ActivityOperation {

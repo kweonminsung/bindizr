@@ -88,7 +88,7 @@ pub fn spawn(cx: Arc<Context>, period_rx: Receiver<u64>) -> SchedulerWorker {
             run_maintenance(&cx, Job::Dnssec, period_rx.clone(), &stop),
             run_maintenance(&cx, Job::ZoneHistory, period_rx.clone(), &stop),
             run_maintenance(&cx, Job::Log, period_rx, &stop),
-            sync::run(&cx, &stop),
+            sync::run(&cx, &stop)
         );
     });
 

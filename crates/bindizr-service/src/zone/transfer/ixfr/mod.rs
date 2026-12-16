@@ -72,7 +72,7 @@ pub async fn authorize_ixfr_plan_by_name(
                     zone.id,
                     client_serial,
                     current_serial,
-)
+                )
                 .await?;
 
                 if changes.is_empty() {
