@@ -603,7 +603,7 @@ async fn zone_import_preserves_supported_initial_serials() {
         let zone_name = app.zone_name(&format!("import-serial-{serial}.example"));
 
         // The increment passes over zero (RFC 2136, Section 7.11).
-        let next = if serial == u32::MAX {
+        let next_serial = if serial == u32::MAX {
             1
         } else {
             serial + 1
@@ -634,7 +634,7 @@ async fn zone_import_preserves_supported_initial_serials() {
                 assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
             } else {
                 assert_eq!(status, StatusCode::OK, "{body}");
-                assert_eq!(body["zone"]["serial"], next);
+                assert_eq!(body["zone"]["serial"], next_serial);
             }
         }
 
@@ -649,7 +649,10 @@ async fn zone_import_preserves_supported_initial_serials() {
 
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(body["summary"]["added"], 0);
-        assert_eq!(app.read_zone_serial(&zone_name).await, i64::from(next));
+        assert_eq!(
+            app.read_zone_serial(&zone_name).await,
+            i64::from(next_serial)
+        );
     }
 }
 
@@ -896,11 +899,11 @@ async fn zone_import_append_rejects_cname_over_existing_record() {
             None,
         )
         .await;
-    let items = body["items"].as_array().unwrap();
+    let records = body["items"].as_array().unwrap();
 
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0]["type"], "A");
-    assert_eq!(items[0]["value"], "192.0.2.1");
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0]["type"], "A");
+    assert_eq!(records[0]["value"], "192.0.2.1");
 }
 
 /// Verify that zone import append rejects record over existing CNAME.
@@ -939,10 +942,10 @@ async fn zone_import_append_rejects_record_over_existing_cname() {
             None,
         )
         .await;
-    let items = body["items"].as_array().unwrap();
+    let records = body["items"].as_array().unwrap();
 
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0]["type"], "CNAME");
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0]["type"], "CNAME");
 }
 
 /// Verify that zone import append dedups against existing db record.
@@ -1565,21 +1568,21 @@ fn serve_catalog(
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap().to_string();
     let server = thread::spawn(move || {
-        let mut queries = Vec::new();
+        let mut queried_zone_names = Vec::new();
 
         for (index, zone_name) in iter::once("catalog.example".to_string())
             .chain(member_zone_names.iter().cloned())
             .take(1 + member_transfers)
             .enumerate()
         {
-            let catalog = index == 0;
+            let is_catalog = index == 0;
             let (mut stream, _) = listener.accept().unwrap();
             stream
                 .set_read_timeout(Some(Duration::from_secs(5)))
                 .unwrap();
             let query_data = dns::read_frame(&mut stream).unwrap().unwrap();
             let query = Message::from_octets(query_data).unwrap();
-            queries.push(query.sole_question().unwrap().qname().to_string());
+            queried_zone_names.push(query.sole_question().unwrap().qname().to_string());
             let owner = dns::parse_name(&zone_name).unwrap();
             let primary = dns::parse_name(&format!("ns1.{zone_name}.")).unwrap();
             let soa = Soa::new(
@@ -1601,13 +1604,13 @@ fn serve_catalog(
                 .push((&owner, Ttl::from_secs(300), soa.clone()))
                 .unwrap();
 
-            if !catalog || apex_ns {
+            if !is_catalog || apex_ns {
                 answer
                     .push((&owner, Ttl::from_secs(300), Ns::new(primary)))
                     .unwrap();
             }
 
-            if catalog {
+            if is_catalog {
                 answer
                     .push((
                         &dns::parse_name("version.catalog.example").unwrap(),
@@ -1682,7 +1685,7 @@ fn serve_catalog(
                             .unwrap();
 
                         if let Some(query_data) = dns::read_frame(&mut stream).unwrap() {
-                            queries.push(
+                            queried_zone_names.push(
                                 Message::from_octets(query_data)
                                     .unwrap()
                                     .sole_question()
@@ -1702,7 +1705,7 @@ fn serve_catalog(
             }
         }
 
-        queries
+        queried_zone_names
     });
 
     (address, server)
@@ -2041,7 +2044,7 @@ async fn catalog_import_rejects_wildcard_members_before_fetching_or_writing() {
                         )
                         .await;
 
-                    let queries = server.join().unwrap();
+                    let queried_zone_names = server.join().unwrap();
 
                     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
                     assert_eq!(body["code"], "INVALID_ZONE_FIELD", "{body}");
@@ -2049,7 +2052,7 @@ async fn catalog_import_rejects_wildcard_members_before_fetching_or_writing() {
                         body["error"].as_str().unwrap().contains("wildcard"),
                         "{body}"
                     );
-                    assert_eq!(queries, ["catalog.example"]);
+                    assert_eq!(queried_zone_names, ["catalog.example"]);
                 }
 
                 assert_eq!(app.send_request(Method::GET, "/zones", None).await, zones);
@@ -2129,16 +2132,16 @@ async fn catalog_import_preserves_valid_members_and_escaped_octets() {
                 body
             };
 
-            let queries = server.join().unwrap();
+            let queried_zone_names = server.join().unwrap();
 
-            assert_eq!(queries.len(), 3, "{queries:?}");
-            assert_eq!(queries[0], "catalog.example");
+            assert_eq!(queried_zone_names.len(), 3, "{queried_zone_names:?}");
+            assert_eq!(queried_zone_names[0], "catalog.example");
             assert_eq!(body["summary"]["zones"], 2, "{body}");
             assert_eq!(body["summary"]["ok"], 2, "{body}");
 
             for (index, member_zone_name) in member_zone_names.iter().enumerate() {
                 assert_eq!(
-                    dns::parse_name(&queries[index + 1]).unwrap(),
+                    dns::parse_name(&queried_zone_names[index + 1]).unwrap(),
                     dns::parse_name(member_zone_name).unwrap()
                 );
                 assert_eq!(

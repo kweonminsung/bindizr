@@ -197,7 +197,7 @@ pub async fn create_bulk(
                 ActivityOperation::RecordBulkCreate,
                 created_records
                     .iter()
-                    .map(|record| record::activity_target(&zone.name, record))
+                    .map(|record| record::build_activity_target(&zone.name, record))
                     .collect(),
                 caller.change_origin(),
             )

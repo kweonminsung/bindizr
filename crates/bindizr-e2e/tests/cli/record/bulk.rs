@@ -109,15 +109,15 @@ async fn record_bulk_insert_reads_stdin() {
         )
         .await;
     let listed: Value = serde_json::from_str(&listed).expect("CLI did not return valid JSON");
-    let names: Vec<String> = listed["items"]
+    let record_names: Vec<String> = listed["items"]
         .as_array()
         .expect("missing record items")
         .iter()
         .map(|record| record["name"].as_str().unwrap_or_default().to_string())
         .collect();
 
-    assert_eq!(names.len(), 3);
-    assert!(names.contains(&format!("www.{zone_name}.")));
-    assert!(names.contains(&format!("mail.{zone_name}.")));
-    assert!(names.contains(&format!("ftp.{zone_name}.")));
+    assert_eq!(record_names.len(), 3);
+    assert!(record_names.contains(&format!("www.{zone_name}.")));
+    assert!(record_names.contains(&format!("mail.{zone_name}.")));
+    assert!(record_names.contains(&format!("ftp.{zone_name}.")));
 }

@@ -46,12 +46,18 @@ impl Prerequisite {
     }
 
     /// Return the wire type; `None` denotes a name-only prerequisite.
-    pub(crate) fn record_type(&self) -> Option<Rtype> {
+    pub(crate) fn rtype(&self) -> Option<Rtype> {
         match self {
             Self::NameExists { .. } | Self::NameAbsent { .. } => None,
-            Self::RecordSetExists { record_type, .. }
-            | Self::RecordSetAbsent { record_type, .. }
-            | Self::RecordValueMatches { record_type, .. } => Some(*record_type),
+            Self::RecordSetExists {
+                record_type: rtype, ..
+            }
+            | Self::RecordSetAbsent {
+                record_type: rtype, ..
+            }
+            | Self::RecordValueMatches {
+                record_type: rtype, ..
+            } => Some(*rtype),
         }
     }
 }

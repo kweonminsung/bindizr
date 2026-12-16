@@ -226,9 +226,9 @@ fn transfer_rejects_a_non_in_record() {
             A::new("192.0.2.1".parse::<Ipv4Addr>().unwrap()),
         ))
         .unwrap();
-    let wire = answer.finish();
+    let response = answer.finish();
 
-    let result = extract_transfer_records(7, &name, TransferMessagePosition::Following, &wire);
+    let result = extract_transfer_records(7, &name, TransferMessagePosition::Following, &response);
 
     assert!(
         matches!(result, Err(ParseResponseError::ForeignClass { .. })),
@@ -240,24 +240,42 @@ fn transfer_rejects_a_non_in_record() {
 #[test]
 fn transfer_requires_question_and_ignores_aa_and_tc() {
     let apex = name("example.com");
-    let whole = build_transfer_message(7, &apex, true, true);
+    let with_question_response = build_transfer_message(7, &apex, true, true);
 
     assert_eq!(
-        extract_transfer_records(7, &apex, TransferMessagePosition::First, &whole)
-            .unwrap()
-            .len(),
+        extract_transfer_records(
+            7,
+            &apex,
+            TransferMessagePosition::First,
+            &with_question_response
+        )
+        .unwrap()
+        .len(),
         1
     );
 
-    let unasked = build_transfer_message(7, &apex, false, true);
+    let without_question_response = build_transfer_message(7, &apex, false, true);
 
-    assert!(extract_transfer_records(7, &apex, TransferMessagePosition::First, &unasked).is_err());
+    assert!(
+        extract_transfer_records(
+            7,
+            &apex,
+            TransferMessagePosition::First,
+            &without_question_response
+        )
+        .is_err()
+    );
 
     // A later message may leave the question out.
     assert_eq!(
-        extract_transfer_records(7, &apex, TransferMessagePosition::Following, &unasked)
-            .unwrap()
-            .len(),
+        extract_transfer_records(
+            7,
+            &apex,
+            TransferMessagePosition::Following,
+            &without_question_response
+        )
+        .unwrap()
+        .len(),
         1
     );
 
@@ -277,10 +295,15 @@ fn transfer_requires_question_and_ignores_aa_and_tc() {
         ));
     }
 
-    let other = build_transfer_message(7, &name("other.com"), true, true);
+    let other_question_response = build_transfer_message(7, &name("other.com"), true, true);
 
     assert!(matches!(
-        extract_transfer_records(7, &apex, TransferMessagePosition::Following, &other),
+        extract_transfer_records(
+            7,
+            &apex,
+            TransferMessagePosition::Following,
+            &other_question_response
+        ),
         Err(ParseResponseError::OtherQuestion)
     ));
 }
@@ -296,16 +319,16 @@ fn build_question_advertises_edns_payload_size() {
         Rtype::DS,
         Some(EDNS_UDP_PAYLOAD_SIZE),
     );
-    let wire = additional.finish();
+    let query_data = additional.finish();
 
-    let message = Message::from_octets(wire.as_slice()).unwrap();
+    let query = Message::from_octets(query_data.as_slice()).unwrap();
 
-    assert_eq!(message.header().id(), query_id);
-    assert!(message.header().rd());
-    let question = message.sole_question().unwrap();
+    assert_eq!(query.header().id(), query_id);
+    assert!(query.header().rd());
+    let question = query.sole_question().unwrap();
 
     assert_eq!(question.qtype(), Rtype::DS);
-    let opt = message.opt().unwrap();
+    let opt = query.opt().unwrap();
 
     assert_eq!(opt.udp_payload_size(), EDNS_UDP_PAYLOAD_SIZE);
     assert_eq!(opt.opt().iter::<AllOptData<_, _>>().count(), 0);
@@ -541,7 +564,7 @@ fn responses_reject_extended_rcodes() {
 
     for code in [16, 20, 4095] {
         let rcode = OptRcode::masked_from_int(code);
-        let mut ds = build_ds_response(
+        let mut ds_response = build_ds_response(
             42,
             true,
             true,
@@ -551,36 +574,36 @@ fn responses_reject_extended_rcodes() {
             &[],
             Some(("com", Class::IN)),
         );
-        append_opt(&mut ds, rcode, 0);
+        append_opt(&mut ds_response, rcode, 0);
 
         assert!(
-            matches!(extract_ds_record_set(42, &child, &ds), Err(ParseResponseError::Rcode { rcode: got }) if got == rcode),
+            matches!(extract_ds_record_set(42, &child, &ds_response), Err(ParseResponseError::Rcode { rcode: got }) if got == rcode),
             "DS did not preserve {code}"
         );
 
-        let mut soa = build_soa_response(42, &child, Class::IN);
-        append_opt(&mut soa, rcode, 0);
+        let mut soa_response = build_soa_response(42, &child, Class::IN);
+        append_opt(&mut soa_response, rcode, 0);
 
         assert!(
-            matches!(extract_soa_serial(42, &child, &soa), Err(ParseResponseError::Rcode { rcode: got }) if got == rcode),
+            matches!(extract_soa_serial(42, &child, &soa_response), Err(ParseResponseError::Rcode { rcode: got }) if got == rcode),
             "SOA did not preserve {code}"
         );
 
-        let mut transfer = build_transfer_message(42, &child, true, true);
-        append_opt(&mut transfer, rcode, 0);
+        let mut transfer_response = build_transfer_message(42, &child, true, true);
+        append_opt(&mut transfer_response, rcode, 0);
 
         assert!(
-            matches!(extract_transfer_records(42, &child, TransferMessagePosition::First, &transfer), Err(ParseResponseError::Rcode { rcode: got }) if got == rcode),
+            matches!(extract_transfer_records(42, &child, TransferMessagePosition::First, &transfer_response), Err(ParseResponseError::Rcode { rcode: got }) if got == rcode),
             "AXFR did not preserve {code}"
         );
 
         let (query_id, additional) =
             build_question(Opcode::NOTIFY, true, false, &child, Rtype::SOA, None);
-        let mut notify = additional.finish();
-        notify[2] |= 0x80;
-        append_opt(&mut notify, rcode, 0);
+        let mut notify_response = additional.finish();
+        notify_response[2] |= 0x80;
+        append_opt(&mut notify_response, rcode, 0);
         assert!(
-            matches!(validate_notify_response(query_id, &child, &notify), Err(ParseResponseError::Rcode { rcode: got }) if got == rcode),
+            matches!(validate_notify_response(query_id, &child, &notify_response), Err(ParseResponseError::Rcode { rcode: got }) if got == rcode),
             "NOTIFY did not preserve {code}"
         );
     }
@@ -606,7 +629,7 @@ fn responses_reject_malformed_opt_records() {
     let child = name("example.com");
     let (query_id, additional) =
         build_question(Opcode::QUERY, false, false, &child, Rtype::DS, Some(1232));
-    let request = additional.finish();
+    let query_data = additional.finish();
     let mut response = build_ds_response(
         query_id,
         true,
@@ -618,20 +641,20 @@ fn responses_reject_malformed_opt_records() {
         Some(("com", Class::IN)),
     );
     append_opt(&mut response, OptRcode::NOERROR, 0);
-    let mut duplicate = response.clone();
-    append_opt(&mut duplicate, OptRcode::NOERROR, 0);
-    let mut nonroot = response.clone();
-    let opt_start = nonroot.len() - 11;
-    nonroot.splice(opt_start..opt_start, [1, b'x']);
-    let mut short_option = response;
-    let rdlen = short_option.len() - 2;
-    short_option[rdlen..].copy_from_slice(&3u16.to_be_bytes());
-    short_option.extend_from_slice(&[0, 15, 0]);
+    let mut duplicate_response = response.clone();
+    append_opt(&mut duplicate_response, OptRcode::NOERROR, 0);
+    let mut nonroot_response = response.clone();
+    let opt_start = nonroot_response.len() - 11;
+    nonroot_response.splice(opt_start..opt_start, [1, b'x']);
+    let mut short_option_response = response;
+    let rdlen = short_option_response.len() - 2;
+    short_option_response[rdlen..].copy_from_slice(&3u16.to_be_bytes());
+    short_option_response.extend_from_slice(&[0, 15, 0]);
 
-    let mut misplaced = Vec::new();
+    let mut misplaced_responses = Vec::new();
 
     for count_offset in [6, 8] {
-        let mut wire = build_ds_response(
+        let mut response = build_ds_response(
             query_id,
             true,
             true,
@@ -641,24 +664,24 @@ fn responses_reject_malformed_opt_records() {
             &[],
             None,
         );
-        append_opt(&mut wire, OptRcode::NOERROR, 0);
-        wire[10..12].copy_from_slice(&0u16.to_be_bytes());
-        wire[count_offset..count_offset + 2].copy_from_slice(&1u16.to_be_bytes());
-        misplaced.push(wire);
+        append_opt(&mut response, OptRcode::NOERROR, 0);
+        response[10..12].copy_from_slice(&0u16.to_be_bytes());
+        response[count_offset..count_offset + 2].copy_from_slice(&1u16.to_be_bytes());
+        misplaced_responses.push(response);
     }
 
-    for mut wire in [duplicate, nonroot, short_option]
+    for mut response in [duplicate_response, nonroot_response, short_option_response]
         .into_iter()
-        .chain(misplaced)
+        .chain(misplaced_responses)
     {
         assert!(matches!(
-            extract_ds_record_set(query_id, &child, &wire),
+            extract_ds_record_set(query_id, &child, &response),
             Err(ParseResponseError::MalformedEdns)
         ));
-        assert!(!matches_response_to_request(&request, &wire));
-        wire[2] |= 0x02;
+        assert!(!matches_response_to_request(&query_data, &response));
+        response[2] |= 0x02;
 
-        assert!(!matches_response_to_request(&request, &wire));
+        assert!(!matches_response_to_request(&query_data, &response));
     }
 }
 
@@ -733,23 +756,23 @@ fn build_flagged_soa_response(
     with_answer: bool,
     serial: u32,
 ) -> Vec<u8> {
-    let mut buffer = Vec::new();
-    buffer.extend_from_slice(&query_id.to_be_bytes());
-    buffer.extend_from_slice(&flags.to_be_bytes());
-    buffer.extend_from_slice(&1u16.to_be_bytes());
-    buffer.extend_from_slice(&u16::from(with_answer).to_be_bytes());
-    buffer.extend_from_slice(&0u16.to_be_bytes());
-    buffer.extend_from_slice(&0u16.to_be_bytes());
+    let mut response = Vec::new();
+    response.extend_from_slice(&query_id.to_be_bytes());
+    response.extend_from_slice(&flags.to_be_bytes());
+    response.extend_from_slice(&1u16.to_be_bytes());
+    response.extend_from_slice(&u16::from(with_answer).to_be_bytes());
+    response.extend_from_slice(&0u16.to_be_bytes());
+    response.extend_from_slice(&0u16.to_be_bytes());
 
-    buffer.extend_from_slice(&name::encode_name(qname).unwrap());
-    buffer.extend_from_slice(&Rtype::SOA.to_int().to_be_bytes());
-    buffer.extend_from_slice(&Class::IN.to_int().to_be_bytes());
+    response.extend_from_slice(&name::encode_name(qname).unwrap());
+    response.extend_from_slice(&Rtype::SOA.to_int().to_be_bytes());
+    response.extend_from_slice(&Class::IN.to_int().to_be_bytes());
 
     if with_answer {
-        buffer.extend_from_slice(&name::encode_name(qname).unwrap());
-        buffer.extend_from_slice(&Rtype::SOA.to_int().to_be_bytes());
-        buffer.extend_from_slice(&Class::IN.to_int().to_be_bytes());
-        buffer.extend_from_slice(&3600u32.to_be_bytes());
+        response.extend_from_slice(&name::encode_name(qname).unwrap());
+        response.extend_from_slice(&Rtype::SOA.to_int().to_be_bytes());
+        response.extend_from_slice(&Class::IN.to_int().to_be_bytes());
+        response.extend_from_slice(&3600u32.to_be_bytes());
 
         let mut rdata = name::encode_name("ns1.example.com").unwrap();
         rdata.extend_from_slice(&name::encode_name("admin.example.com").unwrap());
@@ -759,11 +782,11 @@ fn build_flagged_soa_response(
         rdata.extend_from_slice(&604_800u32.to_be_bytes());
         rdata.extend_from_slice(&3600u32.to_be_bytes());
 
-        buffer.extend_from_slice(&u16::try_from(rdata.len()).unwrap().to_be_bytes());
-        buffer.extend_from_slice(&rdata);
+        response.extend_from_slice(&u16::try_from(rdata.len()).unwrap().to_be_bytes());
+        response.extend_from_slice(&rdata);
     }
 
-    buffer
+    response
 }
 
 /// Build a NOTIFY response with raw header `flags`, echoing an SOA question for `qname`.
@@ -856,16 +879,16 @@ fn extract_soa_serial_rejects_answer_without_soa() {
 #[test]
 fn extract_soa_serial_rejects_a_cache_or_another_question() {
     // 0x8000 = QR without AA: a cache answered, not the secondary.
-    let cached = build_flagged_soa_response(42, 0x8000, "example.com", true, 2026);
+    let cached_response = build_flagged_soa_response(42, 0x8000, "example.com", true, 2026);
 
     assert!(matches!(
-        extract_soa_serial(42, &name("example.com"), &cached),
+        extract_soa_serial(42, &name("example.com"), &cached_response),
         Err(ParseResponseError::NotAuthoritative)
     ));
-    let other = build_flagged_soa_response(42, 0x8400, "other.com", true, 2026);
+    let other_question_response = build_flagged_soa_response(42, 0x8400, "other.com", true, 2026);
 
     assert!(matches!(
-        extract_soa_serial(42, &name("example.com"), &other),
+        extract_soa_serial(42, &name("example.com"), &other_question_response),
         Err(ParseResponseError::OtherQuestion)
     ));
 }

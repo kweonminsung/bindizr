@@ -21,7 +21,7 @@ use crate::api::extract::{Query, RequestCaller};
 use crate::api::query::DEFAULT_PAGE_LIMIT;
 
 /// Build the log routes.
-pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+pub(crate) fn build_router() -> OpenApiRouter<Arc<Context>> {
     OpenApiRouter::default()
         .routes(routes!(list_activity_logs))
         .routes(routes!(list_access_logs))

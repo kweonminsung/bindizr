@@ -115,7 +115,7 @@ fn write_test_certificate(dir: &Path) -> CertificateDer<'static> {
 
 /// Build an HTTP client that trusts the test TLS certificate.
 fn tls_client(cert: &CertificateDer<'static>) -> Client {
-    common::loopback_client_builder()
+    common::build_loopback_client()
         .add_root_certificate(Certificate::from_der(cert).expect("parse the test certificate"))
         .build()
         .expect("build the TLS client")

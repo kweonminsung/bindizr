@@ -103,7 +103,7 @@ async fn resign_zone_by_zone_id_tx(
         activity::save_tx(
             tx,
             ActivityOperation::DnssecSign,
-            zone::activity_target(&signed.zone.name),
+            zone::build_activity_target(&signed.zone.name),
             &origin,
         )
         .await?;
@@ -151,7 +151,7 @@ async fn promote_zsks_by_zone_id_tx(
     activity::save_tx(
         tx,
         ActivityOperation::DnssecMaintain,
-        zone::activity_target(&signed.zone.name),
+        zone::build_activity_target(&signed.zone.name),
         &origin,
     )
     .await?;
@@ -216,7 +216,7 @@ async fn promote_sep_keys_by_zone_id_tx(
     activity::save_tx(
         tx,
         ActivityOperation::DnssecAdvanceRollover,
-        zone::activity_target(&signed.zone.name),
+        zone::build_activity_target(&signed.zone.name),
         &origin,
     )
     .await?;
@@ -288,7 +288,7 @@ async fn prune_retired_keys_by_zone_id_tx(
     activity::save_tx(
         tx,
         ActivityOperation::DnssecMaintain,
-        zone::activity_target(&signed.zone.name),
+        zone::build_activity_target(&signed.zone.name),
         &origin,
     )
     .await?;

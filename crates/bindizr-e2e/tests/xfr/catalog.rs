@@ -37,8 +37,8 @@ async fn catalog_queries_match_equivalent_dns_escapes() {
                 } else {
                     common::build_edns_query(qname, qtype, &[(0, false)])
                 };
-                let response = dns::exchange_request(query, key, |message| {
-                    dns::exchange_udp(app.dns_port(), message)
+                let response = dns::exchange_request(query, key, |query_data| {
+                    dns::exchange_udp(app.dns_port(), query_data)
                 })
                 .unwrap();
 
@@ -63,8 +63,8 @@ async fn catalog_queries_match_equivalent_dns_escapes() {
                 } else {
                     common::build_edns_query(qname, qtype, &[(0, false)])
                 };
-                let response = dns::exchange_request(query, key, |message| {
-                    dns::exchange_tcp(app.dns_port(), message)
+                let response = dns::exchange_request(query, key, |query_data| {
+                    dns::exchange_tcp(app.dns_port(), query_data)
                 })
                 .unwrap();
 
@@ -138,8 +138,8 @@ async fn catalog_member_owners_fit_at_the_wire_length_boundary() {
         5
     );
 
-    let query = common::build_edns_query(&catalog_zone_name, Rtype::SOA, &[]).finish();
-    let response = dns::exchange_tcp(app.dns_port(), &query).unwrap();
+    let query_data = common::build_edns_query(&catalog_zone_name, Rtype::SOA, &[]).finish();
+    let response = dns::exchange_tcp(app.dns_port(), &query_data).unwrap();
     let response = Message::from_octets(response).unwrap();
 
     assert_eq!(response.header().rcode(), Rcode::NOERROR);

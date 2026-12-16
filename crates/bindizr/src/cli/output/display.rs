@@ -109,7 +109,7 @@ pub(crate) fn display_access_request(log: &AccessLogResponse) -> String {
 
 /// Render the known identifiers that name an activity target.
 pub(crate) fn display_activity_target(target: &ActivityTargetResponse) -> String {
-    let record_id = target.record_id.map(|id| format!("#{id}"));
+    let record_id = target.record_id.map(|record_id| format!("#{record_id}"));
     let label = [
         target.zone_name.as_deref(),
         target.name.as_deref(),

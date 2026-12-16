@@ -49,7 +49,7 @@ pub(crate) async fn export_zone(
     Path(params): Path<NameParams>,
     Query(query): Query<ExportZoneQuery>,
 ) -> Result<Response, ApiError> {
-    let zone_file = zone::export(
+    let response = zone::export(
         &cx,
         &caller,
         &zone::normalize_name(&params.name)?,
@@ -60,7 +60,7 @@ pub(crate) async fn export_zone(
     Ok((
         StatusCode::OK,
         [(CONTENT_TYPE, "text/plain; charset=utf-8")],
-        zone_file,
+        response,
     )
         .into_response())
 }

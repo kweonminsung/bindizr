@@ -101,7 +101,7 @@ pub async fn delete(
         activity::save_tx(
             &mut tx,
             ActivityOperation::RecordDelete,
-            record::activity_target(&zone.name, &existing_record),
+            record::build_activity_target(&zone.name, &existing_record),
             caller.change_origin(),
         )
         .await?;
@@ -214,7 +214,7 @@ pub async fn delete_matching(
             ActivityOperation::RecordDelete,
             matched_records
                 .iter()
-                .map(|record| record::activity_target(&zone.name, record))
+                .map(|record| record::build_activity_target(&zone.name, record))
                 .collect(),
             caller.change_origin(),
         )

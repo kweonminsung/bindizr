@@ -96,7 +96,9 @@ pub(crate) fn send_update_udp(
 ) -> Result<Rcode, String> {
     let query_id = (process::id() as u16).wrapping_add(port).wrapping_add(1);
     let request = build_update(query_id, zone_name, Class::IN, prerequisites, updates)?;
-    let response = dns::exchange_request(request, key, |message| dns::exchange_udp(port, message))?;
+    let response = dns::exchange_request(request, key, |query_data| {
+        dns::exchange_udp(port, query_data)
+    })?;
     Ok(response.header().rcode())
 }
 
@@ -110,7 +112,9 @@ pub(crate) fn send_update_tcp(
 ) -> Result<Rcode, String> {
     let query_id = (process::id() as u16).wrapping_add(port);
     let request = build_update(query_id, zone_name, Class::IN, prerequisites, updates)?;
-    let response = dns::exchange_request(request, key, |message| dns::exchange_tcp(port, message))?;
+    let response = dns::exchange_request(request, key, |query_data| {
+        dns::exchange_tcp(port, query_data)
+    })?;
     Ok(response.header().rcode())
 }
 

@@ -72,17 +72,17 @@ pub fn is_truncated(response: &[u8]) -> bool {
 
 /// Return whether an incoming datagram matches and structurally validates before
 /// trusting its flags (RFC 1035, Section 7.3; RFC 5452, Section 9.1).
-pub fn matches_response_to_request(request: &[u8], response: &[u8]) -> bool {
-    let (Ok(request), Ok(response)) = (
-        Message::from_octets(request),
+pub fn matches_response_to_request(query_data: &[u8], response: &[u8]) -> bool {
+    let (Ok(query), Ok(response)) = (
+        Message::from_octets(query_data),
         Message::from_octets(response),
     ) else {
         return false;
     };
 
     if !response.header().qr()
-        || response.header().id() != request.header().id()
-        || response.header().opcode() != request.header().opcode()
+        || response.header().id() != query.header().id()
+        || response.header().opcode() != query.header().opcode()
     {
         return false;
     }
@@ -97,7 +97,7 @@ pub fn matches_response_to_request(request: &[u8], response: &[u8]) -> bool {
         && response.header_counts().qdcount() == 0;
 
     if !empty_notify_error {
-        let (Ok(wanted), Ok(answered)) = (request.sole_question(), response.sole_question()) else {
+        let (Ok(wanted), Ok(answered)) = (query.sole_question(), response.sole_question()) else {
             return false;
         };
 

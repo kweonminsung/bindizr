@@ -266,7 +266,7 @@ fn zone_name_to_member_id_preserves_identity_across_case_changes() {
 fn zone_name_to_member_id_fits_label_limit_for_longest_zone_name() {
     // RFC 9432, Section 4.1: the id is one label, so the longest zone
     // name must still fit under the 63-byte label cap.
-    let long = [
+    let long_zone_name = [
         "a".repeat(63),
         "b".repeat(63),
         "c".repeat(63),
@@ -274,8 +274,8 @@ fn zone_name_to_member_id_fits_label_limit_for_longest_zone_name() {
     ]
     .join(".");
 
-    assert_eq!(long.len(), 253);
-    assert!(zone_name_to_member_id(&ZoneName::parse(&long).unwrap()).len() <= 63);
+    assert_eq!(long_zone_name.len(), 253);
+    assert!(zone_name_to_member_id(&ZoneName::parse(&long_zone_name).unwrap()).len() <= 63);
 }
 
 /// Verify that `zone_name_to_member_id` distinguishes dot from dash.

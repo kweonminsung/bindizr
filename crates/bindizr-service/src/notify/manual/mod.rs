@@ -74,7 +74,7 @@ pub async fn send(
             ActivityOperation::ZoneNotify,
             ActivityResult::Succeeded,
             match target.zones {
-                NotifyScope::One(zone_name) => zone::activity_target(zone_name),
+                NotifyScope::One(zone_name) => zone::build_activity_target(zone_name),
                 NotifyScope::All => ActivityTarget::default(),
             },
             caller.change_origin(),

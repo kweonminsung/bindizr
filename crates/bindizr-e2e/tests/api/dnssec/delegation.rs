@@ -656,7 +656,7 @@ async fn dnssec_rollover_advance_accepts_the_sha1_ds_a_parent_computed_itself() 
     .unwrap();
 
     // Serve a parent-computed SHA-1 DS, which status never renders.
-    let new_ds = DsRecord::sha1_from_status(&body, zone_name, new_key_tag, 60);
+    let new_ds = DsRecord::from_status_with_sha1(&body, zone_name, new_key_tag, 60);
     parent.set_ds(vec![old_ds, new_ds]);
 
     let (status, body) = app

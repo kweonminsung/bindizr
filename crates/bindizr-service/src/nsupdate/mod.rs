@@ -115,7 +115,7 @@ pub struct Update<'a> {
     pub zone_class: Class,
     pub prerequisites: &'a [UpdateRecord],
     pub updates: &'a [UpdateRecord],
-    pub message: &'a [u8],
+    pub query_data: &'a [u8],
 }
 
 /// Apply an authorized UPDATE atomically; changes advance the serial once and
@@ -166,12 +166,12 @@ pub async fn apply(
         let mut wanted = RecordSets::new();
 
         for record in update.prerequisites {
-            let prerequisite = decode::decode_prerequisite(record, &zone.name, update.message)?;
+            let prerequisite = decode::decode_prerequisite(record, &zone.name, update.query_data)?;
 
             // A prerequisite reads what it names, so its read grant precedes its evaluation
             // (RFC 2136, Section 3.3.1); SOA and DNSSEC need one without a type restriction.
             let record_type = prerequisite
-                .record_type()
+                .rtype()
                 .and_then(|rtype| RecordType::try_from(rtype).ok());
             caller.authorize_record_access(
                 &zone,
@@ -187,7 +187,7 @@ pub async fn apply(
         prerequisite::evaluate_record_set_prerequisites(&served, &wanted)?;
 
         // The prescan parses the owners the update grants are checked on.
-        let updates = decode::decode_updates(update.updates, &zone.name, update.message)?;
+        let updates = decode::decode_updates(update.updates, &zone.name, update.query_data)?;
         let mut accesses = Vec::new();
 
         for operation in &updates {
@@ -223,7 +223,10 @@ pub async fn apply(
                     RecordMutation::Updated(record) => (ActivityOperation::RecordUpdate, record),
                     RecordMutation::Deleted(record) => (ActivityOperation::RecordDelete, record),
                 };
-                (operation, record::activity_target(&plan.zone.name, &record))
+                (
+                    operation,
+                    record::build_activity_target(&plan.zone.name, &record),
+                )
             }));
         }
 
@@ -240,12 +243,12 @@ pub async fn apply(
             if soa_changed {
                 activities.push((
                     ActivityOperation::ZoneUpdate,
-                    zone::activity_target(&updated_zone.name),
+                    zone::build_activity_target(&updated_zone.name),
                 ));
             }
             activities.push((
                 ActivityOperation::NsupdateApply,
-                zone::activity_target(&updated_zone.name),
+                zone::build_activity_target(&updated_zone.name),
             ));
             activity::save_operations_tx(&mut tx, activities, caller.change_origin()).await?;
         }

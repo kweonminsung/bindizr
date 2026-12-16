@@ -91,11 +91,11 @@ impl WksRecordValue {
 
     /// Encode the address, protocol, and original service bitmap.
     pub fn to_rdata(&self) -> Result<Rdata, EncodeRdataError> {
-        Rdata::new(self.wire_bytes())
+        Rdata::new(self.to_wire())
     }
 
     /// Join the fixed fields and bitmap without altering their octets.
-    fn wire_bytes(&self) -> Vec<u8> {
+    fn to_wire(&self) -> Vec<u8> {
         let mut bytes = self.address.octets().to_vec();
         bytes.push(self.protocol);
         bytes.extend_from_slice(&self.services);

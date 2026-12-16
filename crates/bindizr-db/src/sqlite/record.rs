@@ -50,12 +50,12 @@ pub(crate) async fn create_many_tx(
 
         // SQLite assigns contiguous rowids within a single insert; the last
         // one is `last_insert_rowid()`, so the chunk spans first..=last.
-        let last = sqlite::last_insert_id(&result)?;
-        let first = last - chunk_records.len() as i32 + 1;
+        let last_record_id = sqlite::last_insert_id(&result)?;
+        let first_record_id = last_record_id - chunk_records.len() as i32 + 1;
 
         for (index, record) in chunk_records.iter().enumerate() {
             let mut created_record = record.clone();
-            created_record.id = RecordId::from(first + index as i32);
+            created_record.id = RecordId::from(first_record_id + index as i32);
             created_record.created_at = now;
             created_records.push(created_record);
         }

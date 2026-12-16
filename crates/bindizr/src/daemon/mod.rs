@@ -244,7 +244,7 @@ async fn run(
     // The channels come before the context, which holds their senders; the
     // workers come after it, since they need the context back.
     let (notify_tx, notify_rx) = sync::mpsc::unbounded_channel();
-    let (access_tx, access_rx) = access::channel();
+    let (access_tx, access_rx) = access::build_channel();
     let (period_tx, period_rx) = sync::watch::channel(config.dns.scheduler_interval_secs);
     let authentication_required = config.api.authentication_required;
     let cx = Arc::new(Context::new(
@@ -288,7 +288,7 @@ async fn run(
             });
         }
 
-        let (control_tx, mut control_rx) = control::channel();
+        let (control_tx, mut control_rx) = control::build_channel();
         let reloader = Arc::new(ConfigReloader::new(tls.clone(), dns_servers.transfer_cache));
         let socket_cx = Arc::new(SocketContext::new(cx.clone(), control_tx, reloader.clone()));
         let socket_task = server::serve(socket_cx, socket_listener, &shutdown)?;

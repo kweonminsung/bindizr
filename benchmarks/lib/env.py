@@ -37,8 +37,8 @@ def _load_compose_images() -> dict[str, str]:
 
         for file in files:
             try:
-                with open(file) as fh:
-                    services = (yaml.safe_load(fh) or {}).get("services") or {}
+                with open(file) as source_file:
+                    services = (yaml.safe_load(source_file) or {}).get("services") or {}
             except Exception:
                 continue
 
@@ -56,8 +56,8 @@ def _load_compose_images() -> dict[str, str]:
 def _read_cpu_model() -> str:
     """Read the host CPU model for the benchmark report."""
     try:
-        with open("/proc/cpuinfo") as fh:
-            for line in fh:
+        with open("/proc/cpuinfo") as source_file:
+            for line in source_file:
                 if line.startswith("model name"):
                     return line.split(":", 1)[1].strip()
     except OSError:
@@ -69,8 +69,8 @@ def _read_cpu_model() -> str:
 def _read_mem_total_gb() -> float:
     """Read the host memory capacity in GiB."""
     try:
-        with open("/proc/meminfo") as fh:
-            for line in fh:
+        with open("/proc/meminfo") as source_file:
+            for line in source_file:
                 if line.startswith("MemTotal"):
                     kb = int(line.split()[1])
                     return round(kb / 1024 / 1024, 1)

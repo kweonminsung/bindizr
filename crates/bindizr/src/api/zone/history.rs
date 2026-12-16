@@ -59,15 +59,15 @@ pub(crate) async fn list_zone_versions(
     State(cx): State<Arc<Context>>,
     RequestCaller(caller): RequestCaller,
     Path(params): Path<NameParams>,
-    Query(query): Query<ListZoneVersionsQuery>,
+    Query(filter): Query<ListZoneVersionsQuery>,
 ) -> Result<Response, ApiError> {
     let response = zone::list_versions(
         &cx,
         &caller,
         &zone::normalize_name(&params.name)?,
-        query.limit.or(Some(DEFAULT_PAGE_LIMIT)),
-        query.offset,
-        VersionFilter::from_include_signer_only_versions(query.include_signer_only_versions),
+        filter.limit.or(Some(DEFAULT_PAGE_LIMIT)),
+        filter.offset,
+        VersionFilter::from_include_signer_only_versions(filter.include_signer_only_versions),
     )
     .await?;
 

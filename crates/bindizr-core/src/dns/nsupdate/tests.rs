@@ -12,18 +12,22 @@ use crate::model::tsig_key::{TsigAlgorithm, TsigKey};
 /// Verify that a truncated zone or later section receives only a header, without an invented OPT.
 #[test]
 fn unreadable_update_bodies_receive_header_only_formerr() {
-    let valid = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
-    let mut unreadable_zone = valid[..12].to_vec();
-    unreadable_zone.extend_from_slice(&[5, b'x']);
-    let mut unreadable_update = valid.clone();
-    unreadable_update[8..10].copy_from_slice(&1u16.to_be_bytes());
-    let mut trailing_data = valid;
-    trailing_data.push(0);
+    let valid_query_data = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
+    let mut unreadable_zone_query_data = valid_query_data[..12].to_vec();
+    unreadable_zone_query_data.extend_from_slice(&[5, b'x']);
+    let mut unreadable_update_query_data = valid_query_data.clone();
+    unreadable_update_query_data[8..10].copy_from_slice(&1u16.to_be_bytes());
+    let mut trailing_query_data = valid_query_data;
+    trailing_query_data.push(0);
 
-    for wire in [unreadable_zone, unreadable_update, trailing_data] {
+    for query_data in [
+        unreadable_zone_query_data,
+        unreadable_update_query_data,
+        trailing_query_data,
+    ] {
         for limit in [ResponseLimit::UDP, ResponseLimit::STREAM] {
             let response =
-                build_response(&wire, OptRcode::FORMERR, None, None, 300, limit).unwrap();
+                build_response(&query_data, OptRcode::FORMERR, None, None, 300, limit).unwrap();
             let message = Message::from_octets(response.as_slice()).unwrap();
 
             assert_eq!(message.header().id(), 0x1234);
@@ -40,10 +44,10 @@ fn unreadable_update_bodies_receive_header_only_formerr() {
 /// Verify that `build_response` echoes request header and question.
 #[test]
 fn build_response_echoes_request_header_and_question() {
-    let query = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
+    let query_data = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
 
     let response = build_response(
-        &query,
+        &query_data,
         OptRcode::REFUSED,
         None,
         None,
@@ -67,14 +71,14 @@ fn build_response_echoes_request_header_and_question() {
 /// carrying the extended rcode (RFC 6891, Section 6.1.1).
 #[test]
 fn build_response_echoes_an_opt_with_the_extended_rcode() {
-    let mut query = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
-    query[10..12].copy_from_slice(&1u16.to_be_bytes());
-    query.extend_from_slice(&[
+    let mut query_data = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
+    query_data[10..12].copy_from_slice(&1u16.to_be_bytes());
+    query_data.extend_from_slice(&[
         0x00, 0x00, 0x29, 0x04, 0xd0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     ]);
 
     let response = build_response(
-        &query,
+        &query_data,
         OptRcode::BADVERS,
         None,
         None,

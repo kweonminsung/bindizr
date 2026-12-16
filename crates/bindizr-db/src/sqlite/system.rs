@@ -8,7 +8,7 @@ use crate::system::JobState;
 pub(crate) async fn get_by_name_tx(
     tx: &mut Transaction<'_, Sqlite>,
     name: &str,
-    _lock: LockLevel,
+    _lock_level: LockLevel,
 ) -> Result<Option<JobState>, DatabaseError> {
     let query = "SELECT value FROM system WHERE name = ?";
     sqlx::query_scalar::<_, String>(query)

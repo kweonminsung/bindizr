@@ -34,7 +34,7 @@ fn error_code_preserves_dns_and_tsig_namespaces() {
 }
 
 /// Build service state over a disposable database holding the named zones.
-async fn context(save: SavedTransfers, zone_names: &[&str]) -> (Context, Vec<ZoneId>) {
+async fn create_context(save: SavedTransfers, zone_names: &[&str]) -> (Context, Vec<ZoneId>) {
     let mut config: Config = serde_json::from_str("{}").unwrap();
     config.database.sqlite.file_path = "sqlite::memory:".to_string();
     config.transfer_log.save = save;
@@ -133,7 +133,7 @@ async fn list_ages(
 /// Verify that every answer appends a row and the newest is the zone's latest transfer.
 #[tokio::test]
 async fn save_appends_a_row_per_transfer_and_latest_reads_the_newest() {
-    let (cx, zone_ids) = context(SavedTransfers::All, &["example.test"]).await;
+    let (cx, zone_ids) = create_context(SavedTransfers::All, &["example.test"]).await;
     let (axfr, tcp) = (TransferKind::Axfr, DnsTransport::Tcp);
 
     save_refused(
@@ -191,7 +191,7 @@ async fn save_appends_a_row_per_transfer_and_latest_reads_the_newest() {
 /// one secondary is one row, the newest among them.
 #[tokio::test]
 async fn list_latest_by_client_ips_keeps_one_row_per_zone_across_ips() {
-    let (cx, zone_ids) = context(SavedTransfers::All, &["example.test"]).await;
+    let (cx, zone_ids) = create_context(SavedTransfers::All, &["example.test"]).await;
     let (axfr, tcp) = (TransferKind::Axfr, DnsTransport::Tcp);
     let other_client_ip = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 2));
 
@@ -218,7 +218,7 @@ async fn list_latest_by_client_ips_keeps_one_row_per_zone_across_ips() {
 /// Verify that `transfer_log.save = "unserved"` saves refusals and failures alone.
 #[tokio::test]
 async fn save_ok_leaves_no_row_when_only_unserved_transfers_are_saved() {
-    let (cx, zone_ids) = context(SavedTransfers::Unserved, &["example.test"]).await;
+    let (cx, zone_ids) = create_context(SavedTransfers::Unserved, &["example.test"]).await;
     let (axfr, tcp) = (TransferKind::Axfr, DnsTransport::Tcp);
 
     save_ok(&cx, CLIENT, zone_ids[0], axfr, tcp, false, Serial::from(7)).await;
@@ -241,7 +241,7 @@ async fn save_ok_leaves_no_row_when_only_unserved_transfers_are_saved() {
 /// Verify that `transfer_log.save = "none"` saves no transfer, served or not.
 #[tokio::test]
 async fn save_leaves_no_row_when_no_transfers_are_saved() {
-    let (cx, zone_ids) = context(SavedTransfers::None, &["example.test"]).await;
+    let (cx, zone_ids) = create_context(SavedTransfers::None, &["example.test"]).await;
     let (axfr, tcp) = (TransferKind::Axfr, DnsTransport::Tcp);
 
     save_ok(&cx, CLIENT, zone_ids[0], axfr, tcp, false, Serial::from(7)).await;
@@ -272,7 +272,7 @@ async fn save_leaves_no_row_when_no_transfers_are_saved() {
 /// Verify that a listing applies its zone, its time window, and its page.
 #[tokio::test]
 async fn list_by_filter_with_zone_applies_zone_time_window_and_page() {
-    let (cx, zone_ids) = context(SavedTransfers::All, &["a.test", "b.test"]).await;
+    let (cx, zone_ids) = create_context(SavedTransfers::All, &["a.test", "b.test"]).await;
     let now = Utc::now();
     let half_day = Duration::hours(12);
 
@@ -349,7 +349,7 @@ async fn list_by_filter_with_zone_applies_zone_time_window_and_page() {
 /// Verify that pruning spares recent rows and the newest row of each client and zone.
 #[tokio::test]
 async fn prune_older_than_keeps_the_newest_row_of_each_client_and_zone() {
-    let (cx, zone_ids) = context(SavedTransfers::All, &["a.test", "b.test"]).await;
+    let (cx, zone_ids) = create_context(SavedTransfers::All, &["a.test", "b.test"]).await;
     let now = Utc::now();
     let (a_zone_id, b_zone_id) = (zone_ids[0], zone_ids[1]);
 
@@ -384,7 +384,7 @@ async fn prune_older_than_keeps_the_newest_row_of_each_client_and_zone() {
 /// Verify that pruning uses event time and id ties independently for each client and zone.
 #[tokio::test]
 async fn prune_older_than_preserves_latest_when_inserts_arrive_out_of_order() {
-    let (cx, zone_ids) = context(SavedTransfers::All, &["a.test", "b.test"]).await;
+    let (cx, zone_ids) = create_context(SavedTransfers::All, &["a.test", "b.test"]).await;
     let now = Utc::now();
     for (zone_index, client, days, serial) in [
         (0, "192.0.2.1", 20, 20),
@@ -447,7 +447,7 @@ async fn prune_older_than_preserves_latest_when_inserts_arrive_out_of_order() {
 /// Verify that `list` reads the address, result and order, and refuses what it cannot parse or find.
 #[tokio::test]
 async fn list_selects_by_address_and_result_orders_and_rejects_bad_filters() {
-    let (cx, zone_ids) = context(SavedTransfers::All, &["example.test"]).await;
+    let (cx, zone_ids) = create_context(SavedTransfers::All, &["example.test"]).await;
     let (axfr, tcp) = (TransferKind::Axfr, DnsTransport::Tcp);
 
     save_ok(&cx, CLIENT, zone_ids[0], axfr, tcp, false, Serial::from(7)).await;

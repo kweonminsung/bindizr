@@ -24,7 +24,7 @@ use crate::types::{
 use crate::{Context, activity, record, role, secondary, token, tsig_key, zone};
 
 /// Build real service state over a disposable in-memory database.
-async fn context() -> Context {
+async fn create_context() -> Context {
     let mut config: Config = serde_json::from_str("{}").unwrap();
     config.database.sqlite.file_path = "sqlite::memory:".to_string();
 
@@ -90,7 +90,7 @@ fn time_window_rejects_offsets_that_produce_extended_utc_years() {
 /// Verify that joined metadata pages preserve role filters, all-zone grants, key names, and counts.
 #[tokio::test]
 async fn management_metadata_pages_keep_names_filters_and_cardinalities() {
-    let cx = context().await;
+    let cx = create_context().await;
     let caller = Caller::socket();
     role::create(
         &cx,
@@ -245,7 +245,7 @@ async fn management_metadata_pages_keep_names_filters_and_cardinalities() {
 /// Verify that Record and management listings return every row when a socket caller omits the limit.
 #[tokio::test]
 async fn listings_preserve_unbounded_windows_across_records_and_management() {
-    let cx = context().await;
+    let cx = create_context().await;
 
     let caller = Caller::socket();
 
@@ -298,7 +298,7 @@ async fn listings_preserve_unbounded_windows_across_records_and_management() {
                 id: 0,
                 operation: ActivityOperation::RoleCreate,
                 result: ActivityResult::Changed,
-                target: activity::named_target(&format!("page{index:04}")),
+                target: activity::build_named_target(&format!("page{index:04}")),
                 detail: None,
                 source: ChangeSource::Socket,
                 actor: None,
@@ -516,7 +516,7 @@ async fn listings_preserve_unbounded_windows_across_records_and_management() {
 /// Verify that bad page sizes are rejected before an unrelated role lookup can mask the input error.
 #[tokio::test]
 async fn management_listings_reject_invalid_limits_before_role_queries() {
-    let cx = context().await;
+    let cx = create_context().await;
 
     let caller = Caller::socket();
 

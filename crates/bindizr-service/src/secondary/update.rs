@@ -147,7 +147,7 @@ pub async fn update(
             &mut tx,
             ActivityOperation::SecondaryUpdate,
             activity::update_result(detail.as_deref()),
-            activity::named_target(&secondary.name),
+            activity::build_named_target(&secondary.name),
             detail,
             caller.change_origin(),
         )

@@ -59,14 +59,14 @@ pub(crate) fn sign(
 
 /// Verify a response MAC from its wire fields, including BADTIME Other Data.
 pub(crate) fn verify_response_mac(
-    request: &[u8],
+    query_data: &[u8],
     response: &Message<Vec<u8>>,
     key: &SigningKey,
 ) -> Result<(), String> {
     use domain::base::ToName;
 
-    let request = Message::from_octets(request).map_err(|error| error.to_string())?;
-    let request_tsig = request
+    let query = Message::from_octets(query_data).map_err(|error| error.to_string())?;
+    let request_tsig = query
         .additional()
         .map_err(|error| error.to_string())?
         .limit_to::<Tsig<_, _>>()
@@ -157,14 +157,14 @@ pub(crate) enum KeyRole {
 
 /// Create a TSIG key through the CLI and read back the secret it printed.
 pub(crate) async fn create_tsig_key(app: &TestApp, name: &str, role: KeyRole) -> SigningKey {
-    let role = match role {
+    let role_name = match role {
         KeyRole::Admin => "admin",
         KeyRole::Own => {
             app.run_cli_success(&["role", "create", name], None).await;
             name
         }
     };
-    app.run_cli_success(&["tsig-key", "create", name, "--role", role], None)
+    app.run_cli_success(&["tsig-key", "create", name, "--role", role_name], None)
         .await;
     let fetched = app
         .run_cli_success(&["tsig-key", "get", name, "--output", "json"], None)

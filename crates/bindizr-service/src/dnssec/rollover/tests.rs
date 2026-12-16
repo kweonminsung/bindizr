@@ -52,7 +52,12 @@ fn signed(keys: &[DnssecKey]) -> SignedZone {
 }
 
 /// Build a DNSSEC key fixture in the requested lifecycle state.
-fn key(key_id: i32, role: DnssecKeyRole, state: DnssecKeyState, eligible_in: i64) -> DnssecKey {
+fn key(
+    key_id: i32,
+    role: DnssecKeyRole,
+    state: DnssecKeyState,
+    eligible_in_hours: i64,
+) -> DnssecKey {
     let now = Utc::now();
     DnssecKey {
         id: DnssecKeyId::from(key_id),
@@ -64,7 +69,7 @@ fn key(key_id: i32, role: DnssecKeyRole, state: DnssecKeyState, eligible_in: i64
         private_key: String::new(),
         state,
         state_changed_at: now,
-        eligible_at: now + Duration::hours(eligible_in),
+        eligible_at: now + Duration::hours(eligible_in_hours),
         max_signed_ttl: Ttl::from_secs(300),
         created_at: now,
     }

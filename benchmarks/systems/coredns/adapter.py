@@ -15,7 +15,7 @@ from adapters.zonefile import ZoneFileAdapter
 from lib import docker, process, zonefile
 
 HERE = Path(__file__).resolve().parent
-ZONE = "bench.example"
+ZONE_NAME = "bench.example"
 SERVER = "127.0.0.1"
 ZONE_PATH = "/zones/bench.example.zone"
 
@@ -32,7 +32,7 @@ class CoreDnsAdapter(ZoneFileAdapter):
         """Initialize the adapter with its benchmark configuration and project."""
         compose = docker.Compose(HERE / "compose.yml", project)
         dns_port = compose.configure_host_port("COREDNS_DNS_HOST_PORT", 15359)
-        super().__init__(config, project, Endpoint(SERVER, dns_port), ZONE)
+        super().__init__(config, project, Endpoint(SERVER, dns_port), ZONE_NAME)
         self.compose = compose
         self.container_id: str | None = None
 
@@ -64,7 +64,7 @@ class CoreDnsAdapter(ZoneFileAdapter):
 
     async def _query_soa_serial(self) -> int | None:
         """Query the current zone serial from the zone's SOA."""
-        result = await self._dig(ZONE, "SOA")
+        result = await self._dig(ZONE_NAME, "SOA")
 
         parts = result.split()
 
@@ -80,7 +80,7 @@ class CoreDnsAdapter(ZoneFileAdapter):
         """Accept a candidate only after CoreDNS serves its new SOA serial."""
         self.serial += 1
 
-        data = zonefile.build_zone_file(ZONE, self.serial, records.values()).encode("utf-8")
+        data = zonefile.build_zone_file(ZONE_NAME, self.serial, records.values()).encode("utf-8")
         with io.BytesIO() as stream:
             with tarfile.open(fileobj=stream, mode="w", format=tarfile.PAX_FORMAT) as archive:
                 # CoreDNS needs read access and a fresh mtime for reloads.
@@ -102,8 +102,8 @@ class CoreDnsAdapter(ZoneFileAdapter):
         deadline = loop.time() + timeout
 
         while loop.time() < deadline:
-            got = await self._query_soa_serial()
-            if got is not None and got >= self.serial:
+            current_serial = await self._query_soa_serial()
+            if current_serial is not None and current_serial >= self.serial:
                 return True
             await asyncio.sleep(0.1)
 

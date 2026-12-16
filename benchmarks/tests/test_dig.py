@@ -47,17 +47,17 @@ class DigTests(IsolatedAsyncioTestCase):
             tasks.add(task)
             try:
                 length = struct.unpack("!H", await reader.readexactly(2))[0]
-                query = await reader.readexactly(length)
-                requests.put_nowait(query)
+                query_data = await reader.readexactly(length)
+                requests.put_nowait(query_data)
                 if release is not None:
                     await release.wait()
                 end = 12
-                while query[end]:
-                    end += query[end] + 1
+                while query_data[end]:
+                    end += query_data[end] + 1
                 end += 5
-                message = query[:2] + struct.pack("!HHHHH", 0x8400 | rcode, 1, len(records), 0, 0)
-                message += query[12:end] + b"".join(records)
-                writer.write(struct.pack("!H", len(message)) + message)
+                response = query_data[:2] + struct.pack("!HHHHH", 0x8400 | rcode, 1, len(records), 0, 0)
+                response += query_data[12:end] + b"".join(records)
+                writer.write(struct.pack("!H", len(response)) + response)
                 await writer.drain()
             finally:
                 writer.close()

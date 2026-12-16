@@ -122,7 +122,7 @@ pub async fn create(
         activity::save_tx(
             &mut tx,
             ActivityOperation::RecordCreate,
-            record::activity_target(&zone.name, &created_record),
+            record::build_activity_target(&zone.name, &created_record),
             caller.change_origin(),
         )
         .await?;

@@ -88,7 +88,7 @@ pub async fn create(
             &mut tx,
             ActivityOperation::TsigKeyCreate,
             ActivityResult::Changed,
-            activity::named_target(&tsig_key.name),
+            activity::build_named_target(&tsig_key.name),
             Some(format!(
                 "role_name {}, algorithm {}",
                 role.name, tsig_key.algorithm
@@ -231,7 +231,7 @@ pub async fn delete(
             &mut tx,
             ActivityOperation::TsigKeyDelete,
             ActivityResult::Changed,
-            activity::named_target(&tsig_key.name),
+            activity::build_named_target(&tsig_key.name),
             None,
             caller.change_origin(),
         )

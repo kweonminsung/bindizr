@@ -339,7 +339,7 @@ async fn update_locked(
         activity::save_tx(
             &mut tx,
             ActivityOperation::RecordUpdate,
-            record::activity_target(&zone.name, &updated_record),
+            record::build_activity_target(&zone.name, &updated_record),
             caller.change_origin(),
         )
         .await?;

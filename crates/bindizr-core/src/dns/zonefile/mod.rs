@@ -137,12 +137,12 @@ impl ParsedZoneFile {
                 };
             }
         };
-        let origin_fqdn = zone_name.to_fqdn();
+        let fqdn_zone_name = zone_name.to_fqdn();
 
         // Feed $ORIGIN/$TTL as directives so the parser resolves relative names and
         // TTLs. PRELUDE_LINES counts them. Without a `$TTL` of its own, every omitted
         // TTL is the zone's default (RFC 2308, Section 4), not the last explicit one.
-        let mut buffer = format!("$ORIGIN {origin_fqdn}\n$TTL {default_ttl}\n");
+        let mut buffer = format!("$ORIGIN {fqdn_zone_name}\n$TTL {default_ttl}\n");
         buffer.push_str(&content);
 
         if !buffer.ends_with('\n') {
@@ -171,7 +171,7 @@ impl ParsedZoneFile {
                     }
 
                     parsed.push_record(
-                        &origin_fqdn,
+                        &fqdn_zone_name,
                         record.owner().to_string(),
                         record.rtype(),
                         Ttl::from(record.ttl()),
@@ -204,7 +204,7 @@ impl ParsedZoneFile {
             soa: None,
             errors: Vec::new(),
         };
-        let origin_fqdn = zone_name.to_fqdn();
+        let fqdn_zone_name = zone_name.to_fqdn();
 
         for record in records {
             if matches!(
@@ -223,7 +223,7 @@ impl ParsedZoneFile {
 
             match ZoneRecordData::<_, ParsedName<_>>::parse_rdata(record.rtype, &mut parser) {
                 Ok(Some(data)) if parser.remaining() == 0 => parsed.push_record(
-                    &origin_fqdn,
+                    &fqdn_zone_name,
                     record.name.clone(),
                     record.rtype,
                     record.ttl,
@@ -245,7 +245,7 @@ impl ParsedZoneFile {
     /// Convert decoded fields into import records, preserving TXT character strings.
     fn push_record<Octs: AsRef<[u8]>, N: ToName + fmt::Display>(
         &mut self,
-        origin_fqdn: &str,
+        fqdn_zone_name: &str,
         owner: String,
         rtype: Rtype,
         ttl: Ttl,
@@ -260,7 +260,7 @@ impl ParsedZoneFile {
             let mut parser = Parser::from_ref(unknown.data().as_ref());
             return match ZoneRecordData::<_, ParsedName<_>>::parse_rdata(rtype, &mut parser) {
                 Ok(Some(typed)) if parser.remaining() == 0 => {
-                    self.push_record(origin_fqdn, owner, rtype, ttl, &typed);
+                    self.push_record(fqdn_zone_name, owner, rtype, ttl, &typed);
                 }
                 _ => self
                     .errors
@@ -271,14 +271,14 @@ impl ParsedZoneFile {
         let record_type = match rtype {
             // Only the apex SOA supplies this zone's serial and timers.
             Rtype::SOA => {
-                if name::to_fqdn_lowercase(&owner) != origin_fqdn {
+                if name::to_fqdn_lowercase(&owner) != fqdn_zone_name {
                     self.errors.push(ParseZoneFileError::ForeignSoa {
                         owner,
-                        zone_name: origin_fqdn.to_string(),
+                        zone_name: fqdn_zone_name.to_string(),
                     });
                 } else if self.soa.is_some() {
                     self.errors.push(ParseZoneFileError::DuplicateSoa {
-                        zone_name: origin_fqdn.to_string(),
+                        zone_name: fqdn_zone_name.to_string(),
                     });
                 } else if let ZoneRecordData::Soa(soa) = data {
                     match to_zone_file_soa(soa) {
@@ -291,13 +291,11 @@ impl ParsedZoneFile {
 
                 return;
             }
-            other => match RecordType::try_from(other) {
+            rtype => match RecordType::try_from(rtype) {
                 Ok(record_type) => record_type,
                 Err(_) => {
-                    self.errors.push(ParseZoneFileError::UnsupportedType {
-                        rtype: other,
-                        owner,
-                    });
+                    self.errors
+                        .push(ParseZoneFileError::UnsupportedType { rtype, owner });
                     return;
                 }
             },

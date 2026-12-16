@@ -72,17 +72,17 @@ pub(crate) fn normalize_types(value: Option<&str>) -> Result<String, ServiceErro
         return Ok(MATCH_ANY.to_string());
     }
 
-    let mut types: Vec<String> = Vec::new();
+    let mut record_types: Vec<String> = Vec::new();
 
     for part in raw.split(',') {
         let record_type = record::parse_record_type(part.trim())?;
-        let name = record_type.to_string();
-        if !types.contains(&name) {
-            types.push(name);
+        let record_type_name = record_type.to_string();
+        if !record_types.contains(&record_type_name) {
+            record_types.push(record_type_name);
         }
     }
 
-    Ok(types.join(","))
+    Ok(record_types.join(","))
 }
 
 #[cfg(test)]

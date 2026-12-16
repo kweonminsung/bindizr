@@ -104,7 +104,7 @@ pub async fn start_rollover(
         activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecStartRollover,
-            zone::activity_target(&signed.zone.name),
+            zone::build_activity_target(&signed.zone.name),
             caller.change_origin(),
         )
         .await?;
@@ -217,7 +217,7 @@ pub async fn advance_rollover(
         activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecAdvanceRollover,
-            zone::activity_target(&signed.zone.name),
+            zone::build_activity_target(&signed.zone.name),
             caller.change_origin(),
         )
         .await?;
@@ -302,7 +302,7 @@ pub(crate) async fn promote_published_keys_tx(
 
     // One deadline for the whole retiring batch: an algorithm rollover
     // must drop the old DNSKEYs and their signatures together.
-    let retire_wait = keys
+    let retire_wait_secs = keys
         .iter()
         .filter(|key| key.state == DnssecKeyState::Active && promoted_roles.contains(&key.role))
         .map(|key| key.retirement_interval_secs(parent_ds_ttl, zone.refresh.as_secs()))
@@ -319,7 +319,7 @@ pub(crate) async fn promote_published_keys_tx(
             key.state_changed_at = now;
             key.eligible_at = now;
         } else if key.state == DnssecKeyState::Active && promoted_roles.contains(&key.role) {
-            let eligible_at = now + Duration::seconds(retire_wait);
+            let eligible_at = now + Duration::seconds(retire_wait_secs);
 
             bindizr_db::dnssec_key::update_state_tx(
                 tx,

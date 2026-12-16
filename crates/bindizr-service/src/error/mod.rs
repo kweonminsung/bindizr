@@ -451,25 +451,29 @@ impl ServiceError {
     }
 
     /// Build an error explaining that credentials still authenticate into a role.
-    pub fn role_in_use(name: impl fmt::Display, tokens: &[String], tsig_keys: &[String]) -> Self {
+    pub fn role_in_use(
+        name: impl fmt::Display,
+        token_names: &[String],
+        tsig_key_names: &[String],
+    ) -> Self {
         let mut holders = Vec::new();
 
-        if !tokens.is_empty() {
-            let noun = if tokens.len() == 1 {
+        if !token_names.is_empty() {
+            let noun = if token_names.len() == 1 {
                 "API token"
             } else {
                 "API tokens"
             };
-            holders.push(format!("{noun} {}", tokens.join(", ")));
+            holders.push(format!("{noun} {}", token_names.join(", ")));
         }
 
-        if !tsig_keys.is_empty() {
-            let noun = if tsig_keys.len() == 1 {
+        if !tsig_key_names.is_empty() {
+            let noun = if tsig_key_names.len() == 1 {
                 "TSIG key"
             } else {
                 "TSIG keys"
             };
-            holders.push(format!("{noun} {}", tsig_keys.join(", ")));
+            holders.push(format!("{noun} {}", tsig_key_names.join(", ")));
         }
 
         Self::RoleInUse {

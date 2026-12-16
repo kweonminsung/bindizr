@@ -40,13 +40,13 @@ static RUN_ID: OnceLock<String> = OnceLock::new();
 
 /// Build a client for the test harness's loopback HTTP and HTTPS listeners.
 pub(crate) fn loopback_client() -> Client {
-    loopback_client_builder()
+    build_loopback_client()
         .build()
         .expect("build the loopback HTTP client")
 }
 
 /// Use direct connections even when the host configures an HTTP proxy.
-pub(crate) fn loopback_client_builder() -> ClientBuilder {
+pub(crate) fn build_loopback_client() -> ClientBuilder {
     Client::builder().no_proxy()
 }
 
@@ -248,7 +248,7 @@ impl TestApp {
 
             if let Some(log) = body["items"]
                 .as_array()
-                .and_then(|items| items.iter().find(|log| matches(log)))
+                .and_then(|logs| logs.iter().find(|log| matches(log)))
             {
                 return log.clone();
             }
@@ -434,12 +434,12 @@ impl TestApp {
     }
 
     /// Configure the parent nameservers before a test enables signing.
-    pub(crate) async fn configure_parent_nameservers(&self, zone_name: &str, addrs: &[&str]) {
+    pub(crate) async fn configure_parent_nameservers(&self, zone_name: &str, addresses: &[&str]) {
         let (status, body) = self
             .send_request(
                 Method::PUT,
                 &format!("/zones/{zone_name}"),
-                Some(json!({ "parent_ns_addrs": addrs })),
+                Some(json!({ "parent_ns_addrs": addresses })),
             )
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");

@@ -266,10 +266,10 @@ async fn zone_dnssec_split_key_import_restores_both_roles() {
 
     // Both halves arrive in one call: a KSK alone could not sign, so the
     // import takes the complete set.
-    let (role, ksk_key, ksk_private) = &pairs[0];
+    let (role, ksk_key_file, ksk_private_file) = &pairs[0];
 
     assert_eq!(role, "ksk");
-    let (_, zsk_key, zsk_private) = &pairs[1];
+    let (_, zsk_key_file, zsk_private_file) = &pairs[1];
 
     let imported = app
         .run_cli_success(
@@ -279,13 +279,13 @@ async fn zone_dnssec_split_key_import_restores_both_roles() {
                 "import",
                 &zone_name,
                 "--key",
-                ksk_key,
+                ksk_key_file,
                 "--private",
-                ksk_private,
+                ksk_private_file,
                 "--key",
-                zsk_key,
+                zsk_key_file,
                 "--private",
-                zsk_private,
+                zsk_private_file,
                 "--policy",
                 &policy_name,
             ],

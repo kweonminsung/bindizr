@@ -17,7 +17,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{JsonBody, MAX_UPLOAD_BODY_BYTES, RequestCaller};
 
 /// Build ExternalDNS routes, registered only when `api.external_dns_enabled` is set.
-pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+pub(crate) fn build_router() -> OpenApiRouter<Arc<Context>> {
     OpenApiRouter::default()
         .routes(routes!(list_external_dns_domains))
         .routes(routes!(list_external_dns_records))
@@ -48,8 +48,8 @@ pub(crate) async fn list_external_dns_domains(
     State(cx): State<Arc<Context>>,
     RequestCaller(caller): RequestCaller,
 ) -> Result<Response, ApiError> {
-    let domains = external_dns::list_managed_domains(&cx, &caller).await?;
-    let response = ListExternalDnsDomainsResponse { domains };
+    let response = external_dns::list_managed_domains(&cx, &caller).await?;
+    let response = ListExternalDnsDomainsResponse { domains: response };
     Ok((StatusCode::OK, Json(response)).into_response())
 }
 

@@ -18,7 +18,7 @@ from adapters import registry  # noqa: E402
 from datasets.gen_dataset import generate  # noqa: E402
 from lib import docker  # noqa: E402
 
-ZONE = "bench.example."
+ZONE_NAME = "bench.example."
 RECORDS = 10_000
 AXFRS = 8
 
@@ -44,16 +44,16 @@ async def create_transfer_key(adapter, zone_name: str) -> str:
             raise RuntimeError(f"creating the transfer key failed: {response.status} {await response.text()}")
         created = await response.json()
 
-    key = created["tsig_key"]
+    tsig_key = created["tsig_key"]
 
-    return f"{key['algorithm']}:{key['name']}:{created['secret']}"
+    return f"{tsig_key['algorithm']}:{tsig_key['name']}:{created['secret']}"
 
 
 def axfr_from_bind9(cid: str, transfer_key: str) -> tuple[float | None, int]:
     """Run dig AXFR inside the bind9 container; return (query_ms, record_lines)."""
     result = subprocess.run(
         ["docker", "exec", cid, "dig", "@bindizr", "-p", "53", "-y", transfer_key,
-         ZONE.rstrip("."), "AXFR", "+tcp", "+time=60"],
+         ZONE_NAME.rstrip("."), "AXFR", "+tcp", "+time=60"],
         capture_output=True, text=True, timeout=120,
     )
     ms = None
@@ -79,12 +79,12 @@ async def run_variant(transfer_cache: bool) -> dict:
         print(f"[transfer_cache={label}] setup...", flush=True)
 
         await adapter.setup()
-        await adapter.create_zone(ZONE)
-        transfer_key = await create_transfer_key(adapter, ZONE)
+        await adapter.create_zone(ZONE_NAME)
+        transfer_key = await create_transfer_key(adapter, ZONE_NAME)
 
         print(f"[transfer_cache={label}] importing {RECORDS} records...", flush=True)
 
-        await adapter.import_records(ZONE, generate(RECORDS, 1337, ZONE))
+        await adapter.import_records(ZONE_NAME, generate(RECORDS, 1337, ZONE_NAME))
         if adapter.bulk_errors:
             raise RuntimeError(f"importing the cache workload failed for {adapter.bulk_errors} records")
 

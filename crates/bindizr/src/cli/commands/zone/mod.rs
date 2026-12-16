@@ -341,7 +341,7 @@ impl From<ImportMode> for types::ImportMode {
 pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliError> {
     match subcommand {
         ZoneCommand::Create {
-            name,
+            name: zone_name,
             mname,
             rname,
             default_ttl,
@@ -358,7 +358,7 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
         } => {
             let response = client::send_command::<WriteZoneResponse>(DaemonCommand::CreateZone(
                 CreateZoneRequest {
-                    name,
+                    name: zone_name,
                     mname,
                     rname,
                     default_ttl,
@@ -379,7 +379,7 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
             })?;
         }
         ZoneCommand::List {
-            name,
+            name: zone_name,
             mname,
             rname,
             default_ttl,
@@ -401,7 +401,7 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
         } => {
             let response = client::send_command::<PaginatedResponse<ZoneResponse>>(
                 DaemonCommand::ListZones(ZoneFilter {
-                    name,
+                    name: zone_name,
                     // The HTTP API keeps an id filter; the CLI keys zones by name,
                     // which is UNIQUE, so it never sends one.
                     id: None,
@@ -427,16 +427,21 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
             .await?;
             output::print_page(&response.data, output, |zone| ZoneRow::from(zone))?;
         }
-        ZoneCommand::Get { name, output } => {
-            let response =
-                client::send_command::<SingleZoneResponse>(DaemonCommand::GetZone { name }).await?;
+        ZoneCommand::Get {
+            name: zone_name,
+            output,
+        } => {
+            let response = client::send_command::<SingleZoneResponse>(DaemonCommand::GetZone {
+                name: zone_name,
+            })
+            .await?;
             output::print_response(&response.data, output, |response| {
                 vec![ZoneRow::from(&response.zone)]
             })?;
         }
         ZoneCommand::Update {
-            name,
-            new_name,
+            name: zone_name,
+            new_name: new_zone_name,
             mname,
             rname,
             default_ttl,
@@ -452,9 +457,9 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
         } => {
             // `name` looks up the zone; `new_name` renames it.
             let response = client::send_command::<WriteZoneResponse>(DaemonCommand::UpdateZone {
-                zone_name: name,
+                zone_name,
                 request: UpdateZoneRequest {
-                    name: new_name,
+                    name: new_zone_name,
                     mname,
                     rname,
                     default_ttl,
@@ -474,12 +479,12 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
             })?;
         }
         ZoneCommand::Delete {
-            name,
+            name: zone_name,
             dry_run,
             output,
         } => {
             let response = client::send_command::<DeleteZoneResponse>(DaemonCommand::DeleteZone {
-                name,
+                name: zone_name,
                 run: Run::from_dry_run(dry_run),
             })
             .await?;
@@ -494,7 +499,7 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
             name: None,
             from_server,
             zones,
-            from_catalog,
+            from_catalog: catalog_zone_name,
             mode,
             dry_run,
             create,
@@ -518,7 +523,7 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
                 ImportZonesRequest {
                     from_server,
                     zone_names,
-                    from_catalog,
+                    from_catalog: catalog_zone_name,
                     mode: types::ImportMode::from(mode).as_str().to_string(),
                     dry_run,
                     create,
@@ -555,7 +560,7 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
             }
         }
         ZoneCommand::Import {
-            name: Some(name),
+            name: Some(zone_name),
             file,
             from_server,
             mode,
@@ -567,7 +572,7 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
             let content = file.map(|file| commands::read_input(&file)).transpose()?;
 
             let response = client::send_command::<ImportZoneResponse>(DaemonCommand::ImportZone {
-                zone_name: name,
+                zone_name,
                 request: ImportZoneRequest {
                     content,
                     from_server,
@@ -605,21 +610,26 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
             }
         }
         ZoneCommand::Export {
-            name,
+            name: zone_name,
             include_dnssec,
         } => {
             let response =
                 client::send_command::<ExportZoneFileResponse>(DaemonCommand::ExportZone {
-                    name,
+                    name: zone_name,
                     view: ZoneView::from_include_dnssec(include_dnssec),
                 })
                 .await?;
             out!("{}", response.data.zone_file);
         }
-        ZoneCommand::Status { name, output } => {
+        ZoneCommand::Status {
+            name: zone_name,
+            output,
+        } => {
             let response =
-                client::send_command::<ZoneStatusResponse>(DaemonCommand::GetZoneStatus { name })
-                    .await?;
+                client::send_command::<ZoneStatusResponse>(DaemonCommand::GetZoneStatus {
+                    name: zone_name,
+                })
+                .await?;
             let status = &response.data;
 
             if output == OutputFormat::Table {

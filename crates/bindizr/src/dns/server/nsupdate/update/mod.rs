@@ -90,7 +90,7 @@ pub(crate) async fn apply_update(
             zone_class: request.zone_class,
             prerequisites: &request.prerequisites,
             updates: &request.updates,
-            message: query_data,
+            query_data,
         };
 
         Ok(nsupdate::apply(cx, &caller, update).await?)

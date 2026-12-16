@@ -84,7 +84,7 @@ pub async fn create(
             &mut tx,
             ActivityOperation::SecondaryCreate,
             ActivityResult::Changed,
-            activity::named_target(&secondary.name),
+            activity::build_named_target(&secondary.name),
             Some(format!(
                 "address {}, notify_tsig_key_name {}",
                 secondary.address,

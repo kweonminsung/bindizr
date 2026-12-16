@@ -526,11 +526,15 @@ async fn notify_skips_disabled_zones() {
     }
 
     assert!(
-        announced.iter().any(|name| name == "catalog.bindizr"),
+        announced
+            .iter()
+            .any(|announced_zone_name| announced_zone_name == "catalog.bindizr"),
         "the catalog did not announce the departing zone: {announced:?}"
     );
     assert!(
-        !announced.iter().any(|name| name == zone_name),
+        !announced
+            .iter()
+            .any(|announced_zone_name| announced_zone_name == zone_name),
         "a disabled zone was announced: {announced:?}"
     );
 

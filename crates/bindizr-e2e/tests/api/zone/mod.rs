@@ -391,7 +391,7 @@ async fn apex_rows_render_and_update_through_their_presentation_name() {
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    let names: Vec<&str> = body["records"]
+    let record_names: Vec<&str> = body["records"]
         .as_array()
         .unwrap()
         .iter()
@@ -399,13 +399,13 @@ async fn apex_rows_render_and_update_through_their_presentation_name() {
         .collect();
 
     assert_eq!(
-        names,
+        record_names,
         [format!("{zone_name}.")],
         "apex row did not render as the zone's absolute name"
     );
 
     let records = app.list_records(zone_name).await;
-    let ns = records
+    let ns_record = records
         .iter()
         .find(|record| record["type"] == "NS")
         .unwrap();
@@ -414,11 +414,11 @@ async fn apex_rows_render_and_update_through_their_presentation_name() {
         let (status, body) = app
             .send_request(
                 Method::PUT,
-                &format!("/records/{}", ns["id"].as_i64().unwrap()),
+                &format!("/records/{}", ns_record["id"].as_i64().unwrap()),
                 Some(json!({
                     "name": spelling,
                     "type": "NS",
-                    "value": ns["value"],
+                    "value": ns_record["value"],
                     "ttl": 1200
                 })),
             )
@@ -600,9 +600,9 @@ async fn zone_listing_sorts_and_filters_on_more_than_the_name() {
     assert!(listed(&app, "dnssec_enabled=true").await.is_empty());
     assert_eq!(listed(&app, "dnssec_enabled=false").await.len(), 3);
 
-    let first_zone = &zone_names[0];
+    let first_zone_name = &zone_names[0];
     let (status, body) = app
-        .send_request(Method::GET, &zone_path(first_zone), None)
+        .send_request(Method::GET, &zone_path(first_zone_name), None)
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let first_created_at = body["zone"]["created_at"]
@@ -610,13 +610,20 @@ async fn zone_listing_sorts_and_filters_on_more_than_the_name() {
         .unwrap()
         .replace('+', "%2B");
     assert_eq!(
-        listed(&app, &format!("name={first_zone}&since={first_created_at}")).await,
-        std::slice::from_ref(first_zone)
+        listed(
+            &app,
+            &format!("name={first_zone_name}&since={first_created_at}")
+        )
+        .await,
+        std::slice::from_ref(first_zone_name)
     );
     assert!(
-        listed(&app, &format!("name={first_zone}&until={first_created_at}"))
-            .await
-            .is_empty()
+        listed(
+            &app,
+            &format!("name={first_zone_name}&until={first_created_at}")
+        )
+        .await
+        .is_empty()
     );
 
     let (status, body) = app
@@ -1004,14 +1011,14 @@ async fn disabled_zone_remains_editable_and_leaves_dns_plane() {
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    let names: Vec<&str> = body["items"]
+    let zone_names: Vec<&str> = body["items"]
         .as_array()
         .unwrap()
         .iter()
         .map(|zone| zone["name"].as_str().unwrap())
         .collect();
 
-    assert_eq!(names, [zone_name], "{body}");
+    assert_eq!(zone_names, [zone_name], "{body}");
 
     let (status, body) = app
         .send_request(
@@ -1053,11 +1060,11 @@ async fn zone_preserves_last_apex_ns_while_enabled() {
     let records = app.list_records(zone_name).await;
 
     assert_eq!(records.len(), 1, "{records:?}");
-    let ns = &records[0];
+    let ns_record = &records[0];
 
-    assert_eq!(ns["type"], "NS");
+    assert_eq!(ns_record["type"], "NS");
     assert_eq!(
-        ns["value"].as_str().unwrap().trim_end_matches('.'),
+        ns_record["value"].as_str().unwrap().trim_end_matches('.'),
         format!("ns1.{zone_name}")
     );
 
@@ -1067,7 +1074,7 @@ async fn zone_preserves_last_apex_ns_while_enabled() {
     let (status, body) = app
         .send_request(
             Method::DELETE,
-            &format!("/records/{}", ns["id"].as_i64().unwrap()),
+            &format!("/records/{}", ns_record["id"].as_i64().unwrap()),
             None,
         )
         .await;
@@ -1075,7 +1082,10 @@ async fn zone_preserves_last_apex_ns_while_enabled() {
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
 
     for path in [
-        format!("/records/{}?dry_run=true", ns["id"].as_i64().unwrap()),
+        format!(
+            "/records/{}?dry_run=true",
+            ns_record["id"].as_i64().unwrap()
+        ),
         format!("/records?zone_name={zone_name}&name=@&type=NS"),
     ] {
         let (status, body) = app.send_request(Method::DELETE, &path, None).await;
@@ -1339,8 +1349,8 @@ async fn root_primary_name_round_trips_through_management_and_dns() {
         question
             .push((dns::parse_name(&zone_name).unwrap(), rtype))
             .unwrap();
-        let query = question.finish();
-        let response = dns::exchange_tcp(app.dns_port(), &query).unwrap();
+        let query_data = question.finish();
+        let response = dns::exchange_tcp(app.dns_port(), &query_data).unwrap();
         let response = Message::from_octets(response).unwrap();
         let soa = response
             .answer()
@@ -1353,7 +1363,7 @@ async fn root_primary_name_round_trips_through_management_and_dns() {
         assert!(soa.data().mname().is_root());
 
         if rtype == Rtype::AXFR {
-            let ns = response
+            let ns_record = response
                 .answer()
                 .unwrap()
                 .map(Result::unwrap)
@@ -1361,7 +1371,8 @@ async fn root_primary_name_round_trips_through_management_and_dns() {
                 .unwrap();
 
             assert_eq!(
-                ns.to_record::<UnknownRecordData<_>>()
+                ns_record
+                    .to_record::<UnknownRecordData<_>>()
                     .unwrap()
                     .unwrap()
                     .data()

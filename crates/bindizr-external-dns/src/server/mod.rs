@@ -36,7 +36,7 @@ pub(crate) struct AppState {
 }
 
 /// Build the webhook router served on the (localhost) provider listener.
-pub(crate) fn webhook_router(state: Arc<AppState>) -> Router {
+pub(crate) fn build_webhook_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/", routing::get(handle_negotiate))
         .route("/records", routing::get(list_records))
@@ -51,7 +51,7 @@ pub(crate) fn webhook_router(state: Arc<AppState>) -> Router {
 }
 
 /// Build the health/metrics router served on the exposed listener.
-pub(crate) fn health_router(state: Arc<AppState>) -> Router {
+pub(crate) fn build_health_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/healthz", routing::get(handle_health))
         .route("/metrics", routing::get(handle_metrics))

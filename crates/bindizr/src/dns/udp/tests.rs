@@ -190,10 +190,10 @@ async fn udp_send_enforces_the_response_budget() {
             .unwrap(),
         512
     );
-    let mut response = [0; 1024];
+    let mut buffer = [0; 1024];
 
     assert_eq!(
-        time::timeout(Duration::from_secs(1), client.recv(&mut response))
+        time::timeout(Duration::from_secs(1), client.recv(&mut buffer))
             .await
             .unwrap()
             .unwrap(),

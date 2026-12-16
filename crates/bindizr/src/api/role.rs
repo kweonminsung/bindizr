@@ -20,7 +20,7 @@ use crate::api::params::{NameIdParams, NameParams};
 use crate::api::query::DEFAULT_PAGE_LIMIT;
 
 /// Build the role API routes.
-pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+pub(crate) fn build_router() -> OpenApiRouter<Arc<Context>> {
     OpenApiRouter::default()
         .routes(routes!(list_roles, create_role))
         .routes(routes!(get_role, delete_role))

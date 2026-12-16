@@ -383,7 +383,7 @@ fn test_record(
 /// Verify that `add` keeps one DNAME per name and none beside a delegation
 /// (RFC 6672, Section 2.4), while the apex and other data stay allowed.
 #[test]
-fn add_enforces_the_dname_rules() {
+fn add_rejects_duplicate_dname_and_delegation_conflicts() {
     let dname_at_sub = [test_record(
         1,
         "sub",

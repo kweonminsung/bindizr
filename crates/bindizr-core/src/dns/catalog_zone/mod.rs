@@ -118,15 +118,15 @@ pub fn extract_member_zones(
                 version = Some(record.rdata.as_bytes());
             }
             Rtype::PTR if labels.len() == 2 && labels[1] == MEMBER_SUBTREE.as_bytes() => {
-                let target = WireName::from_octets(record.rdata.as_bytes().to_vec())
+                let zone_name = WireName::from_octets(record.rdata.as_bytes().to_vec())
                     .map_err(|source| ExtractMemberZonesError::MemberRdata {
                         name: record.name.clone(),
                         source,
                     })?
                     .to_string();
-                let member_zone_name = ZoneName::parse(&target).map_err(|source| {
+                let member_zone_name = ZoneName::parse(&zone_name).map_err(|source| {
                     ExtractMemberZonesError::MemberName {
-                        name: target,
+                        name: zone_name,
                         source,
                     }
                 })?;

@@ -141,7 +141,7 @@ async fn zone_import_dry_run_shows_the_diff() {
     let listed: Value = serde_json::from_str(&listed).unwrap();
 
     // Only the apex NS seeded at creation exists.
-    let names: Vec<&str> = listed["items"]
+    let record_names: Vec<&str> = listed["items"]
         .as_array()
         .unwrap()
         .iter()
@@ -149,7 +149,7 @@ async fn zone_import_dry_run_shows_the_diff() {
         .map(|record| record["name"].as_str().unwrap())
         .collect();
 
-    assert!(names.is_empty(), "records were: {names:?}");
+    assert!(record_names.is_empty(), "records were: {record_names:?}");
 }
 
 /// Verify that zone import from server round-trips over AXFR.
@@ -253,7 +253,7 @@ async fn zone_import_pulls_several_zones_from_one_server() {
 
     // From a list: both zones replace themselves; the third exists nowhere,
     // which fails that zone alone and the exit code.
-    let zones = format!(
+    let zone_names_text = format!(
         "# zones to move\n{first_zone_name}\n\n{second_zone_name}\n{missing_zone_name}\n{first_zone_name}\n"
     );
     let args = [
@@ -267,7 +267,7 @@ async fn zone_import_pulls_several_zones_from_one_server() {
         "replace",
     ];
 
-    let failed = app.run_cli(&args, Some(&zones)).await;
+    let failed = app.run_cli(&args, Some(&zone_names_text)).await;
 
     assert!(!failed.status.success(), "a failed zone must exit non-zero");
     let stdout = String::from_utf8_lossy(&failed.stdout);
@@ -344,7 +344,7 @@ async fn zone_import_pulls_several_zones_from_one_server() {
         )
         .await;
     let imported: Value = serde_json::from_str(&imported).unwrap();
-    let names: Vec<&str> = imported["zones"]
+    let zone_names: Vec<&str> = imported["zones"]
         .as_array()
         .unwrap()
         .iter()
@@ -352,7 +352,7 @@ async fn zone_import_pulls_several_zones_from_one_server() {
         .collect();
 
     assert_eq!(
-        names,
+        zone_names,
         [first_zone_name.as_str(), second_zone_name.as_str()],
         "{imported}"
     );
@@ -362,7 +362,7 @@ async fn zone_import_pulls_several_zones_from_one_server() {
 
     // A list or a catalog needs the server, and excludes the single form.
     let refused = app
-        .run_cli(&["zone", "import", "--zones", "-"], Some(&zones))
+        .run_cli(&["zone", "import", "--zones", "-"], Some(&zone_names_text))
         .await;
 
     assert!(!refused.status.success());
@@ -377,6 +377,6 @@ async fn zone_import_pulls_several_zones_from_one_server() {
         "-",
     ];
 
-    let refused = app.run_cli(&args, Some(&zones)).await;
+    let refused = app.run_cli(&args, Some(&zone_names_text)).await;
     crate::common::assert_cli_failure_contains(&args, &refused, "cannot be used with");
 }

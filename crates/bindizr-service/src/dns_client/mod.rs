@@ -105,14 +105,14 @@ impl std::error::Error for SharedResolveAddressError {
 pub(crate) async fn exchange_with_tcp_fallback(
     server_addr: SocketAddr,
     timeout: Duration,
-    request: &[u8],
+    query_data: &[u8],
     what: &'static str,
 ) -> Result<Vec<u8>, ExchangeMessageError> {
-    let (received, response) = exchange_over_udp(server_addr, timeout, request, what).await?;
+    let (received, response) = exchange_over_udp(server_addr, timeout, query_data, what).await?;
     if !query::is_truncated(&response[..received]) {
         return Ok(response[..received].to_vec());
     }
-    exchange_over_tcp(server_addr, timeout, request, what).await
+    exchange_over_tcp(server_addr, timeout, query_data, what).await
 }
 
 /// Send one DNS message over TCP, length-prefixed (RFC 1035, Section
@@ -120,10 +120,10 @@ pub(crate) async fn exchange_with_tcp_fallback(
 pub(crate) async fn exchange_over_tcp(
     server_addr: SocketAddr,
     timeout: Duration,
-    request: &[u8],
+    query_data: &[u8],
     what: &'static str,
 ) -> Result<Vec<u8>, ExchangeMessageError> {
-    let frame = message::encode_tcp_message(request)?;
+    let frame = message::encode_tcp_message(query_data)?;
 
     let exchange = async {
         let mut stream = TcpStream::connect(server_addr).await?;
@@ -150,10 +150,10 @@ pub(crate) async fn read_tcp_message(stream: &mut TcpStream) -> io::Result<Vec<u
 pub(crate) async fn exchange_over_udp(
     server_addr: SocketAddr,
     timeout: Duration,
-    request: &[u8],
+    query_data: &[u8],
     what: &'static str,
 ) -> Result<(usize, [u8; UDP_RESPONSE_BUFFER_LEN]), ExchangeMessageError> {
-    let limit = QueryMetadata::parse(request, Keepalive::None)?.response_limit();
+    let limit = QueryMetadata::parse(query_data, Keepalive::None)?.response_limit();
     let bind_addr = if server_addr.is_ipv4() {
         "0.0.0.0:0"
     } else {
@@ -163,31 +163,31 @@ pub(crate) async fn exchange_over_udp(
     let socket = UdpSocket::bind(bind_addr).await?;
     socket.connect(server_addr).await?;
 
-    let sent = time::timeout(timeout, socket.send(request))
+    let sent = time::timeout(timeout, socket.send(query_data))
         .await
         .map_err(|source| ExchangeMessageError::SendTimedOut {
             what,
             source: Some(source),
         })??;
 
-    if sent != request.len() {
+    if sent != query_data.len() {
         return Err(ExchangeMessageError::IncompleteSend {
             what,
             addr: server_addr,
             sent,
-            len: request.len(),
+            len: query_data.len(),
         });
     }
 
-    let mut response = [0; UDP_RESPONSE_BUFFER_LEN];
+    let mut buffer = [0; UDP_RESPONSE_BUFFER_LEN];
 
     let receive = async {
         loop {
-            let received = socket.recv(&mut response[..=limit.max_len()]).await?;
+            let received = socket.recv(&mut buffer[..=limit.max_len()]).await?;
 
             // Ignore unmatched datagrams without extending the exchange's deadline.
             if limit.validate_len(received).is_ok()
-                && query::matches_response_to_request(request, &response[..received])
+                && query::matches_response_to_request(query_data, &buffer[..received])
             {
                 return Ok::<_, io::Error>(received);
             }
@@ -201,7 +201,7 @@ pub(crate) async fn exchange_over_udp(
         }
     })??;
 
-    Ok((received, response))
+    Ok((received, buffer))
 }
 
 /// Resolve a comma-separated `host[:port]` list into per-entry results: the

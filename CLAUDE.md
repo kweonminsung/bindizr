@@ -144,7 +144,7 @@ Name modules for the responsibility they own (`sqlite::path`, benchmark `dig`
 and `docker`), not `utils` or `helpers`.
 
 Use modules as namespaces, not unit structs with associated functions
-(`zone::create`, not `ZoneService::create`; `api::zone::routes`, not `ZoneApi`).
+(`zone::create`, not `ZoneService::create`; `api::zone::build_router`, not `ZoneApi`).
 A struct represents a value or invariant (`C-METHOD`). Entity modules split by
 verb re-export functions flat from `mod.rs`, so callers and siblings alike call
 `zone::create` / `zone::lookup_by_name`, never `Self::` for module operations.

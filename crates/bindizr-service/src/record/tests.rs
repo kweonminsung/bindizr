@@ -15,7 +15,7 @@ use crate::types::{
 use crate::{Context, role, token, zone};
 
 /// Build isolated service state over SQLite without background workers.
-async fn context() -> Context {
+async fn create_context() -> Context {
     let mut config: Config = serde_json::from_str("{}").unwrap();
     config.database.sqlite.file_path = "sqlite::memory:".to_string();
     let db = Db::connect(&config.database).await.unwrap();
@@ -48,7 +48,7 @@ async fn grant(cx: &Context, actions: &[&str]) -> RoleGrantResponse {
 }
 
 /// Create a managed zone and a credential with read, create and update access.
-async fn credential(cx: &Context) -> String {
+async fn create_credential(cx: &Context) -> String {
     let admin_caller = Caller::socket();
     zone::create(
         cx,
@@ -102,8 +102,8 @@ async fn credential(cx: &Context) -> String {
 async fn record_write_actions_follow_transactional_grants() {
     for dry_run in [true, false] {
         for granted in [false, true] {
-            let cx = context().await;
-            let secret = credential(&cx).await;
+            let cx = create_context().await;
+            let secret = create_credential(&cx).await;
             let admin_caller = Caller::socket();
             let existing = create(
                 &cx,
@@ -230,8 +230,8 @@ async fn record_write_actions_follow_transactional_grants() {
 #[tokio::test]
 async fn record_writes_reject_revoked_credentials() {
     for dry_run in [true, false] {
-        let cx = context().await;
-        let secret = credential(&cx).await;
+        let cx = create_context().await;
+        let secret = create_credential(&cx).await;
         let admin_caller = Caller::socket();
         let existing = create(
             &cx,

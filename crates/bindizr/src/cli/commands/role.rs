@@ -195,7 +195,7 @@ pub(crate) async fn handle_command(subcommand: RoleCommand) -> Result<(), CliErr
         }
         RoleCommand::Grant {
             name,
-            zone,
+            zone: zone_name,
             actions,
             pattern,
             types,
@@ -205,7 +205,7 @@ pub(crate) async fn handle_command(subcommand: RoleCommand) -> Result<(), CliErr
                 client::send_command::<SingleRoleGrantResponse>(DaemonCommand::CreateRoleGrant {
                     role_name: name,
                     request: CreateRoleGrantRequest {
-                        zone_name: zone,
+                        zone_name,
                         actions,
                         record_name_pattern: pattern,
                         record_types: types,

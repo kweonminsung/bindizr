@@ -157,16 +157,16 @@ class TechnitiumAdapter(DnsAdapter):
                                absent_messages=(f"No such zone was found for: {fqdn}",))
         if data is None:
             return False
-        return any(self._matches_record(record, found) for found in data["response"]["records"])
+        return any(self._matches_record(record, found_record) for found_record in data["response"]["records"])
 
-    def _matches_record(self, record: dict, found: dict) -> bool:
+    def _matches_record(self, record: dict, found_record: dict) -> bool:
         """Compare record data without depending on a domain or IP's spelling."""
         record_type = record["type"]
-        if (found["name"].rstrip(".").lower() != record["fqdn"].rstrip(".").lower()
-                or found["type"].upper() != record_type):
+        if (found_record["name"].rstrip(".").lower() != record["fqdn"].rstrip(".").lower()
+                or found_record["type"].upper() != record_type):
             return False
 
-        data = found["rData"]
+        data = found_record["rData"]
         expected = self._build_record_params(record)
         if record_type in ("A", "AAAA"):
             return ip_address(data["ipAddress"]) == ip_address(expected["ipAddress"])

@@ -48,7 +48,7 @@ pub async fn check(
         };
 
     let target = SecondaryTarget::resolve(secondary, timeout).await;
-    let (addresses, resolve_error) = match &target.addresses {
+    let (addresses, resolve_error) = match &target.addrs {
         Ok(addrs) => (addrs.iter().map(ToString::to_string).collect(), None),
         Err(error) => (Vec::new(), Some(error.to_string())),
     };

@@ -46,7 +46,7 @@ async fn update_last_used_at_skips_a_held_writer() {
     .await
     .unwrap();
 
-    let mut writer = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
+    let mut writer_tx = pool.begin_with("BEGIN IMMEDIATE").await.unwrap();
     let started = Instant::now();
 
     assert!(
@@ -56,8 +56,11 @@ async fn update_last_used_at_skips_a_held_writer() {
     );
     assert!(started.elapsed() < Duration::from_secs(5));
 
-    sqlx::query("SELECT 1").execute(&mut *writer).await.unwrap();
-    writer.rollback().await.unwrap();
+    sqlx::query("SELECT 1")
+        .execute(&mut *writer_tx)
+        .await
+        .unwrap();
+    writer_tx.rollback().await.unwrap();
 
     assert!(
         update_last_used_at(&pool, ApiTokenId::from(1), Utc::now())

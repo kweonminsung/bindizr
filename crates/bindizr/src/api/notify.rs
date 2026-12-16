@@ -16,7 +16,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{Query, RequestCaller};
 
 /// Build the notify API routes.
-pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+pub(crate) fn build_router() -> OpenApiRouter<Arc<Context>> {
     OpenApiRouter::default().routes(routes!(send_notify))
 }
 

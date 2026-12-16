@@ -9,7 +9,7 @@ from adapters.nsupdate import NsupdateAdapter
 from lib import docker
 
 HERE = Path(__file__).resolve().parent
-ZONE = "bench.example"
+ZONE_NAME = "bench.example"
 SERVER = "127.0.0.1"
 
 
@@ -23,7 +23,7 @@ class Bind9NsupdateAdapter(NsupdateAdapter):
         """Initialize the adapter with its benchmark configuration and project."""
         compose = docker.Compose(HERE / "compose.yml", project)
         dns_port = compose.configure_host_port("NSUPDATE_DNS_HOST_PORT", 15356)
-        super().__init__(config, project, Endpoint(SERVER, dns_port), ZONE)
+        super().__init__(config, project, Endpoint(SERVER, dns_port), ZONE_NAME)
         self.compose = compose
 
     async def setup(self) -> None:

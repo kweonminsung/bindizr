@@ -67,7 +67,7 @@ pub(crate) fn join_changes(changes: impl IntoIterator<Item = Option<String>>) ->
 }
 
 /// Identify one named administrative target.
-pub(crate) fn named_target(name: &str) -> ActivityTarget {
+pub(crate) fn build_named_target(name: &str) -> ActivityTarget {
     ActivityTarget {
         name: Some(name.to_string()),
         ..Default::default()

@@ -175,7 +175,7 @@ async fn record_supports_create_read_and_delete() {
     let record = listed
         .get("items")
         .and_then(Value::as_array)
-        .and_then(|listed| listed.iter().find(|record| record["type"] == "A"))
+        .and_then(|records| records.iter().find(|record| record["type"] == "A"))
         .expect("CLI did not return the created record");
 
     assert_eq!(record["name"], format!("www.{zone_name}."));
@@ -229,7 +229,7 @@ async fn record_update_changes_only_passed_fields() {
     let listed: Value = serde_json::from_str(&listed).expect("CLI did not return valid JSON");
     let record_id = listed["items"]
         .as_array()
-        .and_then(|listed| listed.iter().find(|record| record["type"] == "A"))
+        .and_then(|records| records.iter().find(|record| record["type"] == "A"))
         .and_then(|record| record["id"].as_i64())
         .expect("created record did not contain an ID")
         .to_string();
@@ -288,7 +288,7 @@ async fn record_update_retype_clears_incompatible_priority() {
     let listed: Value = serde_json::from_str(&listed).expect("CLI did not return valid JSON");
     let record_id = listed["items"]
         .as_array()
-        .and_then(|listed| listed.iter().find(|record| record["type"] == "MX"))
+        .and_then(|records| records.iter().find(|record| record["type"] == "MX"))
         .and_then(|record| record["id"].as_i64())
         .expect("created MX record did not contain an ID")
         .to_string();
@@ -416,15 +416,15 @@ async fn record_delete_by_name_narrows_by_type() {
         .run_cli_success(&["record", "list", &zone_name, "--output", "json"], None)
         .await;
     let listed: Value = serde_json::from_str(&listed).expect("record list did not print JSON");
-    let types: Vec<&str> = listed["items"]
+    let record_types: Vec<&str> = listed["items"]
         .as_array()
         .expect("items")
         .iter()
         .map(|record| record["type"].as_str().expect("type"))
         .collect();
 
-    assert!(types.contains(&"TXT"), "{types:?}");
-    assert!(!types.contains(&"A"), "{types:?}");
+    assert!(record_types.contains(&"TXT"), "{record_types:?}");
+    assert!(!record_types.contains(&"A"), "{record_types:?}");
 
     let owner_name = format!("www.{zone_name}.");
     for port in app.dns_secondary_ports() {
@@ -517,7 +517,7 @@ async fn record_get_by_name_lists_every_record_at_the_name() {
     // A name holds a record per type, so the name form answers with all of
     // them rather than failing the way a single-record lookup would.
     let absolute_name = format!("WWW.{zone_name}.");
-    for (owner_name, expected_types) in [
+    for (owner_name, expected_record_types) in [
         ("www", &["A", "TXT"][..]),
         (absolute_name.as_str(), &["A", "TXT"][..]),
         ("@", &["NS"][..]),
@@ -530,15 +530,18 @@ async fn record_get_by_name_lists_every_record_at_the_name() {
             .await;
         let response: Value =
             serde_json::from_str(&response).expect("record get did not print JSON");
-        let mut types: Vec<&str> = response["items"]
+        let mut record_types: Vec<&str> = response["items"]
             .as_array()
             .expect("record get items")
             .iter()
             .map(|record| record["type"].as_str().expect("record type"))
             .collect();
-        types.sort_unstable();
+        record_types.sort_unstable();
 
-        assert_eq!(types, expected_types, "{owner_name}: {response}");
+        assert_eq!(
+            record_types, expected_record_types,
+            "{owner_name}: {response}"
+        );
     }
 
     for owner_name in ["", " ", "a..b", "outside.example."] {
@@ -803,7 +806,7 @@ async fn record_update_rejects_retype_without_value() {
     let listed: Value = serde_json::from_str(&listed).expect("CLI did not return valid JSON");
     let record_id = listed["items"]
         .as_array()
-        .and_then(|listed| listed.iter().find(|record| record["type"] == "A"))
+        .and_then(|records| records.iter().find(|record| record["type"] == "A"))
         .and_then(|record| record["id"].as_i64())
         .expect("created A record did not contain an ID")
         .to_string();

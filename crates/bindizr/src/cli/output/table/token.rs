@@ -63,10 +63,10 @@ impl From<&ApiTokenResponse> for ApiTokenRow {
 
 impl From<&CreateApiTokenResponse> for ApiTokenRow {
     /// Build a CLI table row from the newly created token.
-    fn from(created: &CreateApiTokenResponse) -> Self {
+    fn from(response: &CreateApiTokenResponse) -> Self {
         Self {
-            secret: created.secret.clone(),
-            ..Self::from(&created.token)
+            secret: response.secret.clone(),
+            ..Self::from(&response.token)
         }
     }
 }

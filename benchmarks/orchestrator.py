@@ -18,11 +18,11 @@ import traceback
 
 from adapters import registry
 from lib import docker
-from lib import env as envmod
+from lib import env
 from lib import report, settings
 from lib.resources import load_sampler
 
-ZONE = "bench.example."
+ZONE_NAME = "bench.example."
 
 RUNNERS = {
     "b01_crud_tps": "runners.b01_crud_tps",
@@ -54,7 +54,7 @@ async def run_one(bench: str, system: str, config: dict) -> list[dict]:
     """Set up one system, run its selected workload, and collect the result."""
     label = settings.system_label(config, system)
     print(f"\n=== {bench} :: {label} ({system}) ===", flush=True)
-    context = {"zone": ZONE, "label": label, "system": system, "project": docker.project_name(system)}
+    context = {"zone": ZONE_NAME, "label": label, "system": system, "project": docker.project_name(system)}
     adapter = None
     rows: list[dict] = []
     phase = "setup"
@@ -143,7 +143,7 @@ async def main_async(args) -> None:
                     rows.extend(await run_one(bench, system, config))
 
         print("\n=== building report ===")
-        environment = envmod.collect(config)
+        environment = env.collect(config)
         for bench, rows in results.items():
             report.replace_results(results_dir, bench, rows)
         report.write_report(results_dir, environment, config)

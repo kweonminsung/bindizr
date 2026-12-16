@@ -865,7 +865,7 @@ fn is_catalog_zone_matches_the_configured_name_ignoring_case() {
 /// Verify that equivalent DNS escapes match without in-label dots being confused with boundaries.
 #[test]
 fn is_catalog_zone_compares_decoded_labels() {
-    for (configured, question, other) in [
+    for (catalog_zone_name, question_zone_name, other_zone_name) in [
         (
             r"cat\046alog.example",
             r"CAT\.ALOG.EXAMPLE",
@@ -883,12 +883,18 @@ fn is_catalog_zone_compares_decoded_labels() {
         ),
     ] {
         let dns = DnsConfig {
-            catalog_zone_name: ZoneName::parse(configured).unwrap(),
+            catalog_zone_name: ZoneName::parse(catalog_zone_name).unwrap(),
             ..Default::default()
         };
 
-        assert!(dns.is_catalog_zone(question), "{configured} != {question}");
-        assert!(!dns.is_catalog_zone(other), "{configured} == {other}");
+        assert!(
+            dns.is_catalog_zone(question_zone_name),
+            "{catalog_zone_name} != {question_zone_name}"
+        );
+        assert!(
+            !dns.is_catalog_zone(other_zone_name),
+            "{catalog_zone_name} == {other_zone_name}"
+        );
         assert!(!dns.is_catalog_zone("."));
         assert!(!dns.is_catalog_zone(r"bad\"));
     }
@@ -937,7 +943,7 @@ fn from_toml_checks_catalog_member_owner_lengths_after_overrides() {
         }
     }
 
-    let escaped = format!(
+    let escaped_zone_name = format!(
         "{}.{}.{}.{}",
         r"\255".repeat(63),
         "b".repeat(63),
@@ -945,10 +951,10 @@ fn from_toml_checks_catalog_member_owner_lengths_after_overrides() {
         "d".repeat(22)
     );
 
-    assert!(escaped.len() > 255);
+    assert!(escaped_zone_name.len() > 255);
     assert!(
         Config::from_toml(&TestConfigToml::default().render(), |name| {
-            Ok((name == "BINDIZR_DNS_CATALOG_ZONE_NAME").then(|| escaped.clone()))
+            Ok((name == "BINDIZR_DNS_CATALOG_ZONE_NAME").then(|| escaped_zone_name.clone()))
         })
         .is_ok()
     );

@@ -99,7 +99,7 @@ pub async fn create(
             &mut tx,
             ActivityOperation::DnssecPolicyCreate,
             ActivityResult::Changed,
-            activity::named_target(&policy.name),
+            activity::build_named_target(&policy.name),
             Some(format!(
                 "algorithm {}, denial {}, key_layout {}, signature_validity_days {}, signature_refresh_days {}",
                 policy.algorithm,
@@ -220,7 +220,7 @@ pub async fn update(
             &mut tx,
             ActivityOperation::DnssecPolicyUpdate,
             activity::update_result(detail.as_deref()),
-            activity::named_target(&policy.name),
+            activity::build_named_target(&policy.name),
             detail,
             caller.change_origin(),
         )
@@ -289,7 +289,7 @@ pub async fn delete(
             &mut tx,
             ActivityOperation::DnssecPolicyDelete,
             ActivityResult::Changed,
-            activity::named_target(&policy.name),
+            activity::build_named_target(&policy.name),
             None,
             caller.change_origin(),
         )

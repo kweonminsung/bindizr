@@ -5,7 +5,7 @@ use super::*;
 /// Verify that the daemon acknowledges exactly the one transition it accepted.
 #[tokio::test]
 async fn control_channel_accepts_one_transition() {
-    let (sender, mut receiver) = channel();
+    let (sender, mut receiver) = build_channel();
     let (result, ()) = tokio::join!(sender.send(DaemonControl::Restart), async {
         let request = receiver.recv().await.unwrap();
         assert_eq!(request.accept(), DaemonControl::Restart);
@@ -24,7 +24,7 @@ async fn control_channel_accepts_one_transition() {
 /// Verify that a queued request fails if the daemon stops before accepting it.
 #[tokio::test]
 async fn control_channel_rejects_unaccepted_request_when_receiver_exits() {
-    let (sender, mut receiver) = channel();
+    let (sender, mut receiver) = build_channel();
     let (result, ()) = tokio::join!(sender.send(DaemonControl::Shutdown), async move {
         assert!(receiver.recv().await.is_some());
     });

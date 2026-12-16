@@ -43,12 +43,12 @@ async fn failed_connection_suppresses_queued_responses() {
     writer.shutdown().await.unwrap();
 
     drop(writer);
-    let mut received = Vec::new();
+    let mut buffer = Vec::new();
 
-    time::timeout(Duration::from_secs(1), client.read_to_end(&mut received))
+    time::timeout(Duration::from_secs(1), client.read_to_end(&mut buffer))
         .await
         .unwrap()
         .unwrap();
 
-    assert!(received.is_empty());
+    assert!(buffer.is_empty());
 }

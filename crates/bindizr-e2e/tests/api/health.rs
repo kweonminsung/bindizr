@@ -3,7 +3,7 @@ use std::time::Duration;
 use reqwest::tls::Certificate;
 use reqwest::{Method, StatusCode};
 
-use crate::common::{TestApp, TestAppOptions, loopback_client, loopback_client_builder};
+use crate::common::{TestApp, TestAppOptions, build_loopback_client, loopback_client};
 
 /// Verify that health reports healthy with database available.
 #[tokio::test]
@@ -80,7 +80,7 @@ async fn config_reload_replaces_api_certificate() {
     .await;
 
     let trusting = |cert: &Certificate| {
-        loopback_client_builder()
+        build_loopback_client()
             .add_root_certificate(cert.clone())
             .timeout(Duration::from_secs(5))
             .build()

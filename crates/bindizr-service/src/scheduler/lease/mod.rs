@@ -18,9 +18,9 @@ use crate::{Transaction, transaction};
 pub(crate) async fn find_state_tx(
     tx: &mut Transaction<'_>,
     name: &str,
-    lock: LockLevel,
+    lock_level: LockLevel,
 ) -> Result<Option<(JobState, i64)>, DatabaseError> {
-    let Some(state) = bindizr_db::system::get_by_name_tx(tx, name, lock).await? else {
+    let Some(state) = bindizr_db::system::get_by_name_tx(tx, name, lock_level).await? else {
         return Ok(None);
     };
     Ok(Some((state, bindizr_db::system::now_tx(tx).await?)))

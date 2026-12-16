@@ -56,11 +56,11 @@ pub(crate) async fn create_many_tx(
 
         // MySQL returns the first inserted id; simple multi-row inserts advance
         // by `increment` under every innodb_autoinc_lock_mode.
-        let first = result.last_insert_id() as i32;
+        let first_record_id = result.last_insert_id() as i32;
 
         for (index, record) in chunk_records.iter().enumerate() {
             let mut created_record = record.clone();
-            created_record.id = RecordId::from(first + index as i32 * increment);
+            created_record.id = RecordId::from(first_record_id + index as i32 * increment);
             created_record.created_at = now;
             created_records.push(created_record);
         }

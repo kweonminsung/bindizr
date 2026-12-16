@@ -43,7 +43,7 @@ pub(crate) async fn bump_serial_for_notify(
         activity::save_tx(
             &mut tx,
             ActivityOperation::ZoneNotify,
-            zone::activity_target(&zone.name),
+            zone::build_activity_target(&zone.name),
             caller.change_origin(),
         )
         .await?;

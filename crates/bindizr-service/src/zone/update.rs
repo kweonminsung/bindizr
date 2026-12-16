@@ -214,7 +214,7 @@ pub async fn update(
             &mut tx,
             ActivityOperation::ZoneUpdate,
             result,
-            zone::activity_target(&updated_zone.name),
+            zone::build_activity_target(&updated_zone.name),
             detail,
             caller.change_origin(),
         )

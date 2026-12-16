@@ -22,7 +22,7 @@ use crate::types::{
 use crate::{secondary, sync, transaction, zone};
 
 /// Set up an isolated database and a short timeout for loopback NOTIFY tests.
-async fn context() -> Arc<Context> {
+async fn create_context() -> Arc<Context> {
     let mut config: Config = serde_json::from_str("{}").unwrap();
     config.database.sqlite.file_path = "sqlite::memory:".to_string();
     config.dns.notify.timeout_secs = 1;
@@ -77,7 +77,7 @@ async fn refresh_catalog(cx: &Context) -> CatalogZone {
 /// Verify that targeting a secondary requires the zone of the incident to retry.
 #[tokio::test]
 async fn targeted_notify_requires_a_named_zone() {
-    let cx = context().await;
+    let cx = create_context().await;
     let error = send(
         &cx,
         &Caller::socket(),
@@ -96,7 +96,7 @@ async fn targeted_notify_requires_a_named_zone() {
 /// Verify that targeted NOTIFY saves the selected secondary's reply and preserves the serial.
 #[tokio::test]
 async fn targeted_notify_records_the_selected_secondary_reply() {
-    let cx = context().await;
+    let cx = create_context().await;
     let caller = Caller::socket();
     let zone_name = create_zone(&cx, &caller, "targeted.example.test").await;
     let zone = zone::lookup_by_name(&cx, &zone_name).await.unwrap();
@@ -212,7 +212,7 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
 /// none.
 #[tokio::test]
 async fn notify_reports_only_serials_it_advanced() {
-    let cx = context().await;
+    let cx = create_context().await;
     let caller = Caller::socket();
 
     let empty = send(&cx, &caller, NotifyTarget::ALL, NotifySerial::Bump)
@@ -329,7 +329,7 @@ async fn notify_reports_only_serials_it_advanced() {
 /// Verify that a later missing zone preserves its error and still announces a committed bump.
 #[tokio::test]
 async fn serial_bumps_announce_committed_changes_before_returning_later_failure() {
-    let cx = context().await;
+    let cx = create_context().await;
     let caller = Caller::socket();
     let first_zone_name = create_zone(&cx, &caller, "a.example.test").await;
     let removed_zone_name = create_zone(&cx, &caller, "b.example.test").await;

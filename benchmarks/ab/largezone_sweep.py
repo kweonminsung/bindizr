@@ -15,7 +15,7 @@ from adapters import registry  # noqa: E402
 from datasets.gen_dataset import generate  # noqa: E402
 from lib import docker, loadgen  # noqa: E402
 
-ZONE = "bench.example."
+ZONE_NAME = "bench.example."
 SIZES = [1_000, 20_000, 50_000, 100_000]
 CONCURRENCY = 16
 DURATION = 6.0
@@ -24,15 +24,15 @@ WARMUP = 1.5
 
 async def measure(adapter, prepop: int) -> dict:
     """Measure record creation throughput at one prepopulated zone size."""
-    await adapter.delete_zone(ZONE)
-    await adapter.create_zone(ZONE)
+    await adapter.delete_zone(ZONE_NAME)
+    await adapter.create_zone(ZONE_NAME)
 
     pool = generate(prepop, 1337)
 
     for index, record in enumerate(pool):
         record["name"] = f"pool{index:07d}"
 
-    await adapter.import_records(ZONE, pool)
+    await adapter.import_records(ZONE_NAME, pool)
     if adapter.bulk_errors:
         raise RuntimeError(
             f"prepopulating {prepop} records failed for {adapter.bulk_errors} records")
@@ -43,7 +43,7 @@ async def measure(adapter, prepop: int) -> dict:
         """Create one uniquely named record in the growing zone."""
         record = dict(create_records[seq % len(create_records)])
         record["name"] = f"crt{seq:08d}"
-        await adapter.create_record(ZONE, record)
+        await adapter.create_record(ZONE_NAME, record)
         return True
 
     recorder = await loadgen.run_closed_loop(step, CONCURRENCY, DURATION, WARMUP)

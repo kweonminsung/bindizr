@@ -71,22 +71,25 @@ impl UpdateRecord {
 
     /// Decode the RDATA, resolving names in `message`: for a prerequisite's
     /// comparison and an update record's shape check alike.
-    pub fn to_rdata(&self, message: &[u8]) -> Result<Rdata, ParseUpdateError> {
+    pub fn to_rdata(&self, query_data: &[u8]) -> Result<Rdata, ParseUpdateError> {
         if self.record_type == Rtype::WKS {
             WksRecordValue::from_rdata(&self.rdata)?;
         }
 
         Ok(Rdata::parse_canonical(
             self.record_type,
-            message,
+            query_data,
             self.rdata_start,
             self.rdata.len(),
         )?)
     }
 
     /// Decode SOA fields without applying zone storage policy.
-    pub fn to_soa_value(&self, message: &[u8]) -> Result<SoaRecordValue<String>, ParseUpdateError> {
-        let data = self.parse_rdata(message, "SOA", Soa::parse)?;
+    pub fn to_soa_value(
+        &self,
+        query_data: &[u8],
+    ) -> Result<SoaRecordValue<String>, ParseUpdateError> {
+        let data = self.parse_rdata(query_data, "SOA", Soa::parse)?;
         Ok(SoaRecordValue {
             mname: parser::to_presentation_name(data.mname()),
             rname: parser::to_presentation_name(data.rname()),
@@ -101,7 +104,7 @@ impl UpdateRecord {
     /// Decode an update record's wire data into its typed value.
     fn parse_rdata<'a, T>(
         &self,
-        message: &'a [u8],
+        query_data: &'a [u8],
         record_type: &'static str,
         parse: impl FnOnce(&mut Parser<'a, [u8]>) -> Result<T, ParseError>,
     ) -> Result<T, ParseUpdateError> {
@@ -112,7 +115,7 @@ impl UpdateRecord {
 
         // RDLENGTH bounds the value while compression retains message offsets
         // (RFC 1035, Sections 4.1.3–4.1.4).
-        let mut parser = Parser::from_ref(message);
+        let mut parser = Parser::from_ref(query_data);
         parser
             .advance(self.rdata_start)
             .map_err(|source| invalid(source.into()))?;
@@ -132,7 +135,7 @@ impl UpdateRecord {
     /// UPDATE message: compressed RDATA names refer to offsets within it.
     pub fn to_record_value(
         &self,
-        message: &[u8],
+        query_data: &[u8],
     ) -> Result<(RecordType, String, Option<i32>), ParseUpdateError> {
         match RecordType::try_from(self.record_type)? {
             RecordType::Wks => Ok((
@@ -141,18 +144,18 @@ impl UpdateRecord {
                 None,
             )),
             RecordType::A => {
-                let data = self.parse_rdata(message, "A", A::parse)?;
+                let data = self.parse_rdata(query_data, "A", A::parse)?;
                 Ok((RecordType::A, data.addr().to_string(), None))
             }
             RecordType::Aaaa => {
-                let data = self.parse_rdata(message, "AAAA", Aaaa::parse)?;
+                let data = self.parse_rdata(query_data, "AAAA", Aaaa::parse)?;
                 Ok((RecordType::Aaaa, data.addr().to_string(), None))
             }
             record_type @ (RecordType::Cname
             | RecordType::Dname
             | RecordType::Ns
             | RecordType::Ptr) => {
-                let name = self.parse_rdata(message, record_type.as_str(), ParsedName::parse)?;
+                let name = self.parse_rdata(query_data, record_type.as_str(), ParsedName::parse)?;
                 let value = parser::to_presentation_name(&name);
 
                 Ok((record_type, value, None))
@@ -162,15 +165,15 @@ impl UpdateRecord {
                 Ok((RecordType::Txt, value, None))
             }
             RecordType::Caa => {
-                let data = self.parse_rdata(message, "CAA", Caa::parse)?;
+                let data = self.parse_rdata(query_data, "CAA", Caa::parse)?;
                 Ok((RecordType::Caa, data.to_string(), None))
             }
             RecordType::Ds => {
-                let data = self.parse_rdata(message, "DS", Ds::parse)?;
+                let data = self.parse_rdata(query_data, "DS", Ds::parse)?;
                 Ok((RecordType::Ds, data.to_string(), None))
             }
             RecordType::Naptr => {
-                let data = self.parse_rdata(message, "NAPTR", Naptr::parse)?;
+                let data = self.parse_rdata(query_data, "NAPTR", Naptr::parse)?;
                 let replacement = parser::to_presentation_name(data.replacement());
                 let value = NaptrRecordValue::from_wire(
                     data.order(),
@@ -185,21 +188,21 @@ impl UpdateRecord {
                 Ok((RecordType::Naptr, value, None))
             }
             RecordType::Sshfp => {
-                let data = self.parse_rdata(message, "SSHFP", Sshfp::parse)?;
+                let data = self.parse_rdata(query_data, "SSHFP", Sshfp::parse)?;
                 Ok((RecordType::Sshfp, data.to_string(), None))
             }
             RecordType::Tlsa => {
-                let data = self.parse_rdata(message, "TLSA", Tlsa::parse)?;
+                let data = self.parse_rdata(query_data, "TLSA", Tlsa::parse)?;
                 Ok((RecordType::Tlsa, data.to_string(), None))
             }
             RecordType::Mx => {
-                let data = self.parse_rdata(message, "MX", Mx::parse)?;
+                let data = self.parse_rdata(query_data, "MX", Mx::parse)?;
                 let host = parser::to_presentation_name(data.exchange());
 
                 Ok((RecordType::Mx, host, Some(i32::from(data.preference()))))
             }
             RecordType::Srv => {
-                let data = self.parse_rdata(message, "SRV", Srv::parse)?;
+                let data = self.parse_rdata(query_data, "SRV", Srv::parse)?;
                 let target = parser::to_presentation_name(data.target());
 
                 // Priority lives in its own column, so the value holds the rest.

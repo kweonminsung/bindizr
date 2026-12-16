@@ -99,7 +99,7 @@ async fn zone_versions_support_diff_and_rollback() {
         )
         .await;
     let detail: Value = serde_json::from_str(&detail).unwrap();
-    let a_records: Vec<&str> = detail["records"]
+    let a_record_names: Vec<&str> = detail["records"]
         .as_array()
         .unwrap()
         .iter()
@@ -107,7 +107,7 @@ async fn zone_versions_support_diff_and_rollback() {
         .map(|record| record["name"].as_str().unwrap())
         .collect();
 
-    assert_eq!(a_records, [format!("www.{zone_name}.")]);
+    assert_eq!(a_record_names, [format!("www.{zone_name}.")]);
 
     // Serial 1 -> 2 added the www A record; 2 -> 3 added extra.
     let diff = app
@@ -175,15 +175,15 @@ async fn zone_versions_support_diff_and_rollback() {
         )
         .await;
     let listed: Value = serde_json::from_str(&listed).unwrap();
-    let names: Vec<&str> = listed["items"]
+    let record_names: Vec<&str> = listed["items"]
         .as_array()
         .unwrap()
         .iter()
         .map(|record| record["name"].as_str().unwrap())
         .collect();
 
-    assert_eq!(names.len(), 1);
-    assert!(names[0].starts_with("www."));
+    assert_eq!(record_names.len(), 1);
+    assert!(record_names[0].starts_with("www."));
 
     // Rolling back to the current serial is rejected with a hint.
     let args = ["zone", "version", "rollback", &zone_name, "4"];

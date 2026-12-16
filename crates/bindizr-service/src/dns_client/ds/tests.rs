@@ -82,19 +82,19 @@ pub(crate) fn encode_name(name: &str, buffer: &mut Vec<u8>) {
 
 /// Decode the question's name in presentation form and the offset just past the
 /// question section (the EDNS OPT record follows it in our queries).
-fn decode_question(query: &[u8]) -> (String, usize) {
+fn decode_question(query_data: &[u8]) -> (String, usize) {
     let mut pos = 12;
     let mut labels = Vec::new();
 
     loop {
-        let len = usize::from(query[pos]);
+        let len = usize::from(query_data[pos]);
         pos += 1;
 
         if len == 0 {
             break;
         }
 
-        labels.push(String::from_utf8_lossy(&query[pos..pos + len]).into_owned());
+        labels.push(String::from_utf8_lossy(&query_data[pos..pos + len]).into_owned());
         pos += len;
     }
 
@@ -104,21 +104,21 @@ fn decode_question(query: &[u8]) -> (String, usize) {
 /// Build a response echoing the query ID and question, with QR set and
 /// the supplied flags, RCODE, answers, and authority records.
 fn build_response(
-    query: &[u8],
+    query_data: &[u8],
     flags: u16,
     rcode: u16,
     answers: &[Vec<u8>],
     authority: &[Vec<u8>],
 ) -> Vec<u8> {
-    let (_, question_end) = decode_question(query);
+    let (_, question_end) = decode_question(query_data);
     let mut buffer = Vec::new();
-    buffer.extend_from_slice(&query[0..2]);
+    buffer.extend_from_slice(&query_data[0..2]);
     buffer.extend_from_slice(&(0x8000 | flags | rcode).to_be_bytes());
     buffer.extend_from_slice(&1u16.to_be_bytes());
     buffer.extend_from_slice(&(answers.len() as u16).to_be_bytes());
     buffer.extend_from_slice(&(authority.len() as u16).to_be_bytes());
     buffer.extend_from_slice(&0u16.to_be_bytes());
-    buffer.extend_from_slice(&query[12..question_end]);
+    buffer.extend_from_slice(&query_data[12..question_end]);
 
     for record in answers.iter().chain(authority) {
         buffer.extend_from_slice(record);
@@ -129,8 +129,8 @@ fn build_response(
 
 /// Build the SOA of the queried name's parent zone, as a negative response's
 /// authority section carries it.
-fn build_parent_soa_record(query: &[u8]) -> Vec<u8> {
-    let (qname, _) = decode_question(query);
+fn build_parent_soa_record(query_data: &[u8]) -> Vec<u8> {
+    let (qname, _) = decode_question(query_data);
     let parent = qname.split_once('.').map_or("", |(_, rest)| rest);
     let mut record = Vec::new();
     encode_name(parent, &mut record);
@@ -185,13 +185,13 @@ fn parsed_ds_record(key_tag: u16) -> DsRecord {
 }
 
 /// Build the complete response selected by the fake server behavior.
-fn build_full_response(query: &[u8], behavior: &ServerBehavior) -> Option<Vec<u8>> {
-    let authority = [build_parent_soa_record(query)];
+fn build_full_response(query_data: &[u8], behavior: &ServerBehavior) -> Option<Vec<u8>> {
+    let authority = [build_parent_soa_record(query_data)];
 
     match behavior {
         ServerBehavior::Silence => None,
         ServerBehavior::Nxdomain => Some(build_response(
-            query,
+            query_data,
             FLAG_AA,
             RCODE_NXDOMAIN,
             &[],
@@ -203,7 +203,7 @@ fn build_full_response(query: &[u8], behavior: &ServerBehavior) -> Option<Vec<u8
                 .map(|(key_tag, ttl)| build_ds_record(*key_tag, *ttl))
                 .collect();
             Some(build_response(
-                query,
+                query_data,
                 if *aa {
                     FLAG_AA
                 } else {
@@ -219,14 +219,14 @@ fn build_full_response(query: &[u8], behavior: &ServerBehavior) -> Option<Vec<u8
                 .iter()
                 .map(|(key_tag, ttl)| build_ds_record(*key_tag, *ttl))
                 .collect();
-            Some(build_response(query, FLAG_AA, 0, &answers, &authority))
+            Some(build_response(query_data, FLAG_AA, 0, &answers, &authority))
         }
     }
 }
 
 /// Start a fake server with the selected behavior over UDP and TCP on one
 /// port, until dropped.
-async fn fake_server(behavior: ServerBehavior) -> SocketAddr {
+async fn spawn_fake_server(behavior: ServerBehavior) -> SocketAddr {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     // A port the kernel hands out for UDP may be taken for TCP, so the pair
@@ -249,12 +249,12 @@ async fn fake_server(behavior: ServerBehavior) -> SocketAddr {
             let Ok((len, peer)) = socket.recv_from(&mut buffer).await else {
                 return;
             };
-            let query = &buffer[..len];
+            let query_data = &buffer[..len];
             let response = match &udp_behavior {
                 ServerBehavior::DsTruncatedOverUdp { .. } => {
-                    Some(build_response(query, FLAG_AA | FLAG_TC, 0, &[], &[]))
+                    Some(build_response(query_data, FLAG_AA | FLAG_TC, 0, &[], &[]))
                 }
-                other => build_full_response(query, other),
+                other => build_full_response(query_data, other),
             };
             let Some(response) = response else {
                 continue;
@@ -275,13 +275,13 @@ async fn fake_server(behavior: ServerBehavior) -> SocketAddr {
                 continue;
             }
 
-            let mut query = vec![0; usize::from(u16::from_be_bytes(prefix))];
+            let mut query_data = vec![0; usize::from(u16::from_be_bytes(prefix))];
 
-            if stream.read_exact(&mut query).await.is_err() {
+            if stream.read_exact(&mut query_data).await.is_err() {
                 continue;
             }
 
-            let Some(response) = build_full_response(&query, &behavior) else {
+            let Some(response) = build_full_response(&query_data, &behavior) else {
                 continue;
             };
             let mut frame = (response.len() as u16).to_be_bytes().to_vec();
@@ -300,7 +300,7 @@ fn zone_name(value: &str) -> ZoneName {
 }
 
 /// Build parent-server targets from the supplied test listener addresses.
-fn servers(addrs: &[SocketAddr]) -> Vec<(String, Vec<SocketAddr>)> {
+fn build_servers(addrs: &[SocketAddr]) -> Vec<(String, Vec<SocketAddr>)> {
     addrs
         .iter()
         .map(|addr| (addr.to_string(), vec![*addr]))
@@ -310,12 +310,12 @@ fn servers(addrs: &[SocketAddr]) -> Vec<(String, Vec<SocketAddr>)> {
 /// Verify that the explicit targets retain their order and separate DS answers.
 #[tokio::test]
 async fn probe_parent_ds_reports_each_server_apart() {
-    let first_addr = fake_server(ServerBehavior::Ds {
+    let first_addr = spawn_fake_server(ServerBehavior::Ds {
         aa: true,
         records: vec![(34217, 3600)],
     })
     .await;
-    let second_addr = fake_server(ServerBehavior::Ds {
+    let second_addr = spawn_fake_server(ServerBehavior::Ds {
         aa: true,
         records: vec![(34217, 3600), (2371, 86400)],
     })
@@ -362,14 +362,18 @@ async fn probe_parent_ds_rejects_an_empty_target_list() {
 /// Verify that query DS retries a truncated response over TCP.
 #[tokio::test]
 async fn query_ds_retries_a_truncated_response_over_tcp() {
-    let server_addr = fake_server(ServerBehavior::DsTruncatedOverUdp {
+    let server_addr = spawn_fake_server(ServerBehavior::DsTruncatedOverUdp {
         records: vec![(34217, 3600)],
     })
     .await;
 
-    let answers = query_ds(&zone_name("example.com"), &servers(&[server_addr]), TIMEOUT)
-        .await
-        .unwrap();
+    let answers = query_ds(
+        &zone_name("example.com"),
+        &build_servers(&[server_addr]),
+        TIMEOUT,
+    )
+    .await
+    .unwrap();
 
     assert_eq!(
         answers,
@@ -386,13 +390,13 @@ async fn query_ds_retries_a_truncated_response_over_tcp() {
 /// Verify that `query_ds` reports absence per server.
 #[tokio::test]
 async fn query_ds_reports_absence_per_server() {
-    let absent_addr = fake_server(ServerBehavior::Ds {
+    let absent_addr = spawn_fake_server(ServerBehavior::Ds {
         aa: true,
         records: Vec::new(),
     })
     .await;
-    let nxdomain_addr = fake_server(ServerBehavior::Nxdomain).await;
-    let present_addr = fake_server(ServerBehavior::Ds {
+    let nxdomain_addr = spawn_fake_server(ServerBehavior::Nxdomain).await;
+    let present_addr = spawn_fake_server(ServerBehavior::Ds {
         aa: true,
         records: vec![(1, 300)],
     })
@@ -400,7 +404,7 @@ async fn query_ds_reports_absence_per_server() {
 
     let answers = query_ds(
         &zone_name("example.com"),
-        &servers(&[absent_addr, nxdomain_addr]),
+        &build_servers(&[absent_addr, nxdomain_addr]),
         TIMEOUT,
     )
     .await
@@ -412,7 +416,7 @@ async fn query_ds_reports_absence_per_server() {
     // A lagging server still serving the DS stays visible to the caller.
     let answers = query_ds(
         &zone_name("example.com"),
-        &servers(&[absent_addr, present_addr]),
+        &build_servers(&[absent_addr, present_addr]),
         TIMEOUT,
     )
     .await
@@ -430,15 +434,15 @@ async fn query_ds_reports_absence_per_server() {
 /// Verify that query DS fails when a server is silent or not authoritative.
 #[tokio::test]
 async fn query_ds_fails_when_a_server_is_silent_or_not_authoritative() {
-    let absent_addr = fake_server(ServerBehavior::Ds {
+    let absent_addr = spawn_fake_server(ServerBehavior::Ds {
         aa: true,
         records: Vec::new(),
     })
     .await;
-    let silent_addr = fake_server(ServerBehavior::Silence).await;
+    let silent_addr = spawn_fake_server(ServerBehavior::Silence).await;
     let error = query_ds(
         &zone_name("example.com"),
-        &servers(&[absent_addr, silent_addr]),
+        &build_servers(&[absent_addr, silent_addr]),
         Duration::from_millis(200),
     )
     .await
@@ -450,14 +454,18 @@ async fn query_ds_fails_when_a_server_is_silent_or_not_authoritative() {
     );
     assert!(error.to_string().contains("timeout"), "{error}");
 
-    let cache_addr = fake_server(ServerBehavior::Ds {
+    let cache_addr = spawn_fake_server(ServerBehavior::Ds {
         aa: false,
         records: Vec::new(),
     })
     .await;
-    let error = query_ds(&zone_name("example.com"), &servers(&[cache_addr]), TIMEOUT)
-        .await
-        .unwrap_err();
+    let error = query_ds(
+        &zone_name("example.com"),
+        &build_servers(&[cache_addr]),
+        TIMEOUT,
+    )
+    .await
+    .unwrap_err();
 
     assert!(error.to_string().contains("not authoritative"), "{error}");
 }
@@ -465,8 +473,8 @@ async fn query_ds_fails_when_a_server_is_silent_or_not_authoritative() {
 /// Verify that `query_ds` falls through to the next address of a server.
 #[tokio::test]
 async fn query_ds_falls_through_to_the_next_address_of_a_server() {
-    let silent_addr = fake_server(ServerBehavior::Silence).await;
-    let present_addr = fake_server(ServerBehavior::Ds {
+    let silent_addr = spawn_fake_server(ServerBehavior::Silence).await;
+    let present_addr = spawn_fake_server(ServerBehavior::Ds {
         aa: true,
         records: vec![(7, 60)],
     })

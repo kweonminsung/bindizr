@@ -166,7 +166,7 @@ class RunTests(IsolatedAsyncioTestCase):
             report.replace_results(root, other, [{"record_rate": 3}])
             with patch.object(settings, "load", return_value=config), \
                     patch.object(orchestrator, "run_one", AsyncMock(return_value=[failure])), \
-                    patch.object(orchestrator.envmod, "collect", return_value={}), \
+                    patch.object(orchestrator.env, "collect", return_value={}), \
                     patch.object(report, "write_report") as render, redirect_stdout(io.StringIO()):
                 await orchestrator.main_async(SimpleNamespace(benchmarks=[benchmark], systems=None))
             self.assertEqual(json.loads((root / "raw" / f"{benchmark}.json").read_text())["results"], [failure])

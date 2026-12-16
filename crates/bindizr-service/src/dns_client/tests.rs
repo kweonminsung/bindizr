@@ -21,25 +21,25 @@ async fn udp_exchange_ignores_oversized_matching_responses() {
             Rtype::SOA,
             advertised,
         );
-        let query = query.finish();
+        let query_data = query.finish();
 
         let mut exchange = tokio::spawn(async move {
-            exchange_over_udp(addr, Duration::from_secs(1), &query, "test").await
+            exchange_over_udp(addr, Duration::from_secs(1), &query_data, "test").await
         });
 
         let mut buffer = [0; 1232];
 
         let (len, peer) = socket.recv_from(&mut buffer).await.unwrap();
         let query = ParsedQuery::parse(&buffer[..len], Keepalive::None).unwrap();
-        let valid = query
+        let valid_response = query
             .build_signed_error_response(OptRcode::NOERROR, None, None)
             .unwrap();
 
         for size in [limit + 1, 4096] {
-            let mut oversized = valid.clone();
-            oversized.resize(size, 0);
+            let mut oversized_response = valid_response.clone();
+            oversized_response.resize(size, 0);
 
-            socket.send_to(&oversized, peer).await.unwrap();
+            socket.send_to(&oversized_response, peer).await.unwrap();
 
             assert!(
                 time::timeout(Duration::from_millis(20), &mut exchange)
@@ -48,10 +48,10 @@ async fn udp_exchange_ignores_oversized_matching_responses() {
             );
         }
 
-        socket.send_to(&valid, peer).await.unwrap();
+        socket.send_to(&valid_response, peer).await.unwrap();
         let (len, response) = exchange.await.unwrap().unwrap();
 
-        assert_eq!(&response[..len], valid);
+        assert_eq!(&response[..len], valid_response);
     }
 }
 

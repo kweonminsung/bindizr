@@ -240,11 +240,11 @@ pub(crate) async fn validate_record_changes_tx(
         }
 
         // A removed row may share its owner with rows that survive.
-        let remaining =
+        let records_at_removed_owners =
             bindizr_db::record::list_by_names_tx(tx, zone.id, &removed_owners, LockLevel::Unlocked)
                 .await?;
         owners.extend(
-            remaining
+            records_at_removed_owners
                 .into_iter()
                 .filter(|record| !removed_record_ids.contains(&record.id))
                 .map(|record| record.name),

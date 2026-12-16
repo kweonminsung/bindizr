@@ -170,7 +170,7 @@ impl<'a> NotifyRequests<'a> {
 
     /// Queue a NOTIFY for every resolved address or record the preparation failure.
     async fn send(&mut self, cx: &Context, target: &SecondaryTarget, key: Option<&TsigSigningKey>) {
-        let addrs = match &target.addresses {
+        let addrs = match &target.addrs {
             Ok(addrs) => addrs,
             Err(error) => {
                 cx.metrics().track_notify(NotifyResult::ResolveFailed);

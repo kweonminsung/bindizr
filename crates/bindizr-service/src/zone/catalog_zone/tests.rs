@@ -104,20 +104,23 @@ async fn overlapping_first_catalog_refreshes_read_members_under_lock() {
 /// indifferent to their order.
 #[test]
 fn catalog_digest_changes_only_with_membership() {
-    let zone_names = |names: &[&str]| {
-        names
+    let parse_zone_names = |zone_names: &[&str]| {
+        zone_names
             .iter()
-            .map(|name| ZoneName::parse(name).unwrap())
+            .map(|zone_name| ZoneName::parse(zone_name).unwrap())
             .collect::<Vec<_>>()
     };
 
-    let original = catalog_digest(&zone_names(&["example.com", "test.com"]));
+    let original = catalog_digest(&parse_zone_names(&["example.com", "test.com"]));
 
-    assert_ne!(original, catalog_digest(&zone_names(&["example.com"])));
+    assert_ne!(
+        original,
+        catalog_digest(&parse_zone_names(&["example.com"]))
+    );
 
     // Order is not membership, so it must not read as a change.
     assert_eq!(
         original,
-        catalog_digest(&zone_names(&["test.com", "example.com"]))
+        catalog_digest(&parse_zone_names(&["test.com", "example.com"]))
     );
 }

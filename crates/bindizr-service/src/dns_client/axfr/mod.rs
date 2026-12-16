@@ -258,10 +258,10 @@ async fn fetch_zone_on_stream(
     qname: &WireName,
     max_records: usize,
 ) -> Result<(Vec<TransferRecord>, Option<Duration>), FetchZoneError> {
-    let (query_id, query) = query::build_axfr_query(qname);
+    let (query_id, query_data) = query::build_axfr_query(qname);
 
     stream
-        .write_all(&message::encode_tcp_message(&query)?)
+        .write_all(&message::encode_tcp_message(&query_data)?)
         .await
         .map_err(FetchZoneError::Send)?;
 

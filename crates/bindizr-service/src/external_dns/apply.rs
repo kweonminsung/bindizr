@@ -151,7 +151,7 @@ pub async fn apply_changes(
             let new_serial = serial::generate_serial(Some(zone.serial));
 
             record::delete_with_changes_tx(&mut tx, new_serial, &change_set.deletes).await?;
-            let created =
+            let created_records =
                 record::create_with_changes_tx(&mut tx, new_serial, &change_set.creates).await?;
             dnssec::sign_zone_tx(&mut tx, zone, new_serial).await?;
 
@@ -161,18 +161,18 @@ pub async fn apply_changes(
             activities.extend(change_set.deletes.iter().map(|record| {
                 (
                     ActivityOperation::RecordDelete,
-                    record::activity_target(&zone.name, record),
+                    record::build_activity_target(&zone.name, record),
                 )
             }));
-            activities.extend(created.iter().map(|record| {
+            activities.extend(created_records.iter().map(|record| {
                 (
                     ActivityOperation::RecordCreate,
-                    record::activity_target(&zone.name, record),
+                    record::build_activity_target(&zone.name, record),
                 )
             }));
             activities.push((
                 ActivityOperation::ExternalDnsApply,
-                zone::activity_target(&zone.name),
+                zone::build_activity_target(&zone.name),
             ));
 
             deleted += change_set.deletes.len() as u64;

@@ -275,7 +275,7 @@ pub(crate) async fn apply_import(
                 .filter(|record| !deleted_record_ids.contains(&record.id)),
         );
 
-        for (desired_record, candidate) in plan.adds.iter().zip(&records_to_create) {
+        for (desired_record, candidate_record) in plan.adds.iter().zip(&records_to_create) {
             match constraints.validate(
                 &desired_record.data.name,
                 desired_record.data.record_type,
@@ -283,7 +283,7 @@ pub(crate) async fn apply_import(
                 desired_record.data.ttl,
                 desired_record.data.priority,
             ) {
-                Ok(()) => constraints.insert(candidate),
+                Ok(()) => constraints.insert(candidate_record),
                 Err(error) => errors.push(format!("{}: {error}", desired_record.source_name)),
             }
         }
@@ -366,7 +366,7 @@ pub(crate) async fn apply_import(
             activity::save_tx(
                 &mut tx,
                 ActivityOperation::ZoneImport,
-                zone::activity_target(&zone.name),
+                zone::build_activity_target(&zone.name),
                 caller.change_origin(),
             )
             .await?;

@@ -46,12 +46,14 @@ pub async fn get_by_name(db: &Db, name: &str) -> Result<Option<JobState>, Databa
 pub async fn get_by_name_tx(
     tx: &mut Transaction<'_>,
     name: &str,
-    lock: LockLevel,
+    lock_level: LockLevel,
 ) -> Result<Option<JobState>, DatabaseError> {
     match &mut tx.0 {
-        TransactionKind::MySql(tx) => mysql::system::get_by_name_tx(tx, name, lock).await,
-        TransactionKind::Postgres(tx) => postgres::system::get_by_name_tx(tx, name, lock).await,
-        TransactionKind::Sqlite(tx) => sqlite::system::get_by_name_tx(tx, name, lock).await,
+        TransactionKind::MySql(tx) => mysql::system::get_by_name_tx(tx, name, lock_level).await,
+        TransactionKind::Postgres(tx) => {
+            postgres::system::get_by_name_tx(tx, name, lock_level).await
+        }
+        TransactionKind::Sqlite(tx) => sqlite::system::get_by_name_tx(tx, name, lock_level).await,
     }
 }
 

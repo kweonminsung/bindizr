@@ -39,10 +39,10 @@ async fn zone_versions_support_list_and_get() {
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    let items = body["items"].as_array().unwrap();
+    let versions = body["items"].as_array().unwrap();
 
-    assert!(items.len() >= 2);
-    let serials: Vec<i64> = items
+    assert!(versions.len() >= 2);
+    let serials: Vec<i64> = versions
         .iter()
         .map(|version| version["serial"].as_i64().unwrap())
         .collect();
@@ -52,7 +52,7 @@ async fn zone_versions_support_list_and_get() {
         "versions must be newest first: {serials:?}"
     );
     assert_eq!(serials[0], base_serial + 2);
-    assert!(items[0]["rname"].as_str().unwrap().contains('@'));
+    assert!(versions[0]["rname"].as_str().unwrap().contains('@'));
 
     let (status, body) = app
         .send_request(
@@ -77,7 +77,7 @@ async fn zone_versions_support_list_and_get() {
 
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["version"]["serial"], base_serial + 1);
-    let a_records: Vec<&str> = body["records"]
+    let a_record_names: Vec<&str> = body["records"]
         .as_array()
         .unwrap()
         .iter()
@@ -85,7 +85,7 @@ async fn zone_versions_support_list_and_get() {
         .map(|record| record["name"].as_str().unwrap())
         .collect();
 
-    assert_eq!(a_records, [format!("www.{zone_name}.")]);
+    assert_eq!(a_record_names, [format!("www.{zone_name}.")]);
 
     let (status, body) = app
         .send_request(
@@ -274,15 +274,15 @@ async fn zone_rollback_previews_changes_before_apply() {
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    let names: Vec<&str> = body["items"]
+    let record_names: Vec<&str> = body["items"]
         .as_array()
         .unwrap()
         .iter()
         .map(|record| record["name"].as_str().unwrap())
         .collect();
 
-    assert_eq!(names.len(), 1);
-    assert!(names[0].starts_with("keep."));
+    assert_eq!(record_names.len(), 1);
+    assert!(record_names[0].starts_with("keep."));
 }
 
 /// Verify that zone rollback restores a delegation NS and DS together.
@@ -430,16 +430,16 @@ async fn zone_versions_record_who_made_each_change() {
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    let items = body["items"].as_array().unwrap();
+    let versions = body["items"].as_array().unwrap();
 
-    assert_eq!(items[0]["source"], "api", "{body}");
+    assert_eq!(versions[0]["source"], "api", "{body}");
     assert_eq!(
-        items[0]["actor"],
+        versions[0]["actor"],
         json!({ "kind": "token", "name": admin_name }),
         "{body}"
     );
 
-    let created = items.last().unwrap();
+    let created = versions.last().unwrap();
 
     assert_eq!(created["source"], "socket", "{body}");
     assert!(created["actor"].is_null(), "{body}");
@@ -482,13 +482,13 @@ async fn zone_versions_distinguish_unauthenticated_api_from_socket() {
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    let items = body["items"].as_array().unwrap();
+    let versions = body["items"].as_array().unwrap();
 
-    assert_eq!(items.len(), 2, "{body}");
-    assert_eq!(items[0]["source"], "socket", "{body}");
-    assert_eq!(items[1]["source"], "api", "{body}");
+    assert_eq!(versions.len(), 2, "{body}");
+    assert_eq!(versions[0]["source"], "socket", "{body}");
+    assert_eq!(versions[1]["source"], "api", "{body}");
 
-    for version in items {
+    for version in versions {
         assert!(version.get("actor").unwrap().is_null(), "{version}");
     }
 }

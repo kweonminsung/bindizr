@@ -259,7 +259,7 @@ pub(crate) async fn handle_command(subcommand: LogCommand) -> Result<(), CliErro
                 }),
             )
             .await?;
-            output::print_page(&response.data, output, |event| ActivityLogRow::from(event))?;
+            output::print_page(&response.data, output, |log| ActivityLogRow::from(log))?;
         }
         LogCommand::Access {
             source,

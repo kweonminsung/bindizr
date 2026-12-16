@@ -264,7 +264,7 @@ async fn connect_at_path(
 ) -> Result<(UnixStream, Metadata), ConnectSocketPathError> {
     let parent = socket::socket_directory(socket_path)?;
     let directory = fs::symlink_metadata(parent).await?;
-    if !directory.is_dir() || socket::directory_allows_other_writes(&directory) {
+    if !directory.is_dir() || socket::is_directory_writable_by_others(&directory) {
         return Err(ConnectSocketPathError::UnsafeDirectory {
             path: parent.display().to_string(),
         });

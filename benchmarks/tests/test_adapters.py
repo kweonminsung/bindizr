@@ -99,14 +99,14 @@ class HttpAdapterTests(IsolatedAsyncioTestCase):
                 record = {"name": "mail", "type": record_type, "value": value}
                 adapter.session.get.return_value = _http_response(data={"status": "ok"})
                 handle = await adapter.create_record(self.zone_name, record)
-                found = {"name": "MAIL.BENCH.EXAMPLE.", "type": record_type, "rData": matching}
+                found_record = {"name": "MAIL.BENCH.EXAMPLE.", "type": record_type, "rData": matching}
                 adapter.session.get.return_value = records([
-                    {**found, "name": "other.bench.example"},
-                    {**found, "type": "SOA"},
-                    {**found, "rData": different},
+                    {**found_record, "name": "other.bench.example"},
+                    {**found_record, "type": "SOA"},
+                    {**found_record, "rData": different},
                 ])
                 self.assertFalse(await adapter.get_record(self.zone_name, handle))
-                adapter.session.get.return_value = records([found])
+                adapter.session.get.return_value = records([found_record])
                 self.assertTrue(await adapter.get_record(self.zone_name, handle))
                 self.assertEqual(adapter.session.get.call_args.kwargs["params"]["listZone"], "false")
                 adapter.session.get.return_value = records([])
@@ -203,7 +203,7 @@ class AdapterTests(IsolatedAsyncioTestCase):
     def setUp(self):
         """Build record fixtures for adapter writes."""
         self.record = {"name": "new", "type": "A", "value": "192.0.2.1", "ttl": 60}
-        self.old = {"name": "old", "type": "A", "value": "192.0.2.2", "ttl": 60}
+        self.old_record = {"name": "old", "type": "A", "value": "192.0.2.2", "ttl": 60}
 
     def adapters(self):
         """Construct file-backed adapters without starting their containers."""
@@ -213,7 +213,7 @@ class AdapterTests(IsolatedAsyncioTestCase):
     async def test_failed_mutations_do_not_publish_candidate_state(self):
         """Verify that failed mutations preserve the last published snapshot."""
         for adapter in self.adapters():
-            adapter.records = {"old|A": self.old}
+            adapter.records = {"old|A": self.old_record}
             with self.subTest(adapter=adapter.key), \
                     patch.object(adapter, "_flush_and_reload", AsyncMock(return_value=False)):
                 with self.assertRaises(RuntimeError):
@@ -224,7 +224,7 @@ class AdapterTests(IsolatedAsyncioTestCase):
                     await adapter.delete_zone("bench.example")
                 await adapter.import_records("bench.example", [self.record])
                 self.assertEqual(adapter.bulk_errors, 1)
-                self.assertEqual(adapter.records, {"old|A": self.old})
+                self.assertEqual(adapter.records, {"old|A": self.old_record})
 
     async def test_file_adapters_own_records_after_create_and_import(self):
         """Verify that caller mutations cannot change accepted snapshots or later TTL-only writes."""
@@ -292,13 +292,13 @@ class AdapterTests(IsolatedAsyncioTestCase):
     async def test_bind9_only_publishes_successful_reloads_and_resets_errors(self):
         """Verify that Bind9 publishes accepted snapshots and clears bulk errors after success."""
         adapter = self.adapters()[0]
-        adapter.records = {"old|A": self.old}
+        adapter.records = {"old|A": self.old_record}
         # Failure writing the file and failure requesting reload both preserve state.
         for outcomes in ([False], [True, False]):
             with patch.object(adapter, "_run", AsyncMock(side_effect=outcomes)):
                 await adapter.import_records("bench.example", [self.record])
             self.assertEqual(adapter.bulk_errors, 1)
-            self.assertEqual(adapter.records, {"old|A": self.old})
+            self.assertEqual(adapter.records, {"old|A": self.old_record})
 
         with patch.object(adapter, "_run", AsyncMock(return_value=True)):
             await adapter.import_records("bench.example", [self.record])
@@ -324,7 +324,7 @@ class AdapterTests(IsolatedAsyncioTestCase):
         with patch.object(adapter, "_run", side_effect=write):
             first = asyncio.create_task(adapter.create_record("bench.example", self.record))
             await asyncio.wait_for(entered.wait(), 2)
-            second = asyncio.create_task(adapter.create_record("bench.example", self.old))
+            second = asyncio.create_task(adapter.create_record("bench.example", self.old_record))
             release.set()
             await asyncio.gather(first, second)
         self.assertEqual(set(adapter.records), {"old|A", "new|A"})
@@ -347,7 +347,7 @@ class AdapterTests(IsolatedAsyncioTestCase):
                 try:
                     await asyncio.wait_for(entered.wait(), 2)
                     self.assertEqual(adapter.records, {})
-                    second = asyncio.create_task(adapter.create_record("bench.example", self.old))
+                    second = asyncio.create_task(adapter.create_record("bench.example", self.old_record))
                 finally:
                     release.set()
                     await asyncio.gather(*(task for task in (first, second) if task is not None))
@@ -356,7 +356,7 @@ class AdapterTests(IsolatedAsyncioTestCase):
     async def test_cancelled_publication_preserves_state_and_releases_the_write_lock(self):
         """Verify that cancelled publication preserves state and permits later writes."""
         for adapter in self.adapters():
-            adapter.records = {"old|A": self.old}
+            adapter.records = {"old|A": self.old_record}
             entered = asyncio.Event()
 
             async def pending(candidate):
@@ -373,7 +373,7 @@ class AdapterTests(IsolatedAsyncioTestCase):
                     task.cancel()
                     with self.assertRaises(asyncio.CancelledError):
                         await task
-                self.assertEqual(adapter.records, {"old|A": self.old})
+                self.assertEqual(adapter.records, {"old|A": self.old_record})
             with patch.object(adapter, "_flush_and_reload", AsyncMock(return_value=True)):
                 await asyncio.wait_for(adapter.create_record("bench.example", self.record), 2)
             self.assertEqual(set(adapter.records), {"old|A", "new|A"})
@@ -381,7 +381,7 @@ class AdapterTests(IsolatedAsyncioTestCase):
     async def test_coredns_copy_failure_and_cancel_preserve_state(self):
         """Verify that failed or cancelled CoreDNS copies preserve the published snapshot."""
         adapter = self.adapters()[2]
-        adapter.records = {"old|A": self.old}
+        adapter.records = {"old|A": self.old_record}
         from lib import process
 
         for failure in (None, asyncio.CancelledError()):
@@ -404,7 +404,7 @@ class AdapterTests(IsolatedAsyncioTestCase):
                     with self.assertRaises(asyncio.CancelledError):
                         await adapter.create_record("bench.example", self.record)
             self.assertTrue(copies)
-            self.assertEqual(adapter.records, {"old|A": self.old})
+            self.assertEqual(adapter.records, {"old|A": self.old_record})
 
     async def test_coredns_stream_preserves_zone_content_permissions_and_reload_time(self):
         """Verify that CoreDNS streaming preserves UTF-8 zone data, read access and reload timestamps."""
@@ -434,13 +434,13 @@ class AdapterTests(IsolatedAsyncioTestCase):
     async def test_coredns_publishes_only_after_observing_the_new_serial(self):
         """Verify that CoreDNS publishes a candidate only after its serial is visible."""
         adapter = self.adapters()[2]
-        adapter.records = {"old|A": self.old}
+        adapter.records = {"old|A": self.old_record}
         candidate = {"new|A": self.record}
         from lib import process
 
         async def visible():
             """Report the new serial while checking the old snapshot remains published."""
-            self.assertEqual(adapter.records, {"old|A": self.old})
+            self.assertEqual(adapter.records, {"old|A": self.old_record})
             return adapter.serial
 
         with patch.object(process, "run", AsyncMock(return_value=subprocess.CompletedProcess([], 0))), \

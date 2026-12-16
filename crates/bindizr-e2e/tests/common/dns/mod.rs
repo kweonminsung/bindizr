@@ -215,8 +215,8 @@ pub(crate) fn exchange_dns_query(
         .push((&parse_name(name)?, Rtype::from_int(record_type)))
         .map_err(|error| error.to_string())?;
 
-    transport::exchange_request(question.additional(), None, |message| {
-        exchange_udp(port, message)
+    transport::exchange_request(question.additional(), None, |query_data| {
+        exchange_udp(port, query_data)
     })
 }
 

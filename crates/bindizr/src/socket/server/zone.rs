@@ -142,7 +142,7 @@ pub(crate) async fn export_zone(
     zone_name: &str,
     view: ZoneView,
 ) -> Result<DaemonResponse<ExportZoneFileResponse>, ServiceError> {
-    let zone_file = zone::export(
+    let response = zone::export(
         cx,
         &Caller::socket(),
         &zone::normalize_name(zone_name)?,
@@ -151,7 +151,9 @@ pub(crate) async fn export_zone(
     .await?;
     Ok(DaemonResponse {
         message: "Zone exported successfully".to_string(),
-        data: ExportZoneFileResponse { zone_file },
+        data: ExportZoneFileResponse {
+            zone_file: response,
+        },
     })
 }
 

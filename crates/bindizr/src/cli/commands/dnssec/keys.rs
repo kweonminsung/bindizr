@@ -67,39 +67,40 @@ is matched with the Nth --key.")]
 /// Handle the `dnssec keys` subcommand by dispatching to the daemon over the socket.
 pub(crate) async fn handle_command(subcommand: DnssecKeysCommand) -> Result<(), CliError> {
     match subcommand {
-        DnssecKeysCommand::Export { name } => {
+        DnssecKeysCommand::Export { name: zone_name } => {
             let response =
                 client::send_command::<ExportDnssecKeysResponse>(DaemonCommand::ExportDnssecKeys {
-                    name,
+                    name: zone_name,
                 })
                 .await?;
             print_key_material(&response.data);
         }
         DnssecKeysCommand::Import {
-            name,
-            key,
-            private,
+            name: zone_name,
+            key: key_paths,
+            private: private_paths,
             policy,
             output,
         } => {
-            if key.len() != private.len() {
+            if key_paths.len() != private_paths.len() {
                 return Err(CliError::request(format!(
                     "--key and --private must be given in pairs ({} and {})",
-                    key.len(),
-                    private.len()
+                    key_paths.len(),
+                    private_paths.len()
                 )));
             }
 
-            let mut keys = Vec::with_capacity(key.len());
+            let mut keys = Vec::with_capacity(key_paths.len());
 
-            for (key, private) in key.iter().zip(&private) {
-                let dnskey = fs::read_to_string(key).map_err(|source| ReadInputError::File {
-                    path: key.clone(),
-                    source,
-                })?;
+            for (key_path, private_path) in key_paths.iter().zip(&private_paths) {
+                let dnskey =
+                    fs::read_to_string(key_path).map_err(|source| ReadInputError::File {
+                        path: key_path.clone(),
+                        source,
+                    })?;
                 let private_key =
-                    fs::read_to_string(private).map_err(|source| ReadInputError::File {
-                        path: private.clone(),
+                    fs::read_to_string(private_path).map_err(|source| ReadInputError::File {
+                        path: private_path.clone(),
                         source,
                     })?;
                 keys.push(ImportDnssecKeyPair {
@@ -110,7 +111,7 @@ pub(crate) async fn handle_command(subcommand: DnssecKeysCommand) -> Result<(), 
 
             let response =
                 client::send_command::<DnssecStatusResponse>(DaemonCommand::ImportDnssecKeys {
-                    zone_name: name,
+                    zone_name,
                     request: ImportDnssecKeysRequest {
                         keys,
                         policy_name: policy,

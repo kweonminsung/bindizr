@@ -40,26 +40,26 @@ pub fn build_error_response(
     now: Time48,
     limit: ResponseLimit,
 ) -> Result<Vec<u8>, BuildErrorResponseError> {
-    let message = Message::from_octets(query_data)
+    let query = Message::from_octets(query_data)
         .map_err(|error| BuildErrorResponseError::Malformed(Box::new(error)))?;
 
     let build = |question| -> Result<Vec<u8>, LibraryError> {
         let response = match (rcode, key) {
             (TsigRcode::BADTIME, Some(key)) => build_signed_error_response(
-                &message,
+                &query,
                 key,
                 AuthenticatedError::BadTime,
                 now,
                 question,
             )?,
             (TsigRcode::BADTRUNC, Some(key)) => build_signed_error_response(
-                &message,
+                &query,
                 key,
                 AuthenticatedError::BadTrunc,
                 now,
                 question,
             )?,
-            _ => build_unsigned_error_response(&message, rcode, question)?,
+            _ => build_unsigned_error_response(&query, rcode, question)?,
         };
         limit.validate_len(response.len())?;
         Ok(response)
@@ -80,19 +80,19 @@ pub fn build_error_response(
 
 /// Echo the question when it fits; a compact UDP error retains the request header.
 fn build_error_header(
-    message: &Message<&[u8]>,
+    query: &Message<&[u8]>,
     question: QuestionSection,
 ) -> Result<AdditionalBuilder<TreeCompressor<Vec<u8>>>, LibraryError> {
     let mut builder = message::build_response();
 
     if question == QuestionSection::Echo {
-        return Ok(builder.start_answer(message, Rcode::NOTAUTH)?.additional());
+        return Ok(builder.start_answer(query, Rcode::NOTAUTH)?.additional());
     }
 
     let header = builder.header_mut();
-    header.set_id(message.header().id());
-    header.set_opcode(message.header().opcode());
-    header.set_rd(message.header().rd());
+    header.set_id(query.header().id());
+    header.set_opcode(query.header().opcode());
+    header.set_rd(query.header().rd());
     header.set_qr(true);
     header.set_rcode(Rcode::NOTAUTH);
 
@@ -108,20 +108,20 @@ enum AuthenticatedError {
 
 /// Sign a time or truncation error, including EDNS (RFC 8945, Section 5.3.2).
 fn build_signed_error_response(
-    message: &Message<&[u8]>,
+    query: &Message<&[u8]>,
     key: &TsigSigningKey,
     error: AuthenticatedError,
     now: Time48,
     question: QuestionSection,
 ) -> Result<Vec<u8>, LibraryError> {
-    let request_tsig = message
+    let request_tsig = query
         .additional()?
         .limit_to::<Tsig<_, _>>()
         .last()
         .ok_or(TsigError::RecordMissing)??;
     let data = request_tsig.data();
-    let mut additional = build_error_header(message, question)?;
-    Edns::from_message(message).push_response_opt(&mut additional, OptRcode::NOTAUTH, None, None);
+    let mut additional = build_error_header(query, question)?;
+    Edns::from_message(query).push_response_opt(&mut additional, OptRcode::NOTAUTH, None, None);
 
     // domain 0.13.1 omits OPT and hashes eight Other Data bytes. RFC 8945,
     // Sections 4.3.3 and 5.2.3 require the six carried on the wire.
@@ -161,7 +161,7 @@ fn build_signed_error_response(
             time_signed,
             data.fudge(),
             mac.as_ref(),
-            message.header().id(),
+            query.header().id(),
             rcode,
             other,
         )?,
@@ -172,18 +172,18 @@ fn build_signed_error_response(
 
 /// Build NOTAUTH with an echoed, unsigned TSIG and empty MAC (RFC 8945, Section 5.3.2).
 fn build_unsigned_error_response(
-    message: &Message<&[u8]>,
+    query: &Message<&[u8]>,
     rcode: TsigRcode,
     question: QuestionSection,
 ) -> Result<Vec<u8>, LibraryError> {
-    let request_tsig = message
+    let request_tsig = query
         .additional()?
         .limit_to::<Tsig<_, _>>()
         .last()
         .ok_or(TsigError::RecordMissing)??;
 
-    let mut additional = build_error_header(message, question)?;
-    Edns::from_message(message).push_response_opt(&mut additional, OptRcode::NOTAUTH, None, None);
+    let mut additional = build_error_header(query, question)?;
+    Edns::from_message(query).push_response_opt(&mut additional, OptRcode::NOTAUTH, None, None);
     additional.push((
         request_tsig.owner(),
         request_tsig.class(),
@@ -193,7 +193,7 @@ fn build_unsigned_error_response(
             request_tsig.data().time_signed(),
             request_tsig.data().fudge(),
             b"",
-            message.header().id(),
+            query.header().id(),
             rcode,
             b"",
         )?,

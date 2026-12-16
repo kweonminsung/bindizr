@@ -138,13 +138,13 @@ async fn sqlite_writer_renews_after_lease_deadline() {
         .await
         .unwrap()
         .unwrap();
-    let mut writer = lease.begin_tx(&db).await.unwrap().unwrap();
+    let mut writer_tx = lease.begin_tx(&db).await.unwrap().unwrap();
 
     time::sleep(duration).await;
-    assert!(!lease.check_tx(&mut writer).await.unwrap());
-    assert!(lease.prepare_commit(&mut writer).await.unwrap());
-    assert!(lease.check_tx(&mut writer).await.unwrap());
-    writer.commit().await.unwrap();
+    assert!(!lease.check_tx(&mut writer_tx).await.unwrap());
+    assert!(lease.prepare_commit(&mut writer_tx).await.unwrap());
+    assert!(lease.check_tx(&mut writer_tx).await.unwrap());
+    writer_tx.commit().await.unwrap();
     lease.finish(&db, true).await.unwrap();
 
     let replacement = Lease::claim(&db, "scan", u64::MAX, LEASE_DURATION)

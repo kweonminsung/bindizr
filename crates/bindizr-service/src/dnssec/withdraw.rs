@@ -63,7 +63,7 @@ pub async fn withdraw(
         activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecWithdraw,
-            zone::activity_target(&signed.zone.name),
+            zone::build_activity_target(&signed.zone.name),
             caller.change_origin(),
         )
         .await?;
@@ -137,7 +137,7 @@ pub async fn cancel_withdrawal(
         activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecCancelWithdrawal,
-            zone::activity_target(&signed.zone.name),
+            zone::build_activity_target(&signed.zone.name),
             caller.change_origin(),
         )
         .await?;

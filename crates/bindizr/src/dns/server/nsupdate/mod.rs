@@ -50,13 +50,13 @@ pub(crate) async fn handle_udp_nsupdate(
     target: ReplyTarget,
     query_data: &[u8],
 ) -> Result<(), DnsError> {
-    let client_addr = target.client_addr;
-    log::info!("NSUPDATE UDP request from {client_addr}");
+    let peer = target.client_addr;
+    log::info!("NSUPDATE UDP request from {peer}");
 
     let limit = QueryMetadata::parse(query_data, Keepalive::None)
         .map_or(ResponseLimit::UDP, |metadata| metadata.response_limit());
 
-    let response = handle_nsupdate_request(dns_cx, client_addr, query_data, limit).await?;
+    let response = handle_nsupdate_request(dns_cx, peer, query_data, limit).await?;
 
     socket.send_to(&response, target, limit).await?;
 

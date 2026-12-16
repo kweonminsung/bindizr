@@ -142,7 +142,7 @@ pub(crate) async fn probe_resolved(
     target: &SecondaryTarget,
     timeout: Duration,
 ) -> Result<SoaProbe, ServiceError> {
-    match &target.addresses {
+    match &target.addrs {
         Ok(addrs) => {
             dns_client::soa::probe_addresses(zone_name, &target.secondary.address, addrs, timeout)
                 .await

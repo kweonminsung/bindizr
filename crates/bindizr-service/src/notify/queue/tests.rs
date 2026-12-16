@@ -12,7 +12,7 @@ use crate::types::{CreateSecondaryRequest, CreateZoneRequest};
 use crate::{secondary, zone};
 
 /// Build real service state before pausing time; catalog deadlines need no DB reads.
-async fn context(batch_ms: u64) -> Arc<Context> {
+async fn create_context(batch_ms: u64) -> Arc<Context> {
     let mut config: Config = serde_json::from_str("{}").unwrap();
     config.database.sqlite.file_path = "sqlite::memory:".to_string();
     config.dns.notify.batch_ms = batch_ms;
@@ -35,7 +35,7 @@ async fn context(batch_ms: u64) -> Arc<Context> {
 /// Verify that a worker collects later writes while the first NOTIFY waits for an ACK.
 #[tokio::test]
 async fn worker_sends_later_zone_before_silent_secondary_times_out() {
-    let cx = context(10).await;
+    let cx = create_context(10).await;
     // Only a served zone is announced; created first, so no secondary hears its creation.
     zone::create(
         &cx,
@@ -81,7 +81,7 @@ async fn worker_sends_later_zone_before_silent_secondary_times_out() {
         .await
         .unwrap()
         .unwrap();
-    let first_request = buffer[..len].to_vec();
+    let first_query_data = buffer[..len].to_vec();
     let zone_name = ZoneName::parse("second.example").unwrap();
     jobs_tx.send(NotifyJob::new(&zone_name)).unwrap();
 
@@ -90,10 +90,13 @@ async fn worker_sends_later_zone_before_silent_secondary_times_out() {
         .await
         .unwrap()
         .unwrap();
-    let second_request = buffer[..len].to_vec();
+    let second_query_data = buffer[..len].to_vec();
 
-    for (request, peer) in [(first_request, first_peer), (second_request, second_peer)] {
-        let query = ParsedQuery::parse(&request, Keepalive::None).unwrap();
+    for (query_data, peer) in [
+        (first_query_data, first_peer),
+        (second_query_data, second_peer),
+    ] {
+        let query = ParsedQuery::parse(&query_data, Keepalive::None).unwrap();
 
         socket
             .send_to(
@@ -112,7 +115,7 @@ async fn worker_sends_later_zone_before_silent_secondary_times_out() {
 /// Verify that later writes coalesce without extending the first write's batching window.
 #[tokio::test]
 async fn batching_keeps_the_first_deadline_and_coalesces_writes() {
-    let cx = context(1000).await;
+    let cx = create_context(1000).await;
 
     time::pause();
     let catalog_zone_name = cx.config().dns.catalog_zone_name.clone();
@@ -144,7 +147,7 @@ async fn batching_keeps_the_first_deadline_and_coalesces_writes() {
 /// served REFRESH.
 #[tokio::test]
 async fn batching_bounds_catalog_delay_and_does_not_restart_expired_windows() {
-    let cx = context(7_200_000).await;
+    let cx = create_context(7_200_000).await;
 
     time::pause();
     let catalog_zone_name = cx.config().dns.catalog_zone_name.clone();
@@ -178,7 +181,7 @@ async fn batching_bounds_catalog_delay_and_does_not_restart_expired_windows() {
 /// without waiting.
 #[tokio::test]
 async fn batching_shortens_deadlines_and_flushes_on_shutdown() {
-    let cx = context(10000).await;
+    let cx = create_context(10000).await;
 
     time::pause();
     let catalog_zone_name = cx.config().dns.catalog_zone_name.clone();

@@ -360,9 +360,9 @@ fn multi_question_headers_receive_formerr_only_for_query() {
         }
 
         for body in [&[][..], &[0xc0, 0x0c][..]] {
-            let mut unreadable = query_data[..12].to_vec();
-            unreadable.extend_from_slice(body);
-            let error = ParsedQuery::parse(&unreadable, Keepalive::None).unwrap_err();
+            let mut unreadable_query_data = query_data[..12].to_vec();
+            unreadable_query_data.extend_from_slice(body);
+            let error = ParsedQuery::parse(&unreadable_query_data, Keepalive::None).unwrap_err();
             let response = Message::from_octets(
                 error
                     .query_metadata()
@@ -815,35 +815,35 @@ fn tcp_response_advertises_idle_timeout() {
 /// Verify that OPT is unique, root-owned, and confined to Additional (RFC 6891, Section 6.1.1).
 #[test]
 fn query_validation_rejects_invalid_opt_owner_and_section() {
-    let plain = build_question(Rtype::SOA, &[]);
+    let plain_query_data = build_question(Rtype::SOA, &[]);
     let query_data = build_question(Rtype::SOA, &[0]);
-    let start = plain.len();
-    let mut named = query_data.clone();
-    named.splice(start..=start, [1, b'x', 0]);
+    let start = plain_query_data.len();
+    let mut named_query_data = query_data.clone();
+    named_query_data.splice(start..=start, [1, b'x', 0]);
 
     assert_eq!(
-        ParsedQuery::parse(&named, Keepalive::None)
+        ParsedQuery::parse(&named_query_data, Keepalive::None)
             .unwrap()
             .format_error(),
         Some(OptRcode::FORMERR)
     );
 
     for count in [6, 8] {
-        let mut misplaced = query_data.clone();
-        misplaced[count..count + 2].copy_from_slice(&1u16.to_be_bytes());
-        misplaced[10..12].fill(0);
+        let mut misplaced_query_data = query_data.clone();
+        misplaced_query_data[count..count + 2].copy_from_slice(&1u16.to_be_bytes());
+        misplaced_query_data[10..12].fill(0);
 
         assert_eq!(
-            ParsedQuery::parse(&misplaced, Keepalive::None)
+            ParsedQuery::parse(&misplaced_query_data, Keepalive::None)
                 .unwrap()
                 .format_error(),
             Some(OptRcode::FORMERR)
         );
-        misplaced[10..12].copy_from_slice(&1u16.to_be_bytes());
-        misplaced.extend_from_slice(&query_data[start..]);
+        misplaced_query_data[10..12].copy_from_slice(&1u16.to_be_bytes());
+        misplaced_query_data.extend_from_slice(&query_data[start..]);
 
         assert_eq!(
-            ParsedQuery::parse(&misplaced, Keepalive::None)
+            ParsedQuery::parse(&misplaced_query_data, Keepalive::None)
                 .unwrap()
                 .format_error(),
             Some(OptRcode::FORMERR)

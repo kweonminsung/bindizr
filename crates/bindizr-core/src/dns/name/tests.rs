@@ -236,12 +236,12 @@ fn name_encoding_round_trips_arbitrary_label_octets() {
         );
     }
 
-    for name in [
+    for zone_name in [
         "_acme-challenge.example",
         "0/25.2.0.192.in-addr.arpa",
         r"\255\000.example",
     ] {
-        let zone_name = ZoneName::parse(name).unwrap();
+        let zone_name = ZoneName::parse(zone_name).unwrap();
         assert_eq!(ZoneName::parse(&zone_name.to_fqdn()).unwrap(), zone_name);
         assert!(zone_name.to_wire().is_ok());
     }
@@ -423,14 +423,14 @@ fn zone_name_parse_rejects_malformed_names() {
         Err(ParseNameError::EmptyLabel)
     );
 
-    for name in [
+    for zone_name in [
         "_svc.example.com",
         r"evil\.example.com",
         "-bad.example.com",
         r"\255.example",
         "0/25.example",
     ] {
-        assert!(ZoneName::parse(name).is_ok(), "{name}");
+        assert!(ZoneName::parse(zone_name).is_ok(), "{zone_name}");
     }
 }
 

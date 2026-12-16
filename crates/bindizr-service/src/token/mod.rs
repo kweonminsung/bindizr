@@ -93,7 +93,7 @@ pub async fn create(
             &mut tx,
             ActivityOperation::TokenCreate,
             ActivityResult::Changed,
-            activity::named_target(&token.name),
+            activity::build_named_target(&token.name),
             Some(format!(
                 "role_name {}, expires_at {}",
                 role.name,
@@ -182,7 +182,7 @@ pub async fn delete(
             &mut tx,
             ActivityOperation::TokenDelete,
             ActivityResult::Changed,
-            activity::named_target(&token.name),
+            activity::build_named_target(&token.name),
             None,
             caller.change_origin(),
         )

@@ -30,32 +30,32 @@ async fn soa_probe_returns_serial_after_tcp_fallback() {
 
         let (len, peer) = socket.recv_from(&mut buffer).await.unwrap();
 
-        let id = u16::from_be_bytes([buffer[0], buffer[1]]);
+        let query_id = u16::from_be_bytes([buffer[0], buffer[1]]);
 
         socket
             .send_to(
-                &build_soa_response(id, 0x8600, "example.com", false, 0),
+                &build_soa_response(query_id, 0x8600, "example.com", false, 0),
                 peer,
             )
             .await
             .unwrap();
         let (mut stream, _) = listener.accept().await.unwrap();
         let tcp_len = stream.read_u16().await.unwrap();
-        let mut request = vec![0; usize::from(tcp_len)];
+        let mut query_data = vec![0; usize::from(tcp_len)];
 
-        stream.read_exact(&mut request).await.unwrap();
+        stream.read_exact(&mut query_data).await.unwrap();
 
-        assert_eq!(request, buffer[..len]);
-        let response = build_soa_response(id, 0x8400, "example.com", true, 2026);
+        assert_eq!(query_data, buffer[..len]);
+        let response = build_soa_response(query_id, 0x8400, "example.com", true, 2026);
 
         stream.write_u16(response.len() as u16).await.unwrap();
         stream.write_all(&response).await.unwrap();
     });
-    let result = probe_address(&qname(), addr, Duration::from_secs(1))
+    let serial = probe_address(&qname(), addr, Duration::from_secs(1))
         .await
         .unwrap();
 
-    assert_eq!(result, Serial::from(2026));
+    assert_eq!(serial, Serial::from(2026));
 
     server.await.unwrap();
 }
@@ -114,14 +114,14 @@ async fn udp_probe_discards_invalid_datagrams_without_resending() {
 
         let (_, peer) = socket.recv_from(&mut buffer).await.unwrap();
 
-        let id = u16::from_be_bytes([buffer[0], buffer[1]]);
+        let query_id = u16::from_be_bytes([buffer[0], buffer[1]]);
 
         for response in [
             vec![0],
-            build_soa_response(id.wrapping_add(1), 0x8600, "example.com", true, 7),
-            build_soa_response(id, 0xa400, "example.com", true, 7),
-            build_soa_response(id, 0x8400, "other.example", true, 7),
-            build_soa_response(id, 0x8400, "example.com", true, 99),
+            build_soa_response(query_id.wrapping_add(1), 0x8600, "example.com", true, 7),
+            build_soa_response(query_id, 0xa400, "example.com", true, 7),
+            build_soa_response(query_id, 0x8400, "other.example", true, 7),
+            build_soa_response(query_id, 0x8400, "example.com", true, 99),
         ] {
             socket.send_to(&response, peer).await.unwrap();
         }

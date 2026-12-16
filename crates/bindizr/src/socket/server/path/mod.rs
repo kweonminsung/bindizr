@@ -173,7 +173,7 @@ async fn lock_socket_directory(socket_path: &str) -> Result<File, BindSocketPath
             uid: metadata.uid(),
         });
     }
-    if socket::directory_allows_other_writes(&metadata) {
+    if socket::is_directory_writable_by_others(&metadata) {
         return Err(BindSocketPathError::WritableDirectory {
             path: parent.display().to_string(),
             mode: metadata.mode() & 0o777,

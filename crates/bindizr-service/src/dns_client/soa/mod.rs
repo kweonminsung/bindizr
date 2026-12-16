@@ -79,10 +79,11 @@ async fn probe_address(
 ) -> Result<Serial, ProbeSoaError> {
     let (query_id, builder) =
         query::build_question(Opcode::QUERY, false, false, qname, Rtype::SOA, None);
-    let query = builder.finish();
+    let query_data = builder.finish();
 
     let response =
-        dns_client::exchange_with_tcp_fallback(server_addr, timeout, &query, "SOA probe").await?;
+        dns_client::exchange_with_tcp_fallback(server_addr, timeout, &query_data, "SOA probe")
+            .await?;
 
     Ok(query::extract_soa_serial(query_id, qname, &response)?)
 }

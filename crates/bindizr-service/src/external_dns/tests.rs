@@ -112,10 +112,10 @@ async fn grant(cx: &Context, zone_name: &str, actions: &[&str]) -> RoleGrantResp
 #[tokio::test]
 async fn list_managed_domains_skips_grants_too_long_for_a_zone() {
     let cx = context().await;
-    let short_zone = "example.com";
-    let long_zone = "examples.com";
-    create_zone(&cx, short_zone).await;
-    create_zone(&cx, long_zone).await;
+    let short_zone_name = "example.com";
+    let long_zone_name = "examples.com";
+    create_zone(&cx, short_zone_name).await;
+    create_zone(&cx, long_zone_name).await;
 
     let secret = credential(&cx).await;
     let owner = [
@@ -142,7 +142,7 @@ async fn list_managed_domains_skips_grants_too_long_for_a_zone() {
 
     let domains = list_managed_domains(&cx, &caller).await.unwrap();
 
-    assert_eq!(domains, vec![format!("{owner}.{short_zone}")]);
+    assert_eq!(domains, vec![format!("{owner}.{short_zone_name}")]);
 }
 
 /// Verify that SQL may narrow a read page but cannot extend the caller's grants.
