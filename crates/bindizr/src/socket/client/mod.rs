@@ -50,7 +50,7 @@ impl ConnectSocketPathError {
 #[derive(Debug, Error)]
 #[error(
     "could not connect to the daemon socket at '{SOCKET_FILE_PATH}': {source}{}; is the bindizr daemon running?",
-    fallback.as_ref().map(|error| format!("; fallback '{FALLBACK_SOCKET_FILE_PATH}': {error}")).unwrap_or_default()
+    fallback.as_ref().map_or_else(String::new, |error| format!("; fallback '{FALLBACK_SOCKET_FILE_PATH}': {error}"))
 )]
 struct ConnectDaemonSocketError {
     #[source]

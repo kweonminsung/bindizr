@@ -345,8 +345,9 @@ impl RecordType {
             .ok()
             .and_then(|value| Rdata::from_columns(self, &value, fallback_priority).ok())
             .and_then(|rdata| rdata.to_canonical(Rtype::from(self)).ok())
-            .map(|rdata| RecordValueKey::Canonical(rdata.into_bytes()))
-            .unwrap_or(RecordValueKey::Invalid(Cow::Borrowed(value)))
+            .map_or(RecordValueKey::Invalid(Cow::Borrowed(value)), |rdata| {
+                RecordValueKey::Canonical(rdata.into_bytes())
+            })
     }
 
     /// Render storage text, distinct from [`Self::to_comparison_key`]'s comparison form.

@@ -60,9 +60,8 @@ pub(crate) async fn bump_serial_for_notify(
 
     cx.metrics().track_serial_bumps(1);
     log::info!(
-        "event=zone_force_serial zone={} new_serial={} zone_id={}",
+        "event=zone_force_serial zone={} new_serial={new_serial} zone_id={}",
         zone.name,
-        new_serial,
         zone.id
     );
 

@@ -170,13 +170,14 @@ async fn collect_batch(
 
             () = time::sleep_until(deadline) => break,
 
-            job = jobs.recv() => match job {
-                Some(job) => {
-                    // Later writes may shorten the window, never extend it.
-                    deadline = deadline.min(lookup_batch_deadline(cx, &job).await);
-                    zone_names.insert(job.zone_name);
-                }
-                None => break,
+            job = jobs.recv() => {
+                let Some(job) = job else {
+                    break;
+                };
+
+                // Later writes may shorten the window, never extend it.
+                deadline = deadline.min(lookup_batch_deadline(cx, &job).await);
+                zone_names.insert(job.zone_name);
             },
         }
     }

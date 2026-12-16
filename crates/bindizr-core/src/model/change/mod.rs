@@ -123,12 +123,12 @@ impl TryFrom<ChangeActorColumns> for Option<ChangeActor> {
     /// Decode both columns together, rejecting partial or unknown identities.
     fn try_from(columns: ChangeActorColumns) -> Result<Self, Self::Error> {
         match (columns.actor_kind, columns.actor_name) {
-            (None, None) => Ok(None),
             (Some(kind), Some(name)) => match kind.as_str() {
                 "token" => Ok(Some(ChangeActor::Token { name })),
                 "tsig_key" => Ok(Some(ChangeActor::TsigKey { name })),
                 _ => Err(DecodeChangeActorError::UnknownKind { value: kind }),
             },
+            (None, None) => Ok(None),
             _ => Err(DecodeChangeActorError::Incomplete),
         }
     }

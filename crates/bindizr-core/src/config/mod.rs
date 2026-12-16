@@ -63,7 +63,7 @@ pub enum ConfigError {
     },
     #[error(
         "invalid Bindizr configuration{}: {source}",
-        line.map(|line| format!(" at line {line}")).unwrap_or_default()
+        line.map_or_else(String::new, |line| format!(" at line {line}"))
     )]
     Parse {
         line: Option<usize>,

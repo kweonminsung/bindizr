@@ -106,7 +106,7 @@ where
             .extensions
             .get::<Caller>()
             .cloned()
-            .map(RequestCaller)
+            .map(Self)
             .ok_or_else(|| {
                 ApiError::from(ServiceError::unauthorized("request has no caller identity"))
             })
