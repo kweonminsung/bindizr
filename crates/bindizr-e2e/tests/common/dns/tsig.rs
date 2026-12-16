@@ -1,5 +1,7 @@
 //! TSIG keys and request signing shared by DNS tests.
 
+use std::fmt;
+
 use aws_lc_rs::hmac;
 use base64::Engine;
 use base64::engine::general_purpose;
@@ -13,11 +15,23 @@ use serde_json::Value;
 use crate::common::TestApp;
 
 /// Request signing key returned by `tsig-key get`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct SigningKey {
     pub(crate) name: String,
     pub(crate) secret: String,
     pub(crate) algorithm: Algorithm,
+}
+
+impl fmt::Debug for SigningKey {
+    /// Format the key without revealing its secret.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SigningKey")
+            .field("name", &self.name)
+            .field("secret", &"[REDACTED]")
+            .field("algorithm", &self.algorithm)
+            .finish()
+    }
 }
 
 impl SigningKey {

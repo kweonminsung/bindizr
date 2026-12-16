@@ -5,13 +5,13 @@ mod local;
 mod process;
 mod verify;
 
-use std::env;
 use std::env::VarError;
 use std::net::TcpListener;
 use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::{env, fmt};
 
 pub(crate) use assertions::{assert_cli_failure_contains, assert_cli_success};
 pub(crate) use process::TestProcess;
@@ -51,7 +51,6 @@ pub(crate) fn build_loopback_client() -> ClientBuilder {
 }
 
 /// One bindizr under test, reached over its HTTP API and CLI, plus the DNS ports it serves.
-#[derive(Debug)]
 pub(crate) struct TestApp {
     runtime: TestRuntime,
     client: Client,
@@ -63,6 +62,26 @@ pub(crate) struct TestApp {
     tls_cert: Option<CertificateDer<'static>>,
     namespace: String,
     auth_token: Option<String>,
+}
+
+impl fmt::Debug for TestApp {
+    /// Format fixture state without revealing the bearer token.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TestApp")
+            .field("runtime", &self.runtime)
+            .field("client", &self.client)
+            .field("base_url", &self.base_url)
+            .field("dns_port", &self.dns_port)
+            .field("dns_tls_port", &self.dns_tls_port)
+            .field("tls_cert", &self.tls_cert)
+            .field("namespace", &self.namespace)
+            .field(
+                "auth_token",
+                &self.auth_token.as_ref().map(|_| "[REDACTED]"),
+            )
+            .finish()
+    }
 }
 
 /// Config knobs for a locally spawned bindizr; `start()` uses the defaults.
@@ -570,3 +589,6 @@ pub(crate) fn reserve_tcp_port() -> u16 {
         .expect("failed to read ephemeral TCP port")
         .port()
 }
+
+#[cfg(test)]
+mod tests;
