@@ -39,10 +39,15 @@ async fn exchange(bind_ip: IpAddr, destination_ips: &[IpAddr]) {
 
         let index = usize::from(buffer[0]);
 
-        assert_eq!(target.local_ip.to_canonical(), destination_ips[index]);
+        assert_eq!(
+            target.local_ip.to_canonical(),
+            destination_ips[index],
+            "index={index}, target={target:?}"
+        );
         assert_eq!(
             target.client_addr.ip(),
-            clients[index].local_addr().unwrap().ip()
+            clients[index].local_addr().unwrap().ip(),
+            "index={index}, target={target:?}"
         );
         received.push((target, buffer[..len].to_vec()));
     }
@@ -73,7 +78,11 @@ async fn exchange(bind_ip: IpAddr, destination_ips: &[IpAddr]) {
             .unwrap()
             .unwrap();
 
-        assert_eq!(peer, SocketAddr::new(destination_ips[index], port));
+        assert_eq!(
+            peer,
+            SocketAddr::new(destination_ips[index], port),
+            "index={index}"
+        );
         assert_eq!(&buffer[..len], &[u8::try_from(index).unwrap()]);
     }
 }

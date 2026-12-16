@@ -2,7 +2,7 @@ use bindizr_core::dns::address::DEFAULT_DNS_PORT;
 
 use super::*;
 
-/// Parse address targets as the service stores them.
+/// Convert address text into the targets the service stores.
 fn to_addresses(values: &[&str]) -> Vec<AddressTarget> {
     values
         .iter()
@@ -22,7 +22,8 @@ async fn acl_matches_literal_addresses_without_resolving_hostnames() {
 
     for ip in ["192.0.2.10", "2001:db8::10"] {
         assert!(
-            matches_client_address(&cache, addresses.iter(), ip.parse::<IpAddr>().unwrap()).await
+            matches_client_address(&cache, addresses.iter(), ip.parse::<IpAddr>().unwrap()).await,
+            "ip={ip}"
         );
     }
 

@@ -92,17 +92,24 @@ async fn questionless_update_does_not_hide_tsig_backend_failures() {
             .map_err(UpdateError::from)
             .unwrap_err();
 
-        assert!(matches!(
-            error,
-            UpdateError::Tsig(TsigError::EmptySecret) | UpdateError::LoadTsigKey(_)
-        ));
+        assert!(
+            matches!(
+                error,
+                UpdateError::Tsig(TsigError::EmptySecret) | UpdateError::LoadTsigKey(_)
+            ),
+            "statement={statement}, error={error}"
+        );
 
         let response =
             handle_nsupdate_request(&dns_cx, client_addr, &query_data, ResponseLimit::UDP)
                 .await
                 .unwrap();
 
-        assert_eq!(response[3] & 15, Rcode::SERVFAIL.to_int());
+        assert_eq!(
+            response[3] & 15,
+            Rcode::SERVFAIL.to_int(),
+            "statement={statement}"
+        );
     }
 
     let metrics = cx.metrics().encode().unwrap();

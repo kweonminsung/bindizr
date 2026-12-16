@@ -14,7 +14,7 @@ const MAX_RECORDS: usize = 500_000;
 fn build_zone_content(record_count: usize) -> CachedTransferContent {
     let records = (0..record_count)
         .map(|i| Record {
-            id: RecordId::from(i as i32),
+            id: RecordId::from(i32::try_from(i).unwrap()),
             name: OwnerName::from_row("www").unwrap(),
             record_type: RecordType::A,
             value: "192.0.2.1".to_string(),

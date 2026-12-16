@@ -63,8 +63,16 @@ fn command_debug_masks_key_material() {
     for example in examples {
         let command: DaemonCommand = serde_json::from_value(example.clone()).unwrap();
         let debug = format!("{command:?}\n{:#?}", [&command]);
-        assert!(!debug.contains("private-fixture"));
-        assert!(debug.contains("<redacted>"));
+        assert!(
+            !debug.contains("private-fixture"),
+            "command={}",
+            example["command"]
+        );
+        assert!(
+            debug.contains("<redacted>"),
+            "command={}",
+            example["command"]
+        );
         assert_eq!(serde_json::to_value(command).unwrap(), example);
     }
 }
@@ -99,8 +107,8 @@ fn credential_responses_serialize_secrets_without_debugging_them() {
         format!("{tsig_key:?}{token:?}{:#?}", exported.keys[0]),
         format!("{response:#?}"),
     ] {
-        assert!(debug.contains("<redacted>"));
-        assert!(!debug.contains("private-fixture"));
+        assert!(debug.contains("<redacted>"), "{debug}");
+        assert!(!debug.contains("private-fixture"), "{debug}");
     }
     let output = serde_json::to_value(response).unwrap();
     assert_eq!(output["data"][0]["secret"], "private-fixture");

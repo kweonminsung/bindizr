@@ -131,11 +131,11 @@ async fn bind_socket_rejects_directories_writable_by_others() {
         fs::set_permissions(directory.path(), Permissions::from_mode(mode)).unwrap();
         let error = bind_socket(socket_path).await.unwrap_err();
 
-        assert!(matches!(
-            error,
-            BindSocketPathError::WritableDirectory { .. }
-        ));
-        assert!(Path::new(socket_path).exists());
+        assert!(
+            matches!(error, BindSocketPathError::WritableDirectory { .. }),
+            "mode={mode:o}"
+        );
+        assert!(Path::new(socket_path).exists(), "mode={mode:o}");
     }
 }
 

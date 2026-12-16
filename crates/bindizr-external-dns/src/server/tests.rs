@@ -271,7 +271,11 @@ async fn webhook_get_routes_negotiate_equivalent_accept_ranges() {
         ] {
             let (status, content_type, _) = get(&format!("{base}{path}"), accept).await;
             assert_eq!(status, StatusCode::OK, "{path} {accept:?}");
-            assert_eq!(content_type.as_deref(), Some(MEDIA_TYPE));
+            assert_eq!(
+                content_type.as_deref(),
+                Some(MEDIA_TYPE),
+                "path={path}, accept={accept:?}"
+            );
         }
     }
 }

@@ -148,6 +148,10 @@ fn endpoint_ttl_sends_zero_as_unset_and_the_rest_as_given() {
     for ttl in [0i64, -1, 2_147_483_648, i64::from(u32::MAX) + 1] {
         let changes: Changes = serde_json::from_value(json!({ "create": [{ "dnsName": "ttl.example.com", "targets": ["192.0.2.1"], "recordType": "A", "recordTTL": ttl }] })).unwrap();
         let request = ApplyExternalDnsChangesRequest::try_from(&changes).unwrap();
-        assert_eq!(request.creates[0].ttl, (ttl != 0).then_some(ttl));
+        assert_eq!(
+            request.creates[0].ttl,
+            (ttl != 0).then_some(ttl),
+            "ttl={ttl}"
+        );
     }
 }

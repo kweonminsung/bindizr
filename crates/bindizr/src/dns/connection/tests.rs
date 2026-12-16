@@ -154,7 +154,8 @@ async fn listeners_finish_in_flight_updates_before_shutdown_returns() {
         assert!(
             time::timeout(Duration::from_millis(50), &mut server)
                 .await
-                .is_err()
+                .is_err(),
+            "tcp={tcp}"
         );
         let response = ParsedQuery::parse(&buffer[..len], Keepalive::None)
             .unwrap()
@@ -205,7 +206,7 @@ async fn listeners_finish_in_flight_updates_before_shutdown_returns() {
         .await
         .unwrap();
 
-        assert_eq!(records.items.len(), 1);
+        assert_eq!(records.items.len(), 1, "tcp={tcp}");
     }
 }
 
