@@ -35,7 +35,7 @@ use crate::dns::error::DnsError;
 use crate::dns::server::transfer_cache::TransferCache;
 use crate::shutdown::Shutdown;
 use crate::socket::server;
-use crate::socket::server::control::DaemonControl;
+use crate::socket::server::control::{DaemonControl, DaemonControlRequest};
 use crate::socket::server::{BindSocketError, ServeSocketError, SocketContext, control};
 use crate::tls::{LoadCertificateError, TlsCertificates};
 use crate::{api, dns};
@@ -333,7 +333,7 @@ async fn run(
                     break Err(server_stopped(name, result));
                 }
 
-                control = control_rx.recv() => control.map(control::DaemonControlRequest::accept),
+                control = control_rx.recv() => control.map(DaemonControlRequest::accept),
             };
 
             match control {

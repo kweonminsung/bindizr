@@ -1,4 +1,5 @@
 use std::fs;
+use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
@@ -127,7 +128,7 @@ async fn bind_socket_rejects_directories_writable_by_others() {
     drop(UnixListener::bind(socket_path).unwrap());
 
     for mode in [0o770, 0o707] {
-        fs::set_permissions(directory.path(), fs::Permissions::from_mode(mode)).unwrap();
+        fs::set_permissions(directory.path(), Permissions::from_mode(mode)).unwrap();
         let error = bind_socket(socket_path).await.unwrap_err();
 
         assert!(matches!(

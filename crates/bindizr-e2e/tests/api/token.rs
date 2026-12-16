@@ -1,7 +1,8 @@
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
-use crate::common::{TestApp, TestAppOptions, loopback_client};
+use crate::common;
+use crate::common::{TestApp, TestAppOptions};
 
 /// Verify that tokens are created listed and deleted over HTTP.
 #[tokio::test]
@@ -278,7 +279,7 @@ async fn cors_preflight_allows_the_authorization_header() {
         ..Default::default()
     })
     .await;
-    let response = loopback_client()
+    let response = common::loopback_client()
         .request(Method::OPTIONS, format!("{}/zones", app.base_url()))
         .header("origin", "https://ui.example")
         .header("access-control-request-method", "GET")
@@ -312,7 +313,7 @@ async fn tokens_self_has_no_token_when_authentication_is_disabled() {
     .await;
 
     for path in ["/tokens/self", "/tokens/self/grants"] {
-        let response = loopback_client()
+        let response = common::loopback_client()
             .get(format!("{}{path}", app.base_url()))
             .send()
             .await
@@ -340,7 +341,7 @@ async fn bearer_authentication_obeys_http_grammar_and_challenges_failures() {
     .await;
     let (_, admin_token) = app.create_api_token().await;
 
-    let client = loopback_client();
+    let client = common::loopback_client();
 
     for prefix in ["Bearer ", "bearer ", "BEARER ", "bEaReR   "] {
         let response = client

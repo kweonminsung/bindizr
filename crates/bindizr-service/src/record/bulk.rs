@@ -9,6 +9,7 @@ use chrono::Utc;
 
 use crate::authorization::{Caller, RecordAccess};
 use crate::error::ServiceError;
+use crate::record::RecordConstraintIndex;
 use crate::types::{
     CreateBulkRecordsRequest, CreateBulkRecordsResponse, RecordDiffResponse, RecordResponse,
 };
@@ -123,7 +124,7 @@ pub async fn create_bulk(
 
         // Index existing identities once; accepted candidates extend the same state.
         let started = Instant::now();
-        let mut constraints = record::RecordConstraintIndex::new(existing_records.iter());
+        let mut constraints = RecordConstraintIndex::new(existing_records.iter());
 
         timings.build_index_ms = time::elapsed_ms(started);
 

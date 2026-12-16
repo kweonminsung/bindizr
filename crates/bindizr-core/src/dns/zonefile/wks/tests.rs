@@ -8,11 +8,9 @@ use crate::model::record::RecordType;
 /// diagnostic.
 #[test]
 fn rewrite_native_records_preserves_value_error_and_source_line() {
-    use std::error::Error;
-
     let content = "@ IN NS ns.example.com.\nhost IN WKS 192.0.2.1 256 80\n";
     let error = rewrite_native_records(content).unwrap_err();
-    let source = error.source().unwrap();
+    let source = std::error::Error::source(&error).unwrap();
 
     assert!(source.downcast_ref::<ParseRecordValueError>().is_some());
     assert_eq!(error.to_string(), format!("2: WKS: {source}"));

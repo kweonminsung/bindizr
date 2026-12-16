@@ -9,6 +9,7 @@ use bindizr_db::system::JobState;
 use bindizr_db::{Db, LockLevel};
 use tokio::sync::{Mutex, MutexGuard};
 use tokio::time;
+use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::ServiceError;
@@ -315,8 +316,8 @@ pub(crate) async fn run_leased<T>(
 ) -> Result<Option<T>, ServiceError> {
     let renew = async {
         let heartbeat = run.lease.duration / 3;
-        let mut ticks = time::interval_at(time::Instant::now() + heartbeat, heartbeat);
-        ticks.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
+        let mut ticks = time::interval_at(Instant::now() + heartbeat, heartbeat);
+        ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
         loop {
             ticks.tick().await;
             if run.renew(db).await? == LeaseRenewal::Lost {

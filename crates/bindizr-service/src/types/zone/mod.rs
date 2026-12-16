@@ -1,6 +1,7 @@
 //! Zone request, patch, filter, and response payloads.
 
 use bindizr_core::dns::{Serial, SoaInterval, Ttl};
+pub use bindizr_core::model::sync::SecondaryStatus;
 use bindizr_core::model::zone::{Zone, ZoneId};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -340,8 +341,6 @@ pub struct WriteZoneResponse {
 pub struct ExportZoneFileResponse {
     pub zone_file: String,
 }
-
-pub use bindizr_core::model::sync::SecondaryStatus;
 
 /// What one secondary answered when probed for a zone's SOA, classified
 /// against the serial Bindizr serves.

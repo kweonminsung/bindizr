@@ -15,6 +15,7 @@ use crate::error::ErrorCode;
 use crate::external_dns::change_set::{
     RecordSetOperation, ZoneChangeSet, ZoneOperations, ZoneRecordSet,
 };
+use crate::external_dns::policy::ZoneIndex;
 use crate::types::{
     ApplyExternalDnsChangesRequest, CreateApiTokenRequest, CreateRecordRequest,
     CreateRoleGrantRequest, CreateRoleRequest, CreateZoneRequest, ExternalDnsRecordUpdate,
@@ -443,19 +444,19 @@ fn authoritative_zone_picks_most_specific_match() {
     ];
 
     assert_eq!(
-        policy::ZoneIndex::new(&zones)
+        ZoneIndex::new(&zones)
             .find("api.internal.example.com")
             .map(|(zone, owner)| (zone.id, owner)),
         Some((ZoneId::from(2), OwnerName::from_row("api").unwrap()))
     );
     assert_eq!(
-        policy::ZoneIndex::new(&zones)
+        ZoneIndex::new(&zones)
             .find("www.example.com")
             .map(|(zone, _)| zone.id),
         Some(ZoneId::from(1))
     );
     assert_eq!(
-        policy::ZoneIndex::new(&zones)
+        ZoneIndex::new(&zones)
             .find("internal.example.com")
             .map(|(zone, _)| zone.id),
         Some(ZoneId::from(2))
@@ -467,12 +468,8 @@ fn authoritative_zone_picks_most_specific_match() {
 fn authoritative_zone_requires_label_boundary() {
     let zones = vec![test_zone(1, "example.com")];
 
-    assert!(
-        policy::ZoneIndex::new(&zones)
-            .find("notexample.com")
-            .is_none()
-    );
-    assert!(policy::ZoneIndex::new(&zones).find("example.org").is_none());
+    assert!(ZoneIndex::new(&zones).find("notexample.com").is_none());
+    assert!(ZoneIndex::new(&zones).find("example.org").is_none());
 }
 
 /// Verify that an escaped dot does not put a name inside the zone it spells.
@@ -484,7 +481,7 @@ fn authoritative_zone_rejects_escaped_label_boundary() {
     let name = policy::normalize_lookup_name(r"evil\.example.com").unwrap();
 
     assert_eq!(name, r"evil\046example.com");
-    assert!(policy::ZoneIndex::new(&zones).find(&name).is_none());
+    assert!(ZoneIndex::new(&zones).find(&name).is_none());
 }
 
 /// Verify that `normalize_lookup_name` lowercases and strips trailing dot.
@@ -680,7 +677,7 @@ fn zone_operations(request: &ApplyExternalDnsChangesRequest, zone: &Zone) -> Zon
     for operation in change_set::parse_changes_request(request).unwrap() {
         let (RecordSetOperation::Add(record_set) | RecordSetOperation::Delete(record_set)) =
             &operation;
-        let (_, owner) = policy::ZoneIndex::new(slice::from_ref(zone))
+        let (_, owner) = ZoneIndex::new(slice::from_ref(zone))
             .find(&record_set.name)
             .unwrap();
         zone_operations.push(owner, operation).unwrap();

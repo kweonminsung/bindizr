@@ -1,6 +1,6 @@
 //! Response signing and the MAC chain carried across transfer messages.
 
-use aws_lc_rs::hmac;
+use aws_lc_rs::hmac::Context;
 use domain::base::ToName;
 use domain::base::iana::{Class, TsigRcode};
 use domain::base::message_builder::{AdditionalBuilder, PushError};
@@ -63,7 +63,7 @@ impl TransferSigner {
     ) -> Result<(), SignResponseError> {
         let name = self.key.domain.name().to_canonical_name::<Vec<u8>>();
         let algorithm = self.key.domain.algorithm().to_name();
-        let mut digest = hmac::Context::with_key(&self.key.hmac);
+        let mut digest = Context::with_key(&self.key.hmac);
         digest.update(&(self.previous_mac.len() as u16).to_be_bytes());
         digest.update(&self.previous_mac);
         digest.update(additional.as_slice());

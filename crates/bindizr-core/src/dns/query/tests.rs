@@ -6,6 +6,7 @@ use domain::base::iana::{
     Class, DigestAlgorithm, Opcode, OptRcode, Rcode, Rtype, SecurityAlgorithm,
 };
 use domain::base::opt::AllOptData;
+use domain::base::wire::ParseError;
 use domain::base::{Message, MessageBuilder};
 use domain::rdata::{A, Ds, Soa};
 
@@ -61,7 +62,7 @@ fn extract_tcp_keepalive_checks_timeout_units_and_option_shape() {
             assert!(
                 std::error::Error::source(&error)
                     .unwrap()
-                    .is::<domain::base::wire::ParseError>()
+                    .is::<ParseError>()
             );
         } else {
             assert!(matches!(error, ParseResponseError::MalformedEdns));

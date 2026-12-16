@@ -15,6 +15,7 @@ use chrono::Utc;
 
 use crate::authorization::Caller;
 use crate::error::ServiceError;
+use crate::record::RecordConstraintIndex;
 use crate::types::{
     ImportMode, ImportZoneResponse, ImportZoneSummaryResponse, RecordDiffResponse, RecordValue,
 };
@@ -269,7 +270,7 @@ pub(crate) async fn apply_import(
         let started = Instant::now();
         let deleted_record_ids: HashSet<RecordId> =
             all_deletes.iter().map(|record| record.id).collect();
-        let mut constraints = record::RecordConstraintIndex::new(
+        let mut constraints = RecordConstraintIndex::new(
             existing_records
                 .iter()
                 .filter(|record| !deleted_record_ids.contains(&record.id)),

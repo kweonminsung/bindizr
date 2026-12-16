@@ -13,8 +13,9 @@ use bindizr_db::LockLevel;
 
 use crate::authorization::{Caller, RecordAccess};
 use crate::error::ServiceError;
+use crate::external_dns::change_set;
 use crate::external_dns::change_set::{RecordSetOperation, ZoneChangeSet, ZoneOperations};
-use crate::external_dns::{change_set, policy};
+use crate::external_dns::policy::ZoneIndex;
 use crate::types::{ApplyExternalDnsChangesRequest, ApplyExternalDnsChangesResponse};
 use crate::{Context, activity, dnssec, notify, record, serial, time, transaction, zone};
 
@@ -45,7 +46,7 @@ pub async fn apply_changes(
         // Resolve authoritative zones from committed state inside the tx;
         // the residual race with concurrent zone creation is accepted.
         let zones = bindizr_db::zone::list_all_tx(&mut tx).await?;
-        let zone_index = policy::ZoneIndex::new(&zones);
+        let zone_index = ZoneIndex::new(&zones);
 
         // Only to learn the lock targets, from all zones so a hidden subzone
         // still shadows a granted parent; nothing is decided on these rows.
@@ -67,7 +68,7 @@ pub async fn apply_changes(
         }
 
         let caller = &caller.reauthenticate_tx(&mut tx).await?;
-        let locked_zone_index = policy::ZoneIndex::new(&locked_zones);
+        let locked_zone_index = ZoneIndex::new(&locked_zones);
 
         // Refuse missing and hidden zones alike, in request order and before any
         // grant check; the locked zones hold each name's most-specific match.

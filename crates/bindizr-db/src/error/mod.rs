@@ -3,7 +3,10 @@ use std::num::TryFromIntError;
 use std::path::PathBuf;
 
 use sqlx::error::ErrorKind;
+use sqlx::sqlite::SqliteError;
 use thiserror::Error;
+
+use crate::sqlite;
 
 /// A failure of the database layer, with the sqlx or I/O error that caused
 /// it kept as its source.
@@ -67,8 +70,8 @@ impl DatabaseError {
             self,
             Self::TransactionFailed(sqlx::Error::Database(error))
             | Self::QueryFailed(sqlx::Error::Database(error))
-                if error.try_downcast_ref::<sqlx::sqlite::SqliteError>().is_some()
-                    && crate::sqlite::is_busy(error.as_ref())
+                if error.try_downcast_ref::<SqliteError>().is_some()
+                    && sqlite::is_busy(error.as_ref())
         )
     }
 }

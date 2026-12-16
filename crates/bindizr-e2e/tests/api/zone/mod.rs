@@ -2,6 +2,8 @@ mod history;
 mod import;
 mod status;
 
+use std::slice;
+
 use domain::base::iana::{Rcode, Rtype};
 use domain::base::{Message, MessageBuilder, UnknownRecordData};
 use domain::rdata::Soa;
@@ -615,7 +617,7 @@ async fn zone_listing_sorts_and_filters_on_more_than_the_name() {
             &format!("name={first_zone_name}&since={first_created_at}")
         )
         .await,
-        std::slice::from_ref(first_zone_name)
+        slice::from_ref(first_zone_name)
     );
     assert!(
         listed(

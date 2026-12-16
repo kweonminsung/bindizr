@@ -22,7 +22,7 @@ use thiserror::Error;
 use crate::authorization::{Caller, RecordAccess};
 use crate::error::ServiceError;
 use crate::nsupdate::operation::RecordMutation;
-use crate::nsupdate::plan::UpdateOperation;
+use crate::nsupdate::plan::{UpdateOperation, UpdatePlan};
 use crate::nsupdate::prerequisite::RecordSets;
 use crate::{Context, activity, notify, record, transaction, zone};
 
@@ -205,7 +205,7 @@ pub async fn apply(
 
         caller.authorize_record_access(&zone, &accesses)?;
 
-        let plan = plan::UpdatePlan::compute(&zone, updates)?;
+        let plan = UpdatePlan::compute(&zone, updates)?;
         let new_serial = plan.zone.serial;
         let soa_changed = plan.soa_changed;
         let mut changed = soa_changed;

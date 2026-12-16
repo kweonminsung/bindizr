@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use aws_lc_rs::hmac;
+use aws_lc_rs::hmac::Key;
 use base64::Engine;
 use base64::engine::general_purpose;
 use bindizr_core::dns::message::{Class, Edns, Keepalive, OptRcode, ParsedQuery, Rtype};
@@ -16,6 +17,7 @@ use bindizr_core::model::tsig_key::{TsigAlgorithm, TsigKey, TsigKeyId};
 use chrono::Utc;
 use thiserror::Error;
 use tokio::net::UdpSocket;
+use tokio::sync::oneshot::error::TryRecvError;
 use tokio::time;
 
 use super::*;
@@ -308,7 +310,7 @@ fn build_signed_notify_response(query_data: &[u8], error: u16, rcode: u16) -> Ve
     digest.extend_from_slice(&response);
     digest.extend_from_slice(&variables);
     let mac = hmac::sign(
-        &hmac::Key::new(hmac::HMAC_SHA256, b"notify-test-secret-at-least-32-bytes"),
+        &Key::new(hmac::HMAC_SHA256, b"notify-test-secret-at-least-32-bytes"),
         &digest,
     );
     let mut rdata = algorithm;
@@ -592,8 +594,6 @@ async fn signed_notify_times_out_under_unsigned_response_flood() {
 /// and custom causes.
 #[tokio::test]
 async fn shared_socket_failure_preserves_original_io_error() {
-    use std::error::Error;
-
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
     #[error("socket operation failed")]
     struct SocketCause;
@@ -639,7 +639,7 @@ async fn shared_socket_failure_preserves_original_io_error() {
             let error = reply.await.unwrap().unwrap_err();
 
             assert_eq!(error.to_string(), message);
-            assert!(error.source().is_some());
+            assert!(std::error::Error::source(&error).is_some());
             let SendNotifyError::Io(source) = error else {
                 panic!("socket failure changed classification");
             };
@@ -711,7 +711,7 @@ async fn wrong_peer_and_retired_ack_cannot_complete_a_new_transaction() {
 
     assert!(matches!(
         original_handle.response.try_recv(),
-        Err(oneshot::error::TryRecvError::Empty)
+        Err(TryRecvError::Empty)
     ));
 
     // Hold the socket across completion to exercise retired IDs on the same peer port.
@@ -735,7 +735,7 @@ async fn wrong_peer_and_retired_ack_cannot_complete_a_new_transaction() {
 
     assert!(matches!(
         next_handle.response.try_recv(),
-        Err(oneshot::error::TryRecvError::Empty)
+        Err(TryRecvError::Empty)
     ));
 
     socket
@@ -789,7 +789,7 @@ async fn send_ignores_oversized_ack_until_a_bounded_ack_arrives() {
 
         assert!(matches!(
             handle.response.try_recv(),
-            Err(oneshot::error::TryRecvError::Empty)
+            Err(TryRecvError::Empty)
         ));
 
         socket.send_to(&response, peer).await.unwrap();

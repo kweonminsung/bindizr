@@ -1,6 +1,7 @@
 //! Validate TSIG placement and authenticate its original wire variables.
 
-use aws_lc_rs::{constant_time, hmac};
+use aws_lc_rs::constant_time;
+use aws_lc_rs::hmac::Context;
 use domain::base::iana::{Class, Rtype};
 use domain::base::name::ParsedName;
 use domain::base::{Message, Record, ToName};
@@ -102,7 +103,7 @@ impl<'a> ParsedTsig<'a> {
         request_mac: Option<&[u8]>,
     ) -> Result<(), VerifyMacError> {
         let data = self.record.data();
-        let mut digest = hmac::Context::with_key(&key.hmac);
+        let mut digest = Context::with_key(&key.hmac);
 
         if let Some(mac) = request_mac {
             digest.update(&(mac.len() as u16).to_be_bytes());

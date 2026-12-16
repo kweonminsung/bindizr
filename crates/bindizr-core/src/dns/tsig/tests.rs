@@ -1306,8 +1306,6 @@ fn tsig_envelope_rejects_wrong_class_ttl_and_sections() {
 /// only naming the RCODE it was for.
 #[test]
 fn build_error_response_keeps_the_cause_of_a_failure() {
-    use std::error::Error;
-
     let builder = MessageBuilder::new_vec();
     let mut question = builder.question();
     question
@@ -1329,5 +1327,5 @@ fn build_error_response_keeps_the_cause_of_a_failure() {
         matches!(error, BuildErrorResponseError::Build { .. }),
         "{error:?}"
     );
-    assert!(error.source().is_some(), "{error:?}");
+    assert!(std::error::Error::source(&error).is_some(), "{error:?}");
 }

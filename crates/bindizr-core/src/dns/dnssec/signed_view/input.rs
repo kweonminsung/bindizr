@@ -2,10 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use domain::base::UnknownRecordData;
 use domain::base::cmp::CanonicalOrd;
 use domain::base::iana::{Class, Rtype};
 use domain::base::name::FlattenInto;
+use domain::base::{Ttl, UnknownRecordData};
 use domain::dep::octseq::Parser;
 use domain::dnssec::sign::denial::nsec::GenerateNsecConfig;
 use domain::dnssec::sign::denial::nsec3::{GenerateNsec3Config, Nsec3Records};
@@ -36,7 +36,7 @@ impl SignedViewParams<'_> {
         input.push(WireRecord::new(
             apex.clone(),
             Class::IN,
-            domain::base::Ttl::from(zone.default_ttl),
+            Ttl::from(zone.default_ttl),
             ZoneRecordData::Soa(parse_soa(soa_bytes.as_bytes())?),
         ));
 
@@ -44,7 +44,7 @@ impl SignedViewParams<'_> {
             input.push(WireRecord::new(
                 apex.clone(),
                 Class::IN,
-                domain::base::Ttl::from(zone.default_ttl),
+                Ttl::from(zone.default_ttl),
                 ZoneRecordData::Dnskey(signer.dnskey.clone()),
             ));
 
@@ -60,7 +60,7 @@ impl SignedViewParams<'_> {
                 input.push(WireRecord::new(
                     apex.clone(),
                     Class::IN,
-                    domain::base::Ttl::from(zone.default_ttl),
+                    Ttl::from(zone.default_ttl),
                     ZoneRecordData::Unknown(cds),
                 ));
                 let cdnskey = UnknownRecordData::from_octets(
@@ -74,7 +74,7 @@ impl SignedViewParams<'_> {
                 input.push(WireRecord::new(
                     apex.clone(),
                     Class::IN,
-                    domain::base::Ttl::from(zone.default_ttl),
+                    Ttl::from(zone.default_ttl),
                     ZoneRecordData::Unknown(cdnskey),
                 ));
             }
@@ -92,7 +92,7 @@ impl SignedViewParams<'_> {
             input.push(WireRecord::new(
                 apex.clone(),
                 Class::IN,
-                domain::base::Ttl::from(zone.default_ttl),
+                Ttl::from(zone.default_ttl),
                 ZoneRecordData::Unknown(cds),
             ));
             let cdnskey = UnknownRecordData::from_octets(Rtype::CDNSKEY, vec![0, 0, 3, 0, 0])
@@ -103,7 +103,7 @@ impl SignedViewParams<'_> {
             input.push(WireRecord::new(
                 apex.clone(),
                 Class::IN,
-                domain::base::Ttl::from(zone.default_ttl),
+                Ttl::from(zone.default_ttl),
                 ZoneRecordData::Unknown(cdnskey),
             ));
         }
@@ -131,14 +131,14 @@ impl SignedViewParams<'_> {
             input.push(WireRecord::new(
                 owner,
                 Class::IN,
-                domain::base::Ttl::from(record.ttl),
+                Ttl::from(record.ttl),
                 ZoneRecordData::Unknown(data),
             ));
         }
 
         // A record set shares one TTL (RFC 2181, Section 5.2); normalize stragglers to
         // the set's minimum so record set construction and Original TTL are well-defined.
-        let mut record_set_ttls: BTreeMap<(Vec<u8>, u16), domain::base::Ttl> = BTreeMap::new();
+        let mut record_set_ttls: BTreeMap<(Vec<u8>, u16), Ttl> = BTreeMap::new();
 
         for record in &input {
             let key = (record.owner().as_slice().to_vec(), record.rtype().to_int());

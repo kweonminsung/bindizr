@@ -1,6 +1,6 @@
 //! Compose TSIG failures separately from request authentication.
 
-use aws_lc_rs::hmac;
+use aws_lc_rs::hmac::Context;
 use domain::base::iana::{Class, OptRcode, Rcode, TsigRcode};
 use domain::base::message_builder::{AdditionalBuilder, TreeCompressor};
 use domain::base::{Message, ToName};
@@ -138,7 +138,7 @@ fn build_signed_error_response(
     let other = other.as_ref().map_or(&[][..], |time| time.as_slice());
 
     // The request MAC binds this signed error to the request that caused it.
-    let mut digest = hmac::Context::with_key(&key.hmac);
+    let mut digest = Context::with_key(&key.hmac);
     digest.update(&u16::try_from(data.mac().len())?.to_be_bytes());
     digest.update(data.mac());
     digest.update(additional.as_slice());

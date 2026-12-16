@@ -1,5 +1,4 @@
 use super::*;
-use crate::metrics;
 
 /// Verify that canonical spellings remain stable in the Prometheus exposition.
 #[test]
@@ -20,7 +19,7 @@ fn pruned_table_spells_itself_once() {
     let mut expected = spellings.map(str::to_string).to_vec();
     expected.sort();
     assert_eq!(
-        metrics::tests::metric_labels("bindizr_pruned_rows_total", "table"),
+        crate::metrics::tests::metric_labels("bindizr_pruned_rows_total", "table"),
         expected
     );
 }

@@ -20,6 +20,7 @@ pub(crate) use prune::prune_by_zone_id_tx;
 
 use crate::authorization::Caller;
 use crate::error::ServiceError;
+use crate::record::RecordConstraintIndex;
 use crate::types::{
     DiffZoneVersionsResponse, GetZoneVersionResponse, PaginatedResponse, RollbackZoneResponse,
     RollbackZoneSummaryResponse, Run, VersionRecordResponse, ZoneVersionResponse,
@@ -260,7 +261,7 @@ pub async fn rollback(
             records_to_delete.iter().map(|record| record.id).collect();
 
         // Validate the post-delete state and extend it only with accepted additions.
-        let mut constraints = record::RecordConstraintIndex::new(
+        let mut constraints = RecordConstraintIndex::new(
             current_records
                 .iter()
                 .filter(|record| !deleted_record_ids.contains(&record.id)),

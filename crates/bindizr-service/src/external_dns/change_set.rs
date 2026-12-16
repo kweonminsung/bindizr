@@ -12,8 +12,9 @@ use chrono::Utc;
 
 use crate::error::ServiceError;
 use crate::external_dns::policy;
+use crate::record::RecordConstraintIndex;
 use crate::types::{ApplyExternalDnsChangesRequest, ExternalDnsRecord};
-use crate::{external_dns, record, ttl};
+use crate::{external_dns, ttl};
 
 /// An identified record set with field errors held until its write is authorized.
 #[derive(Debug)]
@@ -166,7 +167,7 @@ impl ZoneChangeSet {
 
         // Validate each insert against the post-delete state plus earlier inserts,
         // so CNAME exclusivity and record set TTL rules see the state they will land in.
-        let mut constraints = record::RecordConstraintIndex::new(
+        let mut constraints = RecordConstraintIndex::new(
             existing_records
                 .iter()
                 .filter(|record| !deleted_record_ids.contains(&record.id)),

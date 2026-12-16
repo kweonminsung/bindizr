@@ -17,6 +17,7 @@ use bindizr_core::config::{LogFormat, LoggingConfig};
 use bindizr_core::errln;
 use bindizr_core::logger::Logger;
 use clap::Parser;
+use thiserror::Error;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{self, Signal, SignalKind};
 use tokio::task::{JoinError, JoinHandle, JoinSet};
@@ -176,7 +177,7 @@ pub async fn execute() {
 }
 
 /// Why an operating-system shutdown signal could not be observed.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 #[error("shutdown signal {signal} failed: {source}")]
 struct SignalError {
     signal: &'static str,

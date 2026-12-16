@@ -6,7 +6,8 @@ use reqwest::{Method, StatusCode, header};
 use serde_json::{Value, json};
 
 use crate::api::common::RECORD_ACTIONS;
-use crate::common::{TestApp, TestAppOptions, TestProcess, loopback_client};
+use crate::common;
+use crate::common::{TestApp, TestAppOptions, TestProcess};
 
 /// The ExternalDNS webhook media type, versioned.
 const MEDIA_TYPE: &str = "application/external.dns.webhook+json;version=1";
@@ -662,7 +663,7 @@ async fn adapter_serves_webhook_protocol_with_scoped_token() {
     grant_zone(&app, &zone_name, &scoped_name).await;
 
     // Without a token, the provider API itself rejects the request.
-    let unauthenticated = loopback_client()
+    let unauthenticated = common::loopback_client()
         .get(format!("{}/external-dns/domains", app.base_url()))
         .send()
         .await
@@ -672,7 +673,7 @@ async fn adapter_serves_webhook_protocol_with_scoped_token() {
 
     let adapter = ExternalDnsAdapter::spawn(app.base_url(), &scoped_token).await;
 
-    let client = loopback_client();
+    let client = common::loopback_client();
 
     // Negotiation: exact media type and the granted zones as DomainFilter.
     let response = client

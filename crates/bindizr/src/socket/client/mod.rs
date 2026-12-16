@@ -13,7 +13,9 @@ use tokio::{fs, time};
 use crate::cli::error::CliError;
 use crate::socket;
 use crate::socket::types::{DaemonCommand, DaemonResponse};
-use crate::socket::{FALLBACK_SOCKET_FILE_PATH, SOCKET_FILE_PATH, SocketFileId, SocketPathError};
+use crate::socket::{
+    FALLBACK_SOCKET_FILE_PATH, SOCKET_FILE_PATH, SocketDecodeError, SocketFileId, SocketPathError,
+};
 
 /// Why one daemon socket candidate could not be connected.
 #[derive(Debug, Error)]
@@ -164,7 +166,7 @@ async fn send_connected_command<T: DeserializeOwned>(
     }
 
     serde_json::from_str(&response).map_err(|error| {
-        let error = socket::SocketDecodeError(error);
+        let error = SocketDecodeError(error);
         CliError::request_with_source(format!("failed to parse response ({error})"), error)
     })
 }

@@ -17,6 +17,7 @@ use tokio::{task, time};
 
 use super::*;
 use crate::dns::server::transfer_cache::TransferCache;
+use crate::socket::SocketDecodeError;
 use crate::tls::TlsCertificates;
 
 /// Verify that a malformed private-key request cannot echo its value in diagnostics.
@@ -33,7 +34,7 @@ fn malformed_command_redacts_its_value() {
 
     assert!(error.to_string().contains("private-fixture"));
 
-    let error = socket::SocketDecodeError(error);
+    let error = SocketDecodeError(error);
     assert!(!format!("{error:#?}").contains("private-fixture"));
     let response: ErrorResponse = serde_json::from_str(&reject_invalid_command(error)).unwrap();
 

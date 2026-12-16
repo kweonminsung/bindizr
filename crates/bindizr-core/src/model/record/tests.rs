@@ -1,3 +1,5 @@
+use serde_json::Value;
+
 use super::*;
 use crate::dns::record::TxtRecordValue;
 
@@ -481,5 +483,5 @@ fn record_type_spells_itself_once() {
         .map(|record_type| serde_json::json!(record_type.as_str()))
         .collect();
 
-    assert_eq!(schema["enum"], serde_json::Value::Array(listed));
+    assert_eq!(schema["enum"], Value::Array(listed));
 }

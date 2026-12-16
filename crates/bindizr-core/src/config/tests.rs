@@ -323,15 +323,12 @@ fn from_toml_rejects_invalid_listen_addr() {
 /// Verify that a TOML error keeps its line and typed cause without the file contents.
 #[test]
 fn from_toml_redacts_credentials_from_parse_errors() {
-    use std::error::Error as _;
-
     let error = Config::from_toml(
         "[database.mysql]\nurl = \"mysql://user:private-fixture@localhost/bindizr\" junk\n",
         |_| Ok(None),
     )
     .unwrap_err();
-    let source = error
-        .source()
+    let source = std::error::Error::source(&error)
         .unwrap()
         .downcast_ref::<toml::de::Error>()
         .unwrap();

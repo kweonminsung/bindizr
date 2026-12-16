@@ -16,6 +16,7 @@ use bindizr_db::zone::ZoneFilter;
 
 use crate::authorization::Caller;
 use crate::error::ServiceError;
+use crate::external_dns::policy::ZoneIndex;
 use crate::types::{
     AdjustExternalDnsRecordsRequest, AdjustExternalDnsRecordsResponse, ExternalDnsRecord,
 };
@@ -99,7 +100,7 @@ pub async fn list_records(
     // Every zone, hidden ones included: a hidden child shadows a granted
     // parent here as it does in apply.
     let zones = bindizr_db::zone::list_all(cx.db()).await?;
-    let zone_index = policy::ZoneIndex::new(&zones);
+    let zone_index = ZoneIndex::new(&zones);
     // One zone answers for a name, and its rows of one type share a TTL.
     let mut grouped: BTreeMap<RecordSetKey, (Ttl, Vec<String>)> = BTreeMap::new();
     let mut offset = 0u64;
