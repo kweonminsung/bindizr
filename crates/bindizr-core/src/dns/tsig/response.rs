@@ -121,7 +121,7 @@ fn build_signed_error_response(
         .ok_or(TsigError::RecordMissing)??;
     let data = request_tsig.data();
     let mut additional = build_error_header(query, question)?;
-    Edns::from_message(query).push_response_opt(&mut additional, OptRcode::NOTAUTH, None, None);
+    Edns::from(query).push_response_opt(&mut additional, OptRcode::NOTAUTH, None, None);
 
     // domain 0.13.1 omits OPT and hashes eight Other Data bytes. RFC 8945,
     // Sections 4.3.3 and 5.2.3 require the six carried on the wire.
@@ -183,7 +183,7 @@ fn build_unsigned_error_response(
         .ok_or(TsigError::RecordMissing)??;
 
     let mut additional = build_error_header(query, question)?;
-    Edns::from_message(query).push_response_opt(&mut additional, OptRcode::NOTAUTH, None, None);
+    Edns::from(query).push_response_opt(&mut additional, OptRcode::NOTAUTH, None, None);
     additional.push((
         request_tsig.owner(),
         request_tsig.class(),

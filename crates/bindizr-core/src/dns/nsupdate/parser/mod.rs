@@ -130,7 +130,7 @@ impl UpdateRequest {
             prerequisites,
             updates,
             tsig,
-            edns: Edns::from_message(&message),
+            edns: Edns::from(&message),
         })
     }
 }

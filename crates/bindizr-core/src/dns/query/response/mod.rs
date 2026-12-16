@@ -211,7 +211,7 @@ fn parse_response_header(
 
 /// Read all twelve RCODE bits after checking OPT placement and structure.
 fn response_rcode(message: &Message<&[u8]>) -> Result<OptRcode, ParseResponseError> {
-    if Edns::from_message(message) == Edns::Malformed {
+    if Edns::from(message) == Edns::Malformed {
         return Err(ParseResponseError::MalformedEdns);
     }
     // RFC 6891, Section 6.1.3: response VERSION advertises capability, so allow newer versions.
