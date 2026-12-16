@@ -281,7 +281,7 @@ impl ParsedZoneFile {
                         zone_name: fqdn_zone_name.to_string(),
                     });
                 } else if let ZoneRecordData::Soa(soa) = data {
-                    match to_zone_file_soa(soa) {
+                    match ZoneFileSoa::try_from(soa) {
                         Ok(soa) => self.soa = Some(soa),
                         Err(source) => self
                             .errors
@@ -399,26 +399,27 @@ impl ParsedZoneFile {
     }
 }
 
-/// Read an SOA record's fields; a timer that does not fit the i32 columns a
-/// zone stores them in is refused.
-fn to_zone_file_soa<N: ToName + fmt::Display>(
-    soa: &Soa<N>,
-) -> Result<ZoneFileSoa, ConvertSoaIntervalError> {
-    let interval = |value: domain::base::Ttl| SoaInterval::try_from(value.as_secs());
+impl<N: ToName + fmt::Display> TryFrom<&Soa<N>> for ZoneFileSoa {
+    type Error = ConvertSoaIntervalError;
 
-    // `domain` renders a parsed root name as the empty string, so both names
-    // are rendered absolute: a root MNAME stays `.` (RFC 2181, Section 11).
-    Ok(ZoneFileSoa {
-        mname: name::to_fqdn(&soa.mname().to_string()),
-        // The mailbox is rendered in its SOA form (`admin.example.com.`); the
-        // service turns it back into an address.
-        rname: name::to_fqdn(&soa.rname().to_string()),
-        serial: Serial::from(soa.serial().into_int()),
-        refresh: interval(soa.refresh())?,
-        retry: interval(soa.retry())?,
-        expire: interval(soa.expire())?,
-        minimum_ttl: Ttl::from(soa.minimum()),
-    })
+    /// Convert an SOA record's fields, refusing timers past the stored i32 range.
+    fn try_from(soa: &Soa<N>) -> Result<Self, Self::Error> {
+        let interval = |value: domain::base::Ttl| SoaInterval::try_from(value.as_secs());
+
+        // `domain` renders a parsed root name as the empty string, so both names
+        // are rendered absolute: a root MNAME stays `.` (RFC 2181, Section 11).
+        Ok(Self {
+            mname: name::to_fqdn(&soa.mname().to_string()),
+            // The mailbox is rendered in its SOA form (`admin.example.com.`); the
+            // service turns it back into an address.
+            rname: name::to_fqdn(&soa.rname().to_string()),
+            serial: Serial::from(soa.serial().into_int()),
+            refresh: interval(soa.refresh())?,
+            retry: interval(soa.retry())?,
+            expire: interval(soa.expire())?,
+            minimum_ttl: Ttl::from(soa.minimum()),
+        })
+    }
 }
 
 /// Restate a parser error in the submitted text's line numbering. `Error` keeps
