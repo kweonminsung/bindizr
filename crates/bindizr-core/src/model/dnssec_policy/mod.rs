@@ -196,7 +196,7 @@ impl From<Days> for u32 {
 impl From<Days> for i32 {
     /// Convert to the row form; the range invariant makes it exact.
     fn from(days: Days) -> Self {
-        days.0 as Self
+        Self::try_from(days.0).expect("day count fits i32 by construction")
     }
 }
 

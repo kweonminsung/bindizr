@@ -78,7 +78,7 @@ impl From<SoaInterval> for u32 {
 impl From<SoaInterval> for i32 {
     /// Convert to the row form; the range invariant makes it exact.
     fn from(interval: SoaInterval) -> Self {
-        interval.0 as Self
+        Self::try_from(interval.0).expect("SOA interval fits i32 by construction")
     }
 }
 
