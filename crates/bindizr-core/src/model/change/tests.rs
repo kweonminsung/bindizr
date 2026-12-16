@@ -57,7 +57,8 @@ fn actor_columns_decode_only_complete_known_identities() {
                 actor_kind: kind.map(str::to_string),
                 actor_name: name.map(str::to_string),
             }),
-            Err(expected)
+            Err(expected),
+            "kind={kind:?}, name={name:?}"
         );
     }
 }

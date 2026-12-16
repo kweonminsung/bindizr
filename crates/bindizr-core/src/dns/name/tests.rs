@@ -243,7 +243,7 @@ fn name_encoding_round_trips_arbitrary_label_octets() {
     ] {
         let zone_name = ZoneName::parse(zone_name).unwrap();
         assert_eq!(ZoneName::parse(&zone_name.to_fqdn()).unwrap(), zone_name);
-        assert!(zone_name.to_wire().is_ok());
+        assert!(zone_name.to_wire().is_ok(), "{zone_name}");
     }
 }
 

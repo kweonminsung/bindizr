@@ -132,7 +132,7 @@ fn zonefile_preserves_naptr_presentation() {
     let parsed = ParsedZoneFile::parse(
         concat!(
             "tel IN NAPTR 200 20 \"u\" \"E2U+tel\" \"!^.*$!tel:+1!\" .\n",
-            "sip IN NAPTR 100 10 \"S\" \"SIP+D2U\" \"\" _sip._udp.Example.COM.\n",
+            "sip IN NAPTR 100 10 \"S\" \"SIP+D2U\" \"\" _sip._udp.Example.COM.\n"
         ),
         &ZoneName::parse("example.com").unwrap(),
         Ttl::from_secs(300),

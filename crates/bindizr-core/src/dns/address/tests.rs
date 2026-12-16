@@ -68,7 +68,8 @@ fn parse_address_target_normalizes_numeric_ports_and_hosts() {
         assert!(is_address_target(input), "{input}");
         assert_eq!(
             AddressTarget::parse(input, 53),
-            AddressTarget::parse(canonical, 53)
+            AddressTarget::parse(canonical, 53),
+            "{input}"
         );
     }
 }

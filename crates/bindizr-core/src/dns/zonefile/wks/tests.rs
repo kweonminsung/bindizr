@@ -65,6 +65,6 @@ fn rewrite_native_records_preserves_generic_wks_and_escaped_tokens() {
         "host IN WKS ( 192.0.2.1 TCP 80",
         "host IN WKS 192.0.2.1 TCP 80 )",
     ] {
-        assert!(rewrite_native_records(content).is_err());
+        assert!(rewrite_native_records(content).is_err(), "{content}");
     }
 }

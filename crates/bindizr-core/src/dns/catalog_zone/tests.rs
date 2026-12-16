@@ -16,10 +16,11 @@ fn extract_member_zones_requires_apex_ns() {
     ] {
         let mut records = vec![version.clone()];
         records.extend(extra);
-        assert!(matches!(
+        assert_eq!(
             extract_member_zones(&records, &catalog_zone_name),
-            Err(ExtractMemberZonesError::MissingApexNs)
-        ));
+            Err(ExtractMemberZonesError::MissingApexNs),
+            "records={records:?}"
+        );
     }
 
     for owner in [
@@ -38,7 +39,8 @@ fn extract_member_zones_requires_apex_ns() {
         assert!(
             extract_member_zones(&records, &catalog_zone_name)
                 .unwrap()
-                .is_empty()
+                .is_empty(),
+            "owner={owner}"
         );
     }
 }
@@ -55,7 +57,7 @@ fn name_record(owner: &str, rtype: Rtype, target: &str) -> TransferRecord {
 
 /// Build the catalog's version TXT record with the given character-string.
 fn version_record(catalog_zone_name: &str, version: &[u8]) -> TransferRecord {
-    let mut rdata = vec![version.len() as u8];
+    let mut rdata = vec![u8::try_from(version.len()).unwrap()];
     rdata.extend_from_slice(version);
 
     TransferRecord {
@@ -183,10 +185,7 @@ fn extract_member_zones_rejects_missing_or_foreign_version_and_foreign_owner() {
 
     let missing = extract_member_zones(slice::from_ref(&member), &catalog_zone_name);
 
-    assert!(matches!(
-        missing,
-        Err(ExtractMemberZonesError::MissingVersion)
-    ));
+    assert_eq!(missing, Err(ExtractMemberZonesError::MissingVersion));
 
     let two_versions = extract_member_zones(
         &[

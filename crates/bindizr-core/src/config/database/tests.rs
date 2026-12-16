@@ -15,8 +15,8 @@ fn database_urls_mask_credentials_in_debug() {
         format!("{:#?}", config.postgresql),
         format!("{config:#?}"),
     ] {
-        assert!(debug.contains("<redacted>"));
-        assert!(!debug.contains("fixture-password"));
+        assert!(debug.contains("<redacted>"), "{debug}");
+        assert!(!debug.contains("fixture-password"), "{debug}");
     }
     assert_eq!(
         serde_json::to_value(&config).unwrap()["mysql"]["url"],

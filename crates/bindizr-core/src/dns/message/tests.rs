@@ -82,7 +82,7 @@ fn signed_udp_responses_preserve_macs_with_long_compressed_key_names() {
     );
     let key = TsigKey {
         name: long_name.clone(),
-        ..tsig::tests::test_key(TsigAlgorithm::HmacSha512)
+        ..crate::dns::tsig::tests::test_key(TsigAlgorithm::HmacSha512)
     }
     .to_signing_key()
     .unwrap();
@@ -107,7 +107,7 @@ fn signed_udp_responses_preserve_macs_with_long_compressed_key_names() {
             ClientTransaction::request(key.clone(), &mut additional, Time48::now()).unwrap();
         let query_data = additional.finish().into_target();
 
-        assert!(query_data.len() < 512);
+        assert!(query_data.len() < 512, "udp_size={udp_size:?}");
         let query = ParsedQuery::parse(&query_data, Keepalive::None).unwrap();
         let signer: TransferSigner = tsig::verify_tsig(&query_data, key.clone()).unwrap().into();
 
@@ -125,13 +125,17 @@ fn signed_udp_responses_preserve_macs_with_long_compressed_key_names() {
                 )
                 .unwrap();
 
-            assert!(response.len() <= query.response_limit().max_len());
+            assert!(
+                response.len() <= query.response_limit().max_len(),
+                "udp_size={udp_size:?}, rcode={rcode}"
+            );
             assert_eq!(
                 Message::from_octets(response.as_slice())
                     .unwrap()
                     .header()
                     .rcode(),
-                rcode.rcode()
+                rcode.rcode(),
+                "udp_size={udp_size:?}, rcode={rcode}"
             );
             client
                 .answer(
@@ -139,21 +143,33 @@ fn signed_udp_responses_preserve_macs_with_long_compressed_key_names() {
                     Time48::now(),
                 )
                 .unwrap();
-            tsig::tests::assert_response_mac(&query_data, &response, TsigAlgorithm::HmacSha512);
+            crate::dns::tsig::tests::assert_response_mac(
+                &query_data,
+                &response,
+                TsigAlgorithm::HmacSha512,
+            );
         }
 
         let response = query
             .build_signed_truncated_response(Some(&mut signer.clone()))
             .unwrap();
 
-        assert!(response.len() <= query.response_limit().max_len());
+        assert!(
+            response.len() <= query.response_limit().max_len(),
+            "udp_size={udp_size:?}"
+        );
         assert!(
             Message::from_octets(response.as_slice())
                 .unwrap()
                 .header()
-                .tc()
+                .tc(),
+            "udp_size={udp_size:?}"
         );
-        tsig::tests::assert_response_mac(&query_data, &response, TsigAlgorithm::HmacSha512);
+        crate::dns::tsig::tests::assert_response_mac(
+            &query_data,
+            &response,
+            TsigAlgorithm::HmacSha512,
+        );
 
         let mut builder = DnsMessageBuilder::new(&query).sign_with(signer);
         builder
@@ -167,11 +183,22 @@ fn signed_udp_responses_preserve_macs_with_long_compressed_key_names() {
         let response = builder.build().unwrap();
         let mut message = Message::from_octets(response.clone()).unwrap();
 
-        assert!(message.header().tc());
-        assert_eq!(message.header_counts().ancount(), 0);
-        assert!(response.len() <= query.response_limit().max_len());
+        assert!(message.header().tc(), "udp_size={udp_size:?}");
+        assert_eq!(
+            message.header_counts().ancount(),
+            0,
+            "udp_size={udp_size:?}"
+        );
+        assert!(
+            response.len() <= query.response_limit().max_len(),
+            "udp_size={udp_size:?}"
+        );
         client.answer(&mut message, Time48::now()).unwrap();
-        tsig::tests::assert_response_mac(&query_data, &response, TsigAlgorithm::HmacSha512);
+        crate::dns::tsig::tests::assert_response_mac(
+            &query_data,
+            &response,
+            TsigAlgorithm::HmacSha512,
+        );
     }
 }
 
@@ -223,12 +250,35 @@ fn unreadable_query_bodies_receive_header_only_formerr() {
                 .unwrap();
             let message = Message::from_octets(response.as_slice()).unwrap();
 
-            assert_eq!(message.header().id(), 1234);
-            assert!(message.header().qr());
-            assert_eq!(message.header().rcode(), Rcode::FORMERR);
-            assert_eq!(response.len(), 12);
-            assert_eq!(message.header_counts().qdcount(), 0);
-            assert_eq!(message.header_counts().arcount(), 0);
+            assert_eq!(
+                message.header().id(),
+                1234,
+                "section_offset={section}, keepalive={keepalive:?}"
+            );
+            assert!(
+                message.header().qr(),
+                "section_offset={section}, keepalive={keepalive:?}"
+            );
+            assert_eq!(
+                message.header().rcode(),
+                Rcode::FORMERR,
+                "section_offset={section}, keepalive={keepalive:?}"
+            );
+            assert_eq!(
+                response.len(),
+                12,
+                "section_offset={section}, keepalive={keepalive:?}"
+            );
+            assert_eq!(
+                message.header_counts().qdcount(),
+                0,
+                "section_offset={section}, keepalive={keepalive:?}"
+            );
+            assert_eq!(
+                message.header_counts().arcount(),
+                0,
+                "section_offset={section}, keepalive={keepalive:?}"
+            );
         }
     }
 }
@@ -276,8 +326,11 @@ fn encoding_splits_overflowing_answers_into_frames() {
 
     while pos < wire.len() {
         let len = usize::from(u16::from_be_bytes([wire[pos], wire[pos + 1]]));
-        assert!(len <= DNS_TCP_MAX_SIZE);
-        assert!(len > 0);
+        assert!(
+            len <= DNS_TCP_MAX_SIZE,
+            "frame={frame_count}, offset={pos}, len={len}"
+        );
+        assert!(len > 0, "frame={frame_count}, offset={pos}, len={len}");
         answer_count += usize::from(u16::from_be_bytes([wire[pos + 8], wire[pos + 9]]));
         frame_count += 1;
         pos += 2 + len;
@@ -345,7 +398,10 @@ fn multi_question_headers_receive_formerr_only_for_query() {
 
         let query = ParsedQuery::parse(&query_data, Keepalive::None).unwrap();
 
-        assert_eq!(query.question_count, count);
+        assert_eq!(
+            query.question_count, count,
+            "opcode={opcode}, qdcount={count}"
+        );
         assert_eq!(query.format_error(), expected, "{opcode} QDCOUNT={count}");
 
         if let Some(rcode) = expected {
@@ -372,11 +428,31 @@ fn multi_question_headers_receive_formerr_only_for_query() {
             )
             .unwrap();
 
-            assert_eq!(response.header().id(), 1234);
-            assert_eq!(response.header().opcode(), opcode);
-            assert_eq!(response.header().rcode(), Rcode::FORMERR);
-            assert_eq!(response.header_counts().qdcount(), 0);
-            assert_eq!(response.header_counts().ancount(), 0);
+            assert_eq!(
+                response.header().id(),
+                1234,
+                "opcode={opcode}, qdcount={count}, body={body:?}"
+            );
+            assert_eq!(
+                response.header().opcode(),
+                opcode,
+                "opcode={opcode}, qdcount={count}, body={body:?}"
+            );
+            assert_eq!(
+                response.header().rcode(),
+                Rcode::FORMERR,
+                "opcode={opcode}, qdcount={count}, body={body:?}"
+            );
+            assert_eq!(
+                response.header_counts().qdcount(),
+                0,
+                "opcode={opcode}, qdcount={count}, body={body:?}"
+            );
+            assert_eq!(
+                response.header_counts().ancount(),
+                0,
+                "opcode={opcode}, qdcount={count}, body={body:?}"
+            );
         }
     }
 }
@@ -450,7 +526,7 @@ fn strip_frame_length(frame: Vec<u8>) -> Vec<u8> {
 /// Verify that every envelope of a signed transfer carries a verifiable mac.
 #[test]
 fn signed_transfer_authenticates_every_envelope() {
-    let key = tsig::tests::test_key(TsigAlgorithm::HmacSha256)
+    let key = crate::dns::tsig::tests::test_key(TsigAlgorithm::HmacSha256)
         .to_signing_key()
         .unwrap();
     let (query_data, mut client) = build_signed_axfr_query(key.clone(), Some(true));
@@ -486,9 +562,9 @@ fn signed_transfer_authenticates_every_envelope() {
 
     assert!(frames.len() >= 2, "expected a multi-message transfer");
 
-    for frame in frames {
+    for (index, frame) in frames.into_iter().enumerate() {
         let mut message = Message::from_octets(strip_frame_length(frame)).unwrap();
-        assert!(message.opt().unwrap().dnssec_ok());
+        assert!(message.opt().unwrap().dnssec_ok(), "frame={index}");
         client.answer(&mut message, Time48::now()).unwrap();
     }
 
@@ -498,7 +574,7 @@ fn signed_transfer_authenticates_every_envelope() {
 /// Verify that a signed message reserves room for its TSIG record.
 #[test]
 fn signed_message_reserves_space_for_tsig() {
-    let key = tsig::tests::test_key(TsigAlgorithm::HmacSha256)
+    let key = crate::dns::tsig::tests::test_key(TsigAlgorithm::HmacSha256)
         .to_signing_key()
         .unwrap();
     let (query_data, _) = build_signed_axfr_query(key.clone(), None);
@@ -527,7 +603,7 @@ fn maximum_record_values_fit_signed_edns_transfer_frames() {
     let qname = zone_name.to_wire_name().unwrap();
     let key = TsigKey {
         name: longest_name(['k', 'l', 'm', 'n']),
-        ..tsig::tests::test_key(TsigAlgorithm::HmacSha512)
+        ..crate::dns::tsig::tests::test_key(TsigAlgorithm::HmacSha512)
     }
     .to_signing_key()
     .unwrap();
@@ -606,21 +682,36 @@ fn maximum_record_values_fit_signed_edns_transfer_frames() {
 
         frames.push(builder.take_frame().unwrap().unwrap());
 
-        assert_eq!(frames.len(), 2);
+        assert_eq!(frames.len(), 2, "{record_type}");
 
-        for frame in frames {
+        for (index, frame) in frames.into_iter().enumerate() {
             assert_eq!(
                 usize::from(u16::from_be_bytes([frame[0], frame[1]])),
-                frame.len() - 2
+                frame.len() - 2,
+                "record_type={record_type}, frame={index}"
             );
             let mut message = Message::from_octets(strip_frame_length(frame)).unwrap();
 
-            assert!(message.as_slice().len() <= DNS_TCP_MAX_SIZE);
-            assert!(message.opt().unwrap().opt().tcp_keepalive().is_some());
+            assert!(
+                message.as_slice().len() <= DNS_TCP_MAX_SIZE,
+                "record_type={record_type}, frame={index}"
+            );
+            assert!(
+                message.opt().unwrap().opt().tcp_keepalive().is_some(),
+                "record_type={record_type}, frame={index}"
+            );
             let answer = message.answer().unwrap().next().unwrap().unwrap();
 
-            assert_eq!(answer.rtype(), Rtype::from(record_type));
-            assert_eq!(usize::from(answer.rdlen()), MAX_RECORD_RDATA);
+            assert_eq!(
+                answer.rtype(),
+                Rtype::from(record_type),
+                "record_type={record_type}, frame={index}"
+            );
+            assert_eq!(
+                usize::from(answer.rdlen()),
+                MAX_RECORD_RDATA,
+                "record_type={record_type}, frame={index}"
+            );
             client.answer(&mut message, Time48::now()).unwrap();
         }
 
@@ -724,16 +815,21 @@ fn response_encoding_preserves_edns_dnssec_ok() {
                 query.build_signed_truncated_response(None).unwrap(),
             ];
 
-            for response in responses {
+            for (kind, response) in ["error", "truncated"].into_iter().zip(responses) {
                 let response = Message::from_octets(response).unwrap();
                 let opt = response.opt().unwrap();
 
                 // RFC 6891, Section 6.1.4 leaves reserved flags clear.
                 assert_eq!(
                     opt.as_record().ttl().as_secs() & 0xffff,
-                    u32::from(flags & 0x8000)
+                    u32::from(flags & 0x8000),
+                    "version={version}, flags={flags:#06x}, kind={kind}"
                 );
-                assert_eq!(opt.version(), 0);
+                assert_eq!(
+                    opt.version(),
+                    0,
+                    "version={version}, flags={flags:#06x}, kind={kind}"
+                );
             }
         }
     }
@@ -837,7 +933,8 @@ fn query_validation_rejects_invalid_opt_owner_and_section() {
             ParsedQuery::parse(&misplaced_query_data, Keepalive::None)
                 .unwrap()
                 .format_error(),
-            Some(OptRcode::FORMERR)
+            Some(OptRcode::FORMERR),
+            "section_offset={count}, duplicate=false"
         );
         misplaced_query_data[10..12].copy_from_slice(&1u16.to_be_bytes());
         misplaced_query_data.extend_from_slice(&query_data[start..]);
@@ -846,7 +943,8 @@ fn query_validation_rejects_invalid_opt_owner_and_section() {
             ParsedQuery::parse(&misplaced_query_data, Keepalive::None)
                 .unwrap()
                 .format_error(),
-            Some(OptRcode::FORMERR)
+            Some(OptRcode::FORMERR),
+            "section_offset={count}, duplicate=true"
         );
     }
 }
@@ -863,11 +961,15 @@ fn response_limits_follow_transport_and_edns() {
     ] {
         let limit = ResponseLimit::udp(advertised);
 
-        assert!(limit.is_udp());
-        assert_eq!(limit.max_len(), expected);
-        assert!(limit.validate_len(expected).is_ok());
+        assert!(limit.is_udp(), "advertised={advertised}");
+        assert_eq!(limit.max_len(), expected, "advertised={advertised}");
         assert!(
-            matches!(limit.validate_len(expected + 1), Err(EncodeMessageError::TooLarge { len, max_len }) if len == expected + 1 && max_len == expected)
+            limit.validate_len(expected).is_ok(),
+            "advertised={advertised}"
+        );
+        assert!(
+            matches!(limit.validate_len(expected + 1), Err(EncodeMessageError::TooLarge { len, max_len }) if len == expected + 1 && max_len == expected),
+            "advertised={advertised}"
         );
         let (_, additional) = query::build_question(
             Opcode::QUERY,
@@ -882,8 +984,12 @@ fn response_limits_follow_transport_and_edns() {
         let stream_query =
             ParsedQuery::parse(&query_data, Keepalive::IdleTimeout(Duration::ZERO)).unwrap();
 
-        assert_eq!(udp_query.response_limit(), limit);
-        assert_eq!(stream_query.response_limit(), ResponseLimit::STREAM);
+        assert_eq!(udp_query.response_limit(), limit, "advertised={advertised}");
+        assert_eq!(
+            stream_query.response_limit(),
+            ResponseLimit::STREAM,
+            "advertised={advertised}"
+        );
     }
 
     assert!(ResponseLimit::STREAM.validate_len(65535).is_ok());
@@ -902,7 +1008,7 @@ fn oversized_response_does_not_advance_the_signer() {
     .unwrap();
     let key = TsigKey {
         name: format!("{}.{}.{}.k", "d".repeat(63), "e".repeat(63), "f".repeat(63)),
-        ..tsig::tests::test_key(TsigAlgorithm::HmacSha512)
+        ..crate::dns::tsig::tests::test_key(TsigAlgorithm::HmacSha512)
     }
     .to_signing_key()
     .unwrap();
@@ -933,7 +1039,7 @@ fn oversized_response_does_not_advance_the_signer() {
 /// Verify that a rejected TCP frame leaves the signer usable for the following error response.
 #[test]
 fn oversized_frame_does_not_advance_the_signer() {
-    let key = tsig::tests::test_key(TsigAlgorithm::HmacSha256)
+    let key = crate::dns::tsig::tests::test_key(TsigAlgorithm::HmacSha256)
         .to_signing_key()
         .unwrap();
     let query = axfr_query();

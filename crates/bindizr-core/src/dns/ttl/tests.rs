@@ -12,6 +12,6 @@ fn ttl_preserves_unsigned_boundaries() {
     }
 
     for value in [-1i64, i64::from(u32::MAX) + 1] {
-        assert!(Ttl::try_from(value).is_err());
+        assert!(Ttl::try_from(value).is_err(), "value={value}");
     }
 }

@@ -15,7 +15,8 @@ fn scheduler_result_spells_itself_once() {
     ] {
         assert_eq!(
             crate::metrics::tests::metric_labels(name, "result"),
-            expected
+            expected,
+            "{name}"
         );
     }
 }

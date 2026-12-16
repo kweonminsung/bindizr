@@ -35,7 +35,10 @@ fn soa_update_decodes_compression_and_checks_rdata_length() {
 
     for length in 0..length {
         record.rdata.truncate(length);
-        assert!(record.to_soa_value(&query_data).is_err());
+        assert!(
+            record.to_soa_value(&query_data).is_err(),
+            "rdata_len={length}"
+        );
         record.rdata = query_data[start..].to_vec();
     }
 
@@ -106,7 +109,7 @@ fn append_tsig_record_with_owner(query_data: &mut Vec<u8>, owner: &[u8]) {
         0x00, 0xff, // CLASS ANY
         0x00, 0x00, 0x00, 0x00, // TTL
     ]);
-    query_data.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+    query_data.extend_from_slice(&u16::try_from(rdata.len()).unwrap().to_be_bytes());
     query_data.extend_from_slice(&rdata);
 }
 
@@ -128,7 +131,8 @@ fn parse_update_request_rejects_tsig_in_prerequisite_and_update_sections() {
 
                 assert_eq!(
                     UpdateRequest::parse(&query_data),
-                    Err(ParseUpdateError::InvalidTsig)
+                    Err(ParseUpdateError::InvalidTsig),
+                    "section_offset={count_offset}, owner={owner:?}, additional_tsig={additional_tsig}"
                 );
             }
         }
@@ -144,7 +148,8 @@ fn parse_update_request_rejects_non_soa_zone_type() {
         query_data[class_start..].copy_from_slice(&class.to_int().to_be_bytes());
         assert_eq!(
             UpdateRequest::parse(&query_data),
-            Err(ParseUpdateError::InvalidZoneSection)
+            Err(ParseUpdateError::InvalidZoneSection),
+            "class={class}"
         );
     }
 }
@@ -167,14 +172,15 @@ fn parse_update_request_preserves_zone_class() {
         query_data[class_start..].copy_from_slice(&class.to_int().to_be_bytes());
         let request = UpdateRequest::parse(&query_data).unwrap();
 
-        assert_eq!(request.zone_name, "example.com.");
+        assert_eq!(request.zone_name, "example.com.", "class={class}");
         assert_eq!(request.zone_class, class);
 
         for count in [0u16, 2] {
             query_data[4..6].copy_from_slice(&count.to_be_bytes());
             assert_eq!(
                 UpdateRequest::parse(&query_data),
-                Err(ParseUpdateError::InvalidHeader)
+                Err(ParseUpdateError::InvalidHeader),
+                "class={class}, zone_count={count}"
             );
         }
     }
@@ -187,11 +193,15 @@ fn parse_update_request_rejects_truncated_zone_class() {
 
     for missing in [1, 2] {
         let error = UpdateRequest::parse(&query_data[..query_data.len() - missing]).unwrap_err();
-        assert!(matches!(error, ParseUpdateError::TruncatedZoneSection(_)));
+        assert!(
+            matches!(error, ParseUpdateError::TruncatedZoneSection(_)),
+            "missing_class_octets={missing}"
+        );
         assert!(
             std::error::Error::source(&error)
                 .unwrap()
-                .is::<ShortInput>()
+                .is::<ShortInput>(),
+            "missing_class_octets={missing}"
         );
     }
 }
@@ -369,17 +379,21 @@ fn to_record_value_rejects_non_backward_compression_pointers() {
     for query_data in [&forward[..], &self_referential[..]] {
         let record = update_record(Rtype::CNAME, Class::IN, 300, query_data[..2].to_vec());
         let error = record.to_record_value(query_data).unwrap_err();
-        assert!(matches!(
-            error,
-            ParseUpdateError::MalformedRdata {
-                record_type: "CNAME",
-                ..
-            }
-        ));
+        assert!(
+            matches!(
+                error,
+                ParseUpdateError::MalformedRdata {
+                    record_type: "CNAME",
+                    ..
+                }
+            ),
+            "query_data={query_data:?}: {error}"
+        );
         assert!(
             std::error::Error::source(&error)
                 .unwrap()
-                .is::<ParseError>()
+                .is::<ParseError>(),
+            "query_data={query_data:?}: {error}"
         );
     }
 }
@@ -514,7 +528,8 @@ fn update_shapes_distinguish_data_from_query_and_meta_types() {
             } else {
                 assert_eq!(
                     result,
-                    Err(ValidateUpdateShapeError::RecordType { record_type: rtype })
+                    Err(ValidateUpdateShapeError::RecordType { record_type: rtype }),
+                    "class={class}, rtype={rtype}"
                 );
             }
         }
@@ -594,6 +609,9 @@ fn parse_update_request_reads_the_opt_record() {
 fn to_record_value_rejects_unsupported_ordinary_types() {
     for rtype in [Rtype::HINFO, Rtype::from_int(65280)] {
         let record = update_record(rtype, Class::IN, 300, vec![0, 0]);
-        assert!(record.to_record_value(&record.rdata).is_err());
+        assert!(
+            record.to_record_value(&record.rdata).is_err(),
+            "rtype={rtype}"
+        );
     }
 }

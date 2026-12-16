@@ -216,12 +216,20 @@ fn signatures_validate_case_preserving_rdata() {
             i32::from(Rtype::from(record_type).to_int()),
         );
 
-        assert_eq!(signature_records.len(), 1);
+        assert_eq!(signature_records.len(), 1, "{record_type}");
         let wire = signature_records[0].rdata.as_bytes();
         let signature = Rrsig::parse(&mut Parser::from_ref(wire)).unwrap();
 
-        assert_eq!(signature.original_ttl().as_secs(), u32::MAX);
-        assert_eq!(signature_records[0].ttl.as_secs(), u32::MAX);
+        assert_eq!(
+            signature.original_ttl().as_secs(),
+            u32::MAX,
+            "{record_type}"
+        );
+        assert_eq!(
+            signature_records[0].ttl.as_secs(),
+            u32::MAX,
+            "{record_type}"
+        );
         let rdata = Rdata::from_columns(record_type, canonical_value, priority).unwrap();
 
         // RFC 4034: RRSIG fields without the signature, then the canonical record.
@@ -230,7 +238,8 @@ fn signatures_validate_case_preserving_rdata() {
         signed_data.extend_from_slice(&Rtype::from(record_type).to_int().to_be_bytes());
         signed_data.extend_from_slice(&1u16.to_be_bytes());
         signed_data.extend_from_slice(&signature.original_ttl().as_secs().to_be_bytes());
-        signed_data.extend_from_slice(&(rdata.as_bytes().len() as u16).to_be_bytes());
+        signed_data
+            .extend_from_slice(&u16::try_from(rdata.as_bytes().len()).unwrap().to_be_bytes());
         signed_data.extend_from_slice(rdata.as_bytes());
 
         assert!(
@@ -294,7 +303,9 @@ fn nsec3_mode_builds_hashed_chain_with_nsec3param() {
                 i32::from(DnssecRecordType::Nsec3.wire_type())
             )
             .len(),
-            1
+            1,
+            "owner={}",
+            record.name
         );
     }
 
@@ -430,7 +441,8 @@ fn signing_excludes_ds_below_an_existing_delegation() {
                 i32::from(Rtype::DS.to_int())
             )
             .len(),
-            1
+            1,
+            "{denial:?}"
         );
         assert!(
             rrsigs_covering(
@@ -445,7 +457,8 @@ fn signing_excludes_ds_below_an_existing_delegation() {
             !diff
                 .added
                 .iter()
-                .any(|record| record.name == descendant_owner)
+                .any(|record| record.name == descendant_owner),
+            "{denial:?}"
         );
     }
 }

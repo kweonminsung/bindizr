@@ -15,8 +15,8 @@ fn tsig_key_debug_masks_secret() {
     };
 
     for debug in [format!("{tsig_key:?}"), format!("{:#?}", [&tsig_key])] {
-        assert!(debug.contains("<redacted>"));
-        assert!(!debug.contains("fixture-tsig-key"));
+        assert!(debug.contains("<redacted>"), "{debug}");
+        assert!(!debug.contains("fixture-tsig-key"), "{debug}");
     }
 }
 

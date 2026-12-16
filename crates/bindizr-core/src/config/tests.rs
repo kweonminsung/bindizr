@@ -557,7 +557,7 @@ fn from_toml_rejects_a_database_ca_file_without_a_verifying_mode() {
         let error = Config::from_toml(&toml, |_| Ok(None)).unwrap_err();
         assert!(
             matches!(error, ConfigError::DatabaseTlsCaUnchecked),
-            "{error}"
+            "mode={mode:?}: {error}"
         );
     }
 
@@ -892,8 +892,8 @@ fn is_catalog_zone_compares_decoded_labels() {
             !dns.is_catalog_zone(other_zone_name),
             "{catalog_zone_name} == {other_zone_name}"
         );
-        assert!(!dns.is_catalog_zone("."));
-        assert!(!dns.is_catalog_zone(r"bad\"));
+        assert!(!dns.is_catalog_zone("."), "catalog={catalog_zone_name}");
+        assert!(!dns.is_catalog_zone(r"bad\"), "catalog={catalog_zone_name}");
     }
 }
 
@@ -926,16 +926,19 @@ fn from_toml_checks_catalog_member_owner_lengths_after_overrides() {
             Ok((name == "BINDIZR_DNS_CATALOG_ZONE_NAME").then(|| catalog_zone_name.clone()))
         });
 
-        for result in [file, overridden] {
+        for (source, result) in ["file", "environment"].into_iter().zip([file, overridden]) {
             assert_eq!(
                 result.is_ok(),
                 last_len == 22,
-                "wire length {}: {result:?}",
+                "{source}, wire length {}: {result:?}",
                 194 + last_len
             );
 
             if let Err(error) = result {
-                assert!(error.to_string().contains("dns.catalog_zone_name"));
+                assert!(
+                    error.to_string().contains("dns.catalog_zone_name"),
+                    "{source}, last_label_len={last_len}: {error}"
+                );
             }
         }
     }
@@ -971,8 +974,12 @@ fn from_toml_canonicalizes_catalog_zone_name() {
         })
         .unwrap();
 
-        assert_eq!(parsed.dns.catalog_zone_name.as_str(), "catalog.prod");
-        assert!(parsed.dns.is_catalog_zone("catalog.prod"));
+        assert_eq!(
+            parsed.dns.catalog_zone_name.as_str(),
+            "catalog.prod",
+            "{dns_extra}"
+        );
+        assert!(parsed.dns.is_catalog_zone("catalog.prod"), "{dns_extra}");
     }
 }
 
