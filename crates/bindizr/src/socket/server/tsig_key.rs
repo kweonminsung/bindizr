@@ -14,6 +14,7 @@ pub(crate) async fn create_tsig_key(
     request: &CreateTsigKeyRequest,
 ) -> Result<DaemonResponse<SingleTsigKeyResponse>, ServiceError> {
     let (tsig_key, secret) = tsig_key::create(cx, &Caller::socket(), request).await?;
+
     Ok(DaemonResponse {
         message: "TSIG key created successfully".to_string(),
         data: SingleTsigKeyResponse { tsig_key, secret },
@@ -26,6 +27,7 @@ pub(crate) async fn list_tsig_keys(
     filter: &TsigKeyFilter,
 ) -> Result<DaemonResponse<PaginatedResponse<TsigKeyResponse>>, ServiceError> {
     let response = tsig_key::list(cx, &Caller::socket(), filter).await?;
+
     Ok(DaemonResponse {
         message: "TSIG keys retrieved successfully".to_string(),
         data: response,
@@ -38,6 +40,7 @@ pub(crate) async fn get_tsig_key(
     name: &str,
 ) -> Result<DaemonResponse<SingleTsigKeyResponse>, ServiceError> {
     let (tsig_key, secret) = tsig_key::get_by_name(cx, &Caller::socket(), name).await?;
+
     Ok(DaemonResponse {
         message: "TSIG key retrieved successfully".to_string(),
         data: SingleTsigKeyResponse { tsig_key, secret },

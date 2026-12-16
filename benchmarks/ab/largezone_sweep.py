@@ -16,7 +16,7 @@ from datasets import gen_dataset  # noqa: E402
 from lib import docker, loadgen  # noqa: E402
 
 ZONE_NAME = "bench.example."
-SIZES = [1_000, 20_000, 50_000, 100_000]
+SIZES = [1000, 20000, 50000, 100_000]
 CONCURRENCY = 16
 DURATION = 6.0
 WARMUP = 1.5

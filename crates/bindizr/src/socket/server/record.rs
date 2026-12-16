@@ -16,6 +16,7 @@ pub(crate) async fn get_record(
     record_id: RecordId,
 ) -> Result<DaemonResponse<SingleRecordResponse>, ServiceError> {
     let response = record::get(cx, &Caller::socket(), record_id).await?;
+
     Ok(DaemonResponse {
         message: "Record retrieved successfully".to_string(),
         data: SingleRecordResponse { record: response },
@@ -28,6 +29,7 @@ pub(crate) async fn list_records(
     filter: &RecordFilter,
 ) -> Result<DaemonResponse<PaginatedResponse<RecordResponse>>, ServiceError> {
     let response = record::list_by_filter_with_zone(cx, &Caller::socket(), filter).await?;
+
     Ok(DaemonResponse {
         message: "Records retrieved successfully".to_string(),
         data: response,
@@ -101,6 +103,7 @@ pub(crate) async fn create_bulk_records(
     request: &CreateBulkRecordsRequest,
 ) -> Result<DaemonResponse<CreateBulkRecordsResponse>, ServiceError> {
     let response = record::create_bulk(cx, &Caller::socket(), request).await?;
+
     let message = if response.dry_run {
         format!(
             "Dry run: {} record(s) validated; nothing applied",

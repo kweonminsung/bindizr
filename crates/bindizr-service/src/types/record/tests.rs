@@ -45,6 +45,7 @@ fn served_record_type_spells_itself_once() {
         assert!(serde_json::from_value::<ServedRecordType>(json!(invalid)).is_err());
     }
 }
+
 /// Verify that a malformed TXT presentation is refused with its own cause,
 /// not a generic RDATA error.
 #[test]

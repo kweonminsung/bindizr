@@ -53,6 +53,7 @@ pub(crate) async fn get_dnssec_status(
 ) -> Result<DaemonResponse<DnssecStatusResponse>, ServiceError> {
     let response =
         dnssec::get_status(cx, &Caller::socket(), &zone::normalize_name(zone_name)?).await?;
+
     Ok(DaemonResponse {
         message: "DNSSEC status retrieved successfully".to_string(),
         data: response,
@@ -118,6 +119,7 @@ pub(crate) async fn withdraw_dnssec(
 ) -> Result<DaemonResponse<DnssecStatusResponse>, ServiceError> {
     let response =
         dnssec::withdraw(cx, &Caller::socket(), &zone::normalize_name(zone_name)?).await?;
+
     Ok(DaemonResponse {
         message: "DS withdrawal published successfully".to_string(),
         data: response,
@@ -151,6 +153,7 @@ pub(crate) async fn export_dnssec_keys(
 ) -> Result<DaemonResponse<ExportDnssecKeysResponse>, ServiceError> {
     let response =
         dnssec::export_keys(cx, &Caller::socket(), &zone::normalize_name(zone_name)?).await?;
+
     Ok(DaemonResponse {
         message: "DNSSEC keys exported successfully".to_string(),
         data: response,
@@ -184,6 +187,7 @@ pub(crate) async fn cancel_dnssec_withdrawal(
 ) -> Result<DaemonResponse<DnssecStatusResponse>, ServiceError> {
     let response =
         dnssec::cancel_withdrawal(cx, &Caller::socket(), &zone::normalize_name(zone_name)?).await?;
+
     Ok(DaemonResponse {
         message: "DS withdrawal cancelled successfully".to_string(),
         data: response,
@@ -197,6 +201,7 @@ pub(crate) async fn check_dnssec_ds(
 ) -> Result<DaemonResponse<DnssecStatusResponse>, ServiceError> {
     let response =
         dnssec::check_ds(cx, &Caller::socket(), &zone::normalize_name(zone_name)?).await?;
+
     Ok(DaemonResponse {
         message: "Parent DS checked successfully".to_string(),
         data: response,

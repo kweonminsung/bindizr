@@ -19,7 +19,7 @@ from datasets import gen_dataset  # noqa: E402
 from lib import docker  # noqa: E402
 
 ZONE_NAME = "bench.example."
-RECORDS = 10_000
+RECORDS = 10000
 AXFRS = 8
 
 QUERY_TIME = re.compile(r";; Query time: (\d+) msec")
