@@ -19,7 +19,7 @@ use crate::{
     tsig_key, zone,
 };
 
-/// Write a committed change event after the domain writes and locks in this transaction.
+/// Stage a change event after the domain writes and locks in this transaction.
 pub(crate) async fn save_tx(
     tx: &mut Transaction<'_>,
     operation: ActivityOperation,

@@ -112,8 +112,8 @@ async fn resign_zone_by_zone_id_tx(
     Ok(serial.map(|_| signed.zone.name.clone()))
 }
 
-/// Promote a zone's hold-down-expired pre-published ZSKs in its own
-/// transaction. `None` when the state moved on concurrently.
+/// Promote a zone's hold-down-expired pre-published ZSKs in the caller's
+/// transaction. Return `None` when the state moved on concurrently.
 async fn promote_zsks_by_zone_id_tx(
     tx: &mut Transaction<'_>,
     zone_id: ZoneId,

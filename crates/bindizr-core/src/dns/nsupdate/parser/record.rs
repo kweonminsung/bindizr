@@ -69,7 +69,7 @@ impl UpdateRecord {
         Ok(())
     }
 
-    /// Decode the RDATA, resolving names in `message`: for a prerequisite's
+    /// Decode the RDATA, resolving names in `query_data`: for a prerequisite's
     /// comparison and an update record's shape check alike.
     pub fn to_rdata(&self, query_data: &[u8]) -> Result<Rdata, ParseUpdateError> {
         if self.record_type == Rtype::WKS {
@@ -131,7 +131,7 @@ impl UpdateRecord {
         Ok(value)
     }
 
-    /// Decode this record into stored columns. `message` must be the original
+    /// Decode this record into stored columns. `query_data` must be the original
     /// UPDATE message: compressed RDATA names refer to offsets within it.
     pub fn to_record_value(
         &self,

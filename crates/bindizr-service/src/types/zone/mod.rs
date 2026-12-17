@@ -162,7 +162,7 @@ pub struct CreateZoneRequest {
     pub dry_run: bool,
 }
 
-/// Create the apex NS record when a request leaves the choice out.
+/// Return the default apex NS seeding choice.
 fn default_apex_ns() -> bool {
     true
 }

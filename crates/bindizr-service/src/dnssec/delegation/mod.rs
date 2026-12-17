@@ -41,6 +41,7 @@ pub(crate) struct Delegation<'a> {
     checked_at: DateTime<Utc>,
 }
 
+/// One SEP key and the parent observations used to decide its transitions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct KeyDelegation<'a> {
     key: &'a DnssecKey,

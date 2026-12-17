@@ -108,7 +108,7 @@ impl From<DatabaseError> for NsupdateError {
 }
 
 /// Keep complete UPDATE sections for zone checks and prescanning;
-/// RDATA compression offsets refer to the original `message`.
+/// RDATA compression offsets refer to the original `query_data`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Update<'a> {
     pub zone_name: ZoneName,

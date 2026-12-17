@@ -105,7 +105,7 @@ impl SoaMailbox {
         ))
     }
 
-    /// Return the canonical text representation.
+    /// Return the encoded SOA mailbox text.
     pub fn as_str(&self) -> &str {
         &self.0
     }

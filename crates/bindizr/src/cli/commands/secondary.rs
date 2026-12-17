@@ -22,7 +22,7 @@ pub(crate) enum SecondaryCommand {
         /// Name of the secondary, a plain identifier (e.g. "ns2")
         #[arg(value_name = "NAME")]
         name: String,
-        /// host[:port] (port 53 when left out); a hostname is resolved when used
+        /// `host[:port]` (port 53 when left out); a hostname is resolved when used
         #[arg(long, value_name = "HOST[:PORT]")]
         address: String,
         /// TSIG key to sign NOTIFY to this server with (unsigned when omitted)
@@ -59,7 +59,7 @@ pub(crate) enum SecondaryCommand {
         /// Name of the secondary
         #[arg(value_name = "NAME")]
         name: String,
-        /// New host[:port]
+        /// New `host[:port]`
         #[arg(long, value_name = "HOST[:PORT]")]
         address: Option<String>,
         /// Send it NOTIFY and admit its unsigned transfers, or stop without

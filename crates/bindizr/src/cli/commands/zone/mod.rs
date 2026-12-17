@@ -66,7 +66,7 @@ and the contact is the address a resolver operator writes to.")]
         /// Free-text note for operators
         #[arg(long, value_name = "TEXT")]
         description: Option<String>,
-        /// Parent nameservers for DS checks, as comma-separated host[:port] entries
+        /// Parent nameservers for DS checks, as comma-separated `host[:port]` entries
         #[arg(long, value_name = "ADDRS", value_delimiter = ',')]
         parent_ns_addrs: Option<Vec<String>>,
         /// Create a disabled zone without apex NS; add NS records before enabling
@@ -185,7 +185,7 @@ and the contact is the address a resolver operator writes to.")]
         /// Free-text note for operators; empty clears it
         #[arg(long, value_name = "TEXT")]
         description: Option<String>,
-        /// Parent nameservers for DS checks, as comma-separated host[:port] entries
+        /// Parent nameservers for DS checks, as comma-separated `host[:port]` entries
         #[arg(long, value_name = "ADDRS", value_delimiter = ',')]
         parent_ns_addrs: Option<Vec<String>>,
         /// Validate and report the change without writing it
@@ -245,7 +245,7 @@ skipped); a catalog zone (RFC 9432) names every zone the server provisions.")]
             conflicts_with = "from_server"
         )]
         file: Option<String>,
-        /// Pull the records over AXFR from this server (host[:port], port 53
+        /// Pull the records over AXFR from this server (`host[:port]`, port 53
         /// default) instead of a file
         #[arg(long, value_name = "SERVER")]
         from_server: Option<String>,
@@ -455,7 +455,7 @@ pub(crate) async fn handle_command(subcommand: ZoneCommand) -> Result<(), CliErr
             dry_run,
             output,
         } => {
-            // `name` looks up the zone; `new_name` renames it.
+            // `zone_name` looks up the zone; `new_zone_name` renames it.
             let response = client::send_command::<WriteZoneResponse>(DaemonCommand::UpdateZone {
                 zone_name,
                 request: UpdateZoneRequest {
