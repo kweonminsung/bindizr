@@ -3,9 +3,9 @@ use serde_json::Value;
 use crate::cli::common;
 use crate::common::TestApp;
 
-/// Verify that a high source serial is preserved during preview and advanced when applying records.
+/// Verify that preview leaves no zone and importing the maximum source serial advances to one.
 #[tokio::test]
-async fn zone_import_accepts_the_full_serial_range() {
+async fn zone_import_wraps_maximum_serial_on_creation() {
     let app = TestApp::start().await;
     let zone_name = app.zone_name("import-high-serial.example");
     let content = format!(
@@ -171,7 +171,7 @@ async fn zone_import_from_server_round_trips_over_axfr() {
             "@ IN TXT \"v=spf1 -all\"\n_sip._udp 300 IN SRV 10 5 5060 sip.example.com.\n",
             "@ IN CAA 0 issue \"\"\n@ IN CAA 0 issuewild \"\"\n",
             "@ IN CAA 128 custom \"\\000\\255\\010\\034\\092\"\n",
-            "@ IN CAA 0 {} \"{}\"\n",
+            "@ IN CAA 0 {} \"{}\"\n"
         ),
         "a".repeat(255),
         "b".repeat(300)

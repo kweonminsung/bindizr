@@ -178,9 +178,17 @@ fn extract_dns_records_decodes_wks_service_bitmaps() {
         let records =
             extract_dns_records(&Message::from_octets(build_wks_response(rdata)).unwrap()).unwrap();
 
-        assert_eq!(records.len(), 1);
-        assert_eq!(records[0].record_type, Rtype::WKS.to_int());
-        assert_eq!(records[0].value, Some(json!(expected)));
+        assert_eq!(records.len(), 1, "expected={expected}: {records:?}");
+        assert_eq!(
+            records[0].record_type,
+            Rtype::WKS.to_int(),
+            "expected={expected}: {records:?}"
+        );
+        assert_eq!(
+            records[0].value,
+            Some(json!(expected)),
+            "expected={expected}: {records:?}"
+        );
     }
 }
 

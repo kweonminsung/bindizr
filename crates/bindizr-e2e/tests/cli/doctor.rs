@@ -164,9 +164,12 @@ fn doctor_reports_config_path_and_override_failures() {
             .as_str()
             .expect("the config check has no message");
 
-        assert!(!output.status.success());
-        assert_eq!(first["status"], "failed");
-        assert!(message.contains(expected), "{message}");
-        assert!(!message.contains("private-value"), "{message}");
+        assert!(!output.status.success(), "expected={expected}: {report}");
+        assert_eq!(first["status"], "failed", "expected={expected}: {report}");
+        assert!(message.contains(expected), "expected={expected}: {message}");
+        assert!(
+            !message.contains("private-value"),
+            "expected={expected}: diagnostic leaked private config material: {message}"
+        );
     }
 }

@@ -45,7 +45,7 @@ pub(crate) fn loopback_client() -> Client {
         .expect("build the loopback HTTP client")
 }
 
-/// Use direct connections even when the host configures an HTTP proxy.
+/// Build a client builder for direct loopback connections, bypassing HTTP proxies.
 pub(crate) fn build_loopback_client() -> ClientBuilder {
     Client::builder().no_proxy()
 }
@@ -492,7 +492,7 @@ impl TestApp {
     pub(crate) async fn run_cli(&self, args: &[&str], input: Option<&str>) -> Output {
         use std::io::Write;
 
-        // Remember the old RRset for record writes addressed by ID.
+        // Remember the old record set for record writes addressed by ID.
         let previous_record_key = match args {
             ["record", "update" | "delete", "--id", record_id, ..] => {
                 self.read_previous_record_key(&format!("/records/{record_id}"))

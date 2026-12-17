@@ -117,7 +117,16 @@ async fn record_bulk_insert_reads_stdin() {
         .collect();
 
     assert_eq!(record_names.len(), 3);
-    assert!(record_names.contains(&format!("www.{zone_name}.")));
-    assert!(record_names.contains(&format!("mail.{zone_name}.")));
-    assert!(record_names.contains(&format!("ftp.{zone_name}.")));
+    assert!(
+        record_names.contains(&format!("www.{zone_name}.")),
+        "record_names={record_names:?}"
+    );
+    assert!(
+        record_names.contains(&format!("mail.{zone_name}.")),
+        "record_names={record_names:?}"
+    );
+    assert!(
+        record_names.contains(&format!("ftp.{zone_name}.")),
+        "record_names={record_names:?}"
+    );
 }

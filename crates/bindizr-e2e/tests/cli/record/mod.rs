@@ -35,7 +35,10 @@ async fn root_record_targets_round_trip() {
             .await;
         let created: Value = serde_json::from_str(&created).expect("CLI did not return valid JSON");
 
-        assert_eq!(created["record"]["value"], ".");
+        assert_eq!(
+            created["record"]["value"], ".",
+            "record_type={record_type}: {created}"
+        );
         let record_id = created["record"]["id"]
             .as_i64()
             .expect("created record did not contain an ID")
@@ -71,7 +74,8 @@ async fn root_record_targets_round_trip() {
                 .as_array()
                 .expect("items")
                 .iter()
-                .any(|record| record["type"] == record_type && record["value"] == ".")
+                .any(|record| record["type"] == record_type && record["value"] == "."),
+            "record_type={record_type}: {listed}"
         );
     }
 }
@@ -115,7 +119,10 @@ async fn escaped_record_targets_round_trip() {
             .await;
         let created: Value = serde_json::from_str(&created).expect("CLI did not return valid JSON");
 
-        assert_eq!(created["record"]["value"], expected);
+        assert_eq!(
+            created["record"]["value"], expected,
+            "record_type={record_type}: {created}"
+        );
 
         let listed = app
             .run_cli_success(&["record", "list", zone_name, "--output", "json"], None)
@@ -130,7 +137,10 @@ async fn escaped_record_targets_round_trip() {
             })
             .expect("CLI did not return the created record");
 
-        assert_eq!(record["value"], expected);
+        assert_eq!(
+            record["value"], expected,
+            "record_type={record_type}: {record}"
+        );
     }
 }
 
@@ -450,8 +460,8 @@ async fn record_delete_by_name_takes_a_txt_value_as_it_was_created() {
         .await;
     }
 
-    // The row holds the presentation form, so comparing the two spellings
-    // byte for byte matches nothing and reports a successful no-op.
+    // The row holds presentation text; comparing its bytes with the original
+    // input would report a successful no-op instead of deleting the record.
     let deleted = app
         .run_cli_success(
             &[
@@ -514,8 +524,8 @@ async fn record_get_by_name_lists_every_record_at_the_name() {
         .await;
     }
 
-    // A name holds a record per type, so the name form answers with all of
-    // them rather than failing the way a single-record lookup would.
+    // The owner holds records of both types, so the name form returns them
+    // together instead of treating the name as a unique record identity.
     let absolute_name = format!("WWW.{zone_name}.");
     for (owner_name, expected_record_types) in [
         ("www", &["A", "TXT"][..]),
@@ -548,7 +558,11 @@ async fn record_get_by_name_lists_every_record_at_the_name() {
         let args = ["record", "get", &zone_name, owner_name, "--output", "json"];
         let refused = app.run_cli(&args, None).await;
         common::assert_cli_failure_contains(&args, &refused, "invalid record name");
-        assert!(refused.stdout.is_empty());
+        assert!(
+            refused.stdout.is_empty(),
+            "owner_name={owner_name:?}: {}",
+            String::from_utf8_lossy(&refused.stdout)
+        );
     }
 }
 
@@ -605,8 +619,14 @@ async fn record_writes_mark_table_previews() {
                 None,
             )
             .await;
-        assert!(response.contains("Record would be updated"), "{response}");
-        assert!(response.contains("192.0.2.2"), "{response}");
+        assert!(
+            response.contains("Record would be updated"),
+            "selector={selector:?}: {response}"
+        );
+        assert!(
+            response.contains("192.0.2.2"),
+            "selector={selector:?}: {response}"
+        );
     }
 }
 
