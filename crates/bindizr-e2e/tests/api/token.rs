@@ -263,10 +263,23 @@ async fn tokens_self_describes_the_bearer() {
 
         let (status, body) = app.send_request(Method::GET, "/tokens/self", None).await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["token"]["name"], name);
-        assert_eq!(body["token"]["role_name"], role_name);
-        assert!(body.get("secret").is_none(), "{body}");
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "token={name}, role={role_name}: {body}"
+        );
+        assert_eq!(
+            body["token"]["name"], name,
+            "token={name}, role={role_name}: {body}"
+        );
+        assert_eq!(
+            body["token"]["role_name"], role_name,
+            "token={name}, role={role_name}: {body}"
+        );
+        assert!(
+            body.get("secret").is_none(),
+            "token={name}, role={role_name}: {body}"
+        );
     }
 }
 
@@ -327,7 +340,7 @@ async fn tokens_self_has_no_token_when_authentication_is_disabled() {
 
         let body: Value = response.json().await.unwrap();
 
-        assert_eq!(body["code"], "TOKEN_NOT_FOUND", "{body}");
+        assert_eq!(body["code"], "TOKEN_NOT_FOUND", "{path}: {body}");
     }
 }
 
@@ -352,10 +365,13 @@ async fn bearer_authentication_obeys_http_grammar_and_challenges_failures() {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::OK, "{prefix:?}");
-        assert!(!response.headers().contains_key("www-authenticate"));
+        assert!(
+            !response.headers().contains_key("www-authenticate"),
+            "prefix={prefix:?}"
+        );
     }
 
-    for authorization in [
+    for (index, authorization) in [
         None,
         Some("Basic ignored".to_string()),
         Some("Bearer".to_string()),
@@ -363,7 +379,10 @@ async fn bearer_authentication_obeys_http_grammar_and_challenges_failures() {
         Some(format!("Bearer\t{admin_token}")),
         Some(format!("Bearer invalid-{admin_token}")),
         Some(format!("Bearer {admin_token} extra")),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let mut request = client.get(format!("{}/tokens/self", app.base_url()));
 
         if let Some(value) = authorization {
@@ -372,7 +391,11 @@ async fn bearer_authentication_obeys_http_grammar_and_challenges_failures() {
 
         let response = request.send().await.unwrap();
 
-        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            response.status(),
+            StatusCode::UNAUTHORIZED,
+            "authorization case {index}"
+        );
 
         // RFC 6750, Section 3: the challenge names a realm, and the error
         // code only once a token was presented and refused.
@@ -384,12 +407,15 @@ async fn bearer_authentication_obeys_http_grammar_and_challenges_failures() {
         let body: Value = response.json().await.unwrap();
 
         match body["code"].as_str() {
-            Some("UNAUTHORIZED") => assert_eq!(challenge, "Bearer realm=\"bindizr\"", "{body}"),
+            Some("UNAUTHORIZED") => assert_eq!(
+                challenge, "Bearer realm=\"bindizr\"",
+                "authorization case {index}: {body}"
+            ),
             Some("INVALID_TOKEN") => assert_eq!(
                 challenge, "Bearer realm=\"bindizr\", error=\"invalid_token\"",
-                "{body}"
+                "authorization case {index}: {body}"
             ),
-            other => panic!("unexpected code {other:?}: {body}"),
+            other => panic!("authorization case {index}: unexpected code {other:?}: {body}"),
         }
     }
 }

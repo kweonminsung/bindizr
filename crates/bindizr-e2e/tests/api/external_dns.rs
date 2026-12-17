@@ -16,9 +16,9 @@ const MEDIA_TYPE: &str = "application/external.dns.webhook+json;version=1";
 #[derive(Debug)]
 struct ExternalDnsAdapter {
     _process: TestProcess,
-    pub(crate) base_url: String,
+    base_url: String,
     /// The second listener, which serves `/healthz` and `/metrics`.
-    pub(crate) health_url: String,
+    health_url: String,
 }
 
 impl ExternalDnsAdapter {

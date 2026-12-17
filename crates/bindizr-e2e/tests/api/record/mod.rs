@@ -32,7 +32,7 @@ async fn record_move_preview_preserves_both_owner_record_sets() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "{name} {value}: {body}");
         record_ids.push(body["record"]["id"].as_i64().unwrap());
     }
 
@@ -118,8 +118,8 @@ async fn root_record_targets_round_trip_through_management() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
-        assert_eq!(body["record"]["value"], ".");
+        assert_eq!(status, StatusCode::CREATED, "{record_type}: {body}");
+        assert_eq!(body["record"]["value"], ".", "{record_type}");
         let record_id = body["record"]["id"].as_i64().unwrap();
 
         for target in ["Target.Example.NET.", "."] {
@@ -131,28 +131,32 @@ async fn root_record_targets_round_trip_through_management() {
                 )
                 .await;
 
-            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(status, StatusCode::OK, "{record_type} {target:?}: {body}");
             let expected = if record_type == "DNAME" {
                 target.to_string()
             } else {
                 target.to_ascii_lowercase()
             };
 
-            assert_eq!(body["record"]["value"], expected);
+            assert_eq!(
+                body["record"]["value"], expected,
+                "{record_type} {target:?}"
+            );
         }
 
         let (status, body) = app
             .send_request(Method::GET, &format!("/records/{record_id}"), None)
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["record"]["value"], ".");
+        assert_eq!(status, StatusCode::OK, "{record_type}: {body}");
+        assert_eq!(body["record"]["value"], ".", "{record_type}");
 
         let records = dns::fetch_exported_record_sets(&app, zone_name).await;
 
         assert_eq!(
             records[&(format!("{owner}.{zone_name}."), rtype)],
-            [vec![0]]
+            [vec![0]],
+            "{record_type}"
         );
 
         let base_serial = app.read_zone_serial(zone_name).await;
@@ -171,7 +175,11 @@ async fn root_record_targets_round_trip_through_management() {
                 StatusCode::BAD_REQUEST,
                 "{record_type} {invalid:?}: {body}"
             );
-            assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+            assert_eq!(
+                app.read_zone_serial(zone_name).await,
+                base_serial,
+                "{record_type} {invalid:?}"
+            );
         }
     }
 
@@ -239,15 +247,21 @@ async fn escaped_record_targets_round_trip_through_management() {
                 StatusCode::CREATED,
                 "{record_type} {input:?}: {body}"
             );
-            assert_eq!(body["record"]["value"], expected_value);
+            assert_eq!(
+                body["record"]["value"], expected_value,
+                "{record_type} {input:?}"
+            );
             let record_id = body["record"]["id"].as_i64().unwrap();
 
             let (status, body) = app
                 .send_request(Method::GET, &format!("/records/{record_id}"), None)
                 .await;
 
-            assert_eq!(status, StatusCode::OK, "{body}");
-            assert_eq!(body["record"]["value"], expected_value);
+            assert_eq!(status, StatusCode::OK, "{record_type} {input:?}: {body}");
+            assert_eq!(
+                body["record"]["value"], expected_value,
+                "{record_type} {input:?}"
+            );
 
             let (status, body) = app
                 .send_request(
@@ -257,8 +271,11 @@ async fn escaped_record_targets_round_trip_through_management() {
                 )
                 .await;
 
-            assert_eq!(status, StatusCode::OK, "{body}");
-            assert_eq!(body["record"]["value"], expected_value);
+            assert_eq!(status, StatusCode::OK, "{record_type} {input:?}: {body}");
+            assert_eq!(
+                body["record"]["value"], expected_value,
+                "{record_type} {input:?}"
+            );
             let mut rdata = wire_prefix.to_vec();
             rdata.extend_from_slice(target.as_slice());
             expected_records.push((owner, rtype, record_type, input, priority, rdata));
@@ -294,11 +311,13 @@ async fn escaped_record_targets_round_trip_through_management() {
     for (owner, rtype, record_type, input, priority, rdata) in expected_records {
         assert_eq!(
             exported[&(format!("{owner}.{zone_name}."), rtype)].as_slice(),
-            slice::from_ref(&rdata)
+            slice::from_ref(&rdata),
+            "{owner} {record_type}"
         );
         assert_eq!(
             imported[&(format!("{owner}.{imported_zone_name}."), rtype)],
-            [rdata]
+            [rdata],
+            "{owner} {record_type}"
         );
         let mut path = format!(
             "/records?zone_name={zone_name}&name={owner}&type={record_type}&value={}",
@@ -312,7 +331,7 @@ async fn escaped_record_targets_round_trip_through_management() {
         let (status, body) = app.send_request(Method::DELETE, &path, None).await;
 
         assert_eq!(status, StatusCode::OK, "{record_type} {input:?}: {body}");
-        assert_eq!(body["deleted"], 1);
+        assert_eq!(body["deleted"], 1, "{path}");
     }
 }
 
@@ -349,7 +368,7 @@ async fn caa_values_preserve_empty_and_binary_properties() {
 
         let (status, body) = app.send_request(Method::GET, &path, None).await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(status, StatusCode::OK, "{input}: {body}");
         assert_eq!(body["record"]["value"], expected);
 
         let (status, body) = app
@@ -360,8 +379,8 @@ async fn caa_values_preserve_empty_and_binary_properties() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["record"]["value"], "0 custom \"\"");
+        assert_eq!(status, StatusCode::OK, "{input}: {body}");
+        assert_eq!(body["record"]["value"], "0 custom \"\"", "{input}");
 
         let base_serial = app.read_zone_serial(zone_name).await;
 
@@ -376,17 +395,25 @@ async fn caa_values_preserve_empty_and_binary_properties() {
                 .send_request(Method::PUT, &path, Some(json!({ "value": invalid })))
                 .await;
 
-            assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid}: {body}");
-            assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+            assert_eq!(
+                status,
+                StatusCode::BAD_REQUEST,
+                "{input} -> {invalid}: {body}"
+            );
+            assert_eq!(
+                app.read_zone_serial(zone_name).await,
+                base_serial,
+                "{input} -> {invalid}"
+            );
         }
 
         let (_, body) = app.send_request(Method::GET, &path, None).await;
 
-        assert_eq!(body["record"]["value"], "0 custom \"\"");
+        assert_eq!(body["record"]["value"], "0 custom \"\"", "{input}");
 
         let (status, _) = app.send_request(Method::DELETE, &path, None).await;
 
-        assert_eq!(status, StatusCode::OK);
+        assert_eq!(status, StatusCode::OK, "{input}");
     }
 }
 
@@ -556,7 +583,7 @@ async fn record_delete_matching_moves_the_zone_by_one_serial() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "{address}: {body}");
     }
 
     let (status, body) = app
@@ -804,7 +831,7 @@ async fn record_listing_filters_by_zone() {
             .send_request(Method::POST, "/records", Some(request))
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "{zone_name}: {body}");
 
         if zone_name == second_zone_name {
             second_record_id = Some(body["record"]["id"].as_i64().unwrap());
@@ -889,10 +916,10 @@ async fn record_listing_filters_and_paginates() {
         }),
     ] {
         let (status, _) = app
-            .send_request(Method::POST, "/records", Some(request))
+            .send_request(Method::POST, "/records", Some(request.clone()))
             .await;
 
-        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(status, StatusCode::CREATED, "{request}");
     }
 
     let (status, body) = app
@@ -1026,7 +1053,7 @@ async fn record_filter_matches_every_spelling_of_an_owner_name() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(status, StatusCode::OK, "{spelling:?}: {body}");
         assert_eq!(
             body["items"].as_array().unwrap().len(),
             1,
@@ -1067,7 +1094,7 @@ async fn record_name_filter_matches_owner_spellings_across_zones() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "{name} {record_type}: {body}");
     }
 
     // Without a zone the filter is still rendered as rows hold it: a relative
@@ -1091,7 +1118,7 @@ async fn record_name_filter_matches_owner_spellings_across_zones() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(status, StatusCode::OK, "{spelling:?}: {body}");
         assert_eq!(
             body["items"].as_array().unwrap().len(),
             1,
@@ -1187,7 +1214,7 @@ async fn record_listing_ignores_empty_name_filter() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(status, StatusCode::CREATED, "{name} {value}");
     }
 
     let count = |body: &Value| body["items"].as_array().unwrap().len();
@@ -1269,7 +1296,7 @@ async fn search_treats_like_wildcards_as_literal_text() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(status, StatusCode::CREATED, "{name} {value}");
     }
 
     assert_eq!(search(&app, "100%off").await, ["pct"]);
@@ -1299,7 +1326,7 @@ async fn record_listing_sorts_by_the_field_asked_for() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "{name} ttl={ttl}: {body}");
     }
 
     let listed = async |app: &TestApp, query: &str| -> Vec<String> {
@@ -1311,7 +1338,7 @@ async fn record_listing_sorts_by_the_field_asked_for() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(status, StatusCode::OK, "{query}: {body}");
 
         body["items"]
             .as_array()
@@ -1471,11 +1498,18 @@ async fn naptr_record_validates_flags_on_create_and_update() {
             ] {
                 let (status, body) = app.send_request(method, &path, Some(request)).await;
 
-                assert_eq!(status, StatusCode::BAD_REQUEST, "{flags}: {body}");
-                assert_eq!(body["code"], "INVALID_RECORD_VALUE");
+                assert_eq!(
+                    status,
+                    StatusCode::BAD_REQUEST,
+                    "{path} {invalid:?}: {body}"
+                );
+                assert_eq!(
+                    body["code"], "INVALID_RECORD_VALUE",
+                    "{path} {invalid:?}: {body}"
+                );
                 assert!(
                     body["error"].as_str().unwrap().contains("NAPTR flags"),
-                    "{body}"
+                    "{path} {invalid:?}: {body}"
                 );
             }
         }
@@ -1548,7 +1582,7 @@ async fn naptr_record_rejects_invalid_regexp() {
         if expected_status == StatusCode::BAD_REQUEST {
             assert!(
                 body["error"].as_str().unwrap().contains("NAPTR regexp"),
-                "{body}"
+                "{value}: {body}"
             );
         }
     }
@@ -1583,7 +1617,11 @@ async fn record_rejects_invalid_values() {
             .send_request(Method::POST, "/records", Some(request))
             .await;
 
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "{record_type} {value}: {body}"
+        );
         assert!(
             body["error"].as_str().unwrap().contains(expected_error),
             "unexpected error for {record_type} value '{value}': {}",
@@ -1851,7 +1889,7 @@ async fn record_preserves_txt_segments_and_case() {
             .send_request(Method::POST, "/records", Some(request))
             .await;
 
-        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(status, StatusCode::CREATED, "{value}");
     }
 
     let (status, body) = app
@@ -2058,7 +2096,7 @@ async fn record_create_accepts_supported_types() {
             .send_request(Method::POST, "/records", Some(request))
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "{record_type}: {body}");
         assert_eq!(body["record"]["type"], record_type);
         let expected_value = match record_type {
             "MX" => "mail.example.com.",
@@ -2074,7 +2112,10 @@ async fn record_create_accepts_supported_types() {
         assert_eq!(body["record"]["value"], expected_value);
 
         if let Some(expected_priority) = priority {
-            assert_eq!(body["record"]["priority"], expected_priority);
+            assert_eq!(
+                body["record"]["priority"], expected_priority,
+                "{record_type}"
+            );
         }
     }
 
@@ -2424,7 +2465,7 @@ async fn record_mutations_validate_the_complete_proposed_state() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(status, StatusCode::CONFLICT, "dry_run={dry_run}: {body}");
 
         for path in [
             format!("/records/{ns_record_id}?dry_run={dry_run}"),
@@ -2432,7 +2473,7 @@ async fn record_mutations_validate_the_complete_proposed_state() {
         ] {
             let (status, body) = app.send_request(Method::DELETE, &path, None).await;
 
-            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(status, StatusCode::CONFLICT, "{path}: {body}");
         }
 
         let (status, body) = app
@@ -2446,7 +2487,7 @@ async fn record_mutations_validate_the_complete_proposed_state() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(status, StatusCode::CONFLICT, "dry_run={dry_run}: {body}");
 
         let (status, body) = app
             .send_request(
@@ -2458,10 +2499,21 @@ async fn record_mutations_validate_the_complete_proposed_state() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-        assert_eq!(body["applied"], false);
-        assert!(!body["errors"].as_array().unwrap().is_empty());
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "dry_run={dry_run}: {body}"
+        );
+        assert_eq!(body["applied"], false, "dry_run={dry_run}: {body}");
+        assert!(
+            !body["errors"].as_array().unwrap().is_empty(),
+            "dry_run={dry_run}: {body}"
+        );
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial,
+            "dry_run={dry_run}: {body}"
+        );
     }
 
     // Removing the delegation and its DS together leaves a valid final state.
@@ -2548,8 +2600,8 @@ async fn signed_record_listing_paginates_derived_records() {
     assert!(records.iter().any(|record| record["id"].is_i64()));
 
     for record in records {
-        assert_eq!(record["zone_name"], zone_name);
-        assert!(record["name"].as_str().unwrap().ends_with('.'));
+        assert_eq!(record["zone_name"], zone_name, "{record}");
+        assert!(record["name"].as_str().unwrap().ends_with('.'), "{record}");
     }
 
     let derived: Vec<_> = records
@@ -2739,9 +2791,17 @@ async fn record_writes_reject_unsupported_types_without_changes() {
 
             let (status, body) = app.send_request(method, &path, Some(request)).await;
 
-            assert!(status.is_client_error(), "{record_type}: {body}");
-            assert_eq!(app.list_records(zone_name).await, before);
-            assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+            assert!(status.is_client_error(), "{record_type} {path}: {body}");
+            assert_eq!(
+                app.list_records(zone_name).await,
+                before,
+                "{record_type} {path}"
+            );
+            assert_eq!(
+                app.read_zone_serial(zone_name).await,
+                base_serial,
+                "{record_type} {path}"
+            );
         }
     }
 }
@@ -2777,7 +2837,7 @@ async fn binary_txt_and_wks_round_trip() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "{record_type}: {body}");
         let record_id = body["record"]["id"].as_i64().unwrap();
         let path = format!("/records/{record_id}");
         let value = body["record"]["value"].clone();
@@ -2786,7 +2846,7 @@ async fn binary_txt_and_wks_round_trip() {
             .send_request(Method::PUT, &path, Some(json!({ "value": value })))
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(status, StatusCode::OK, "{record_type}: {body}");
         let rtype = Rtype::from_str(record_type).unwrap();
 
         assert_eq!(
@@ -2837,13 +2897,13 @@ async fn ptr_record_rejects_alias_target() {
             .send_request(Method::POST, "/records", Some(first))
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "reverse={reverse}: {body}");
 
         let (status, body) = app
             .send_request(Method::POST, "/records", Some(second))
             .await;
 
-        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(status, StatusCode::CONFLICT, "reverse={reverse}: {body}");
     }
 }
 
@@ -2870,7 +2930,7 @@ async fn record_ttl_preserves_unsigned_boundaries() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "ttl={ttl}: {body}");
         assert_eq!(body["record"]["ttl"], ttl);
 
         if ttl > 0 {
@@ -2882,7 +2942,7 @@ async fn record_ttl_preserves_unsigned_boundaries() {
                 )
                 .await;
 
-            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(status, StatusCode::OK, "ttl={ttl}: {body}");
             assert_eq!(body["zone"]["minimum_ttl"], ttl);
         }
 
@@ -2931,8 +2991,12 @@ async fn record_ttl_preserves_unsigned_boundaries() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+        assert_eq!(status, StatusCode::BAD_REQUEST, "ttl={ttl}: {body}");
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial,
+            "ttl={ttl}: {body}"
+        );
     }
 
     app.create_secondary("ttl-loopback", "127.0.0.1").await;
@@ -2956,7 +3020,8 @@ async fn record_ttl_preserves_unsigned_boundaries() {
         assert!(
             records
                 .iter()
-                .any(|record| record["type"] == "A" && record["ttl"] == ttl)
+                .any(|record| record["type"] == "A" && record["ttl"] == ttl),
+            "ttl={ttl}: {records:?}"
         );
     }
 }
@@ -3009,11 +3074,22 @@ async fn dname_targets_reject_both_creation_orders_and_previews() {
                 assert_eq!(
                     status,
                     StatusCode::CONFLICT,
-                    "{record_type}, DNAME first={dname_first}: {body}"
+                    "{record_type}, DNAME first={dname_first}, dry_run={dry_run}: {body}"
                 );
-                assert_eq!(body["code"], "RECORD_CONFLICT");
-                assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
-                assert_eq!(app.list_records(zone_name).await, before);
+                assert_eq!(
+                    body["code"], "RECORD_CONFLICT",
+                    "{record_type}, DNAME first={dname_first}, dry_run={dry_run}: {body}"
+                );
+                assert_eq!(
+                    app.read_zone_serial(zone_name).await,
+                    base_serial,
+                    "{record_type}, DNAME first={dname_first}, dry_run={dry_run}: {body}"
+                );
+                assert_eq!(
+                    app.list_records(zone_name).await,
+                    before,
+                    "{record_type}, DNAME first={dname_first}, dry_run={dry_run}: {body}"
+                );
             }
         }
     }
@@ -3093,8 +3169,12 @@ async fn dname_targets_respect_label_and_delegation_boundaries() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CONFLICT, "{body}");
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+        assert_eq!(status, StatusCode::CONFLICT, "dry_run={dry_run}: {body}");
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial,
+            "dry_run={dry_run}: {body}"
+        );
     }
 }
 
@@ -3124,7 +3204,7 @@ async fn dname_targets_validate_mutation_candidates_atomically() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(status, StatusCode::CONFLICT, "dry_run={dry_run}: {body}");
         let content = format!(
             "redirect IN DNAME elsewhere.example.net.\nmail IN MX 10 host.redirect.{zone_name}.\n"
         );
@@ -3139,10 +3219,22 @@ async fn dname_targets_validate_mutation_candidates_atomically() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-        assert_eq!(body["applied"], false);
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
-        assert_eq!(app.list_records(zone_name).await, before);
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "dry_run={dry_run}: {body}"
+        );
+        assert_eq!(body["applied"], false, "dry_run={dry_run}: {body}");
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial,
+            "dry_run={dry_run}: {body}"
+        );
+        assert_eq!(
+            app.list_records(zone_name).await,
+            before,
+            "dry_run={dry_run}: {body}"
+        );
     }
 
     let target = dns::parse_name(&format!("host.redirect.{zone_name}."))
@@ -3211,8 +3303,12 @@ async fn dname_targets_validate_mutation_candidates_atomically() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CONFLICT, "{body}");
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+        assert_eq!(status, StatusCode::CONFLICT, "dry_run={dry_run}: {body}");
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial,
+            "dry_run={dry_run}: {body}"
+        );
     }
 
     // Replacing the zone removes the DNAME before the target constraint is checked.
@@ -3229,7 +3325,7 @@ async fn dname_targets_validate_mutation_candidates_atomically() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["applied"], !dry_run);
+        assert_eq!(status, StatusCode::OK, "dry_run={dry_run}: {body}");
+        assert_eq!(body["applied"], !dry_run, "dry_run={dry_run}: {body}");
     }
 }

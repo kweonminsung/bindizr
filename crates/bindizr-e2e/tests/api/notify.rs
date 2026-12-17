@@ -41,7 +41,7 @@ async fn silent_notify_waits_do_not_delay_commits_or_later_zones() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "{zone_name}: {body}");
         zone_names.push(zone_name);
     }
 
@@ -63,7 +63,7 @@ async fn silent_notify_waits_do_not_delay_commits_or_later_zones() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "{zone_name}: {body}");
 
         let (len, peer) = time::timeout(Duration::from_secs(1), socket.recv_from(&mut buffer))
             .await
@@ -396,7 +396,7 @@ async fn queued_notify_caps_delay_coalesces_writes_and_flushes_on_shutdown() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "record www{index}: {body}");
     }
 
     time::timeout(Duration::from_secs(3), async {

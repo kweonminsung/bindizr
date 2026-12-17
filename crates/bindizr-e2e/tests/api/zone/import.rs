@@ -55,7 +55,11 @@ async fn zone_import_preserves_root_targets_and_rejects_malformed_names_atomical
         ("ptr", Rtype::PTR),
         ("dname", Rtype::DNAME),
     ] {
-        assert_eq!(sets[&(format!("{owner}.{zone_name}."), rtype)], [vec![0]]);
+        assert_eq!(
+            sets[&(format!("{owner}.{zone_name}."), rtype)],
+            [vec![0]],
+            "owner={owner}, rtype={rtype}"
+        );
     }
 
     let before = app.list_records(zone_name).await;
@@ -82,11 +86,29 @@ async fn zone_import_preserves_root_targets_and_rejects_malformed_names_atomical
                 )
                 .await;
 
-            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-            assert_eq!(body["applied"], false);
-            assert!(!body["errors"].as_array().unwrap().is_empty());
-            assert_eq!(app.list_records(zone_name).await, before);
-            assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+            assert_eq!(
+                status,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "record_type={record_type}, dry_run={dry_run}: {body}"
+            );
+            assert_eq!(
+                body["applied"], false,
+                "record_type={record_type}, dry_run={dry_run}: {body}"
+            );
+            assert!(
+                !body["errors"].as_array().unwrap().is_empty(),
+                "record_type={record_type}, dry_run={dry_run}: {body}"
+            );
+            assert_eq!(
+                app.list_records(zone_name).await,
+                before,
+                "record_type={record_type}, dry_run={dry_run}: {body}"
+            );
+            assert_eq!(
+                app.read_zone_serial(zone_name).await,
+                base_serial,
+                "record_type={record_type}, dry_run={dry_run}: {body}"
+            );
         }
     }
 
@@ -128,22 +150,23 @@ async fn zone_import_separates_ttl_updates_from_deletes() {
                 Some(json!({ "content": content, "mode": "replace", "dry_run": dry_run })),
             )
             .await;
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["applied"], !dry_run, "{body}");
-        assert_eq!(body["summary"]["added"], 0, "{body}");
+        assert_eq!(status, StatusCode::OK, "dry_run={dry_run}: {body}");
+        assert_eq!(body["applied"], !dry_run, "dry_run={dry_run}: {body}");
+        assert_eq!(body["summary"]["added"], 0, "dry_run={dry_run}: {body}");
         assert_eq!(
             body["summary"]["deleted"], 1,
-            "TTL replacement is an update, not a second deletion: {body}"
+            "dry_run={dry_run}: TTL replacement is an update, not a second deletion: {body}"
         );
-        assert_eq!(body["summary"]["updated"], 1, "{body}");
-        assert_eq!(body["summary"]["unchanged"], 1, "{body}");
+        assert_eq!(body["summary"]["updated"], 1, "dry_run={dry_run}: {body}");
+        assert_eq!(body["summary"]["unchanged"], 1, "dry_run={dry_run}: {body}");
         assert_eq!(
             app.read_zone_serial(zone_name).await,
             if dry_run {
                 serial
             } else {
                 serial + 1
-            }
+            },
+            "dry_run={dry_run}: {body}"
         );
         if dry_run {
             assert_eq!(
@@ -509,11 +532,11 @@ async fn zone_import_fetches_server_records() {
             .send_request(
                 Method::POST,
                 &format!("/zones/{zone_name}/import"),
-                Some(request),
+                Some(request.clone()),
             )
             .await;
 
-        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{request}");
     }
 }
 
@@ -623,18 +646,36 @@ async fn zone_import_preserves_supported_initial_serials() {
                 )
                 .await;
 
-            assert_eq!(status, StatusCode::OK, "{body}");
-            assert_eq!(body["applied"], !dry_run);
+            assert_eq!(
+                status,
+                StatusCode::OK,
+                "serial={serial}, dry_run={dry_run}: {body}"
+            );
+            assert_eq!(
+                body["applied"], !dry_run,
+                "serial={serial}, dry_run={dry_run}: {body}"
+            );
 
             let (status, body) = app
                 .send_request(Method::GET, &format!("/zones/{zone_name}"), None)
                 .await;
 
             if dry_run {
-                assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+                assert_eq!(
+                    status,
+                    StatusCode::NOT_FOUND,
+                    "serial={serial}, dry_run={dry_run}: {body}"
+                );
             } else {
-                assert_eq!(status, StatusCode::OK, "{body}");
-                assert_eq!(body["zone"]["serial"], next_serial);
+                assert_eq!(
+                    status,
+                    StatusCode::OK,
+                    "serial={serial}, dry_run={dry_run}: {body}"
+                );
+                assert_eq!(
+                    body["zone"]["serial"], next_serial,
+                    "serial={serial}, dry_run={dry_run}: {body}"
+                );
             }
         }
 
@@ -647,11 +688,12 @@ async fn zone_import_preserves_supported_initial_serials() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["summary"]["added"], 0);
+        assert_eq!(status, StatusCode::OK, "serial={serial}: {body}");
+        assert_eq!(body["summary"]["added"], 0, "serial={serial}: {body}");
         assert_eq!(
             app.read_zone_serial(&zone_name).await,
-            i64::from(next_serial)
+            i64::from(next_serial),
+            "serial={serial}: {body}"
         );
     }
 }
@@ -786,11 +828,29 @@ async fn zone_import_rejects_unsupported_types_atomically() {
                 )
                 .await;
 
-            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-            assert_eq!(body["applied"], false, "{body}");
-            assert!(!body["errors"].as_array().unwrap().is_empty(), "{body}");
-            assert_eq!(app.list_records(zone_name).await, before);
-            assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+            assert_eq!(
+                status,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "record_type={record_type}, dry_run={dry_run}: {body}"
+            );
+            assert_eq!(
+                body["applied"], false,
+                "record_type={record_type}, dry_run={dry_run}: {body}"
+            );
+            assert!(
+                !body["errors"].as_array().unwrap().is_empty(),
+                "record_type={record_type}, dry_run={dry_run}: {body}"
+            );
+            assert_eq!(
+                app.list_records(zone_name).await,
+                before,
+                "record_type={record_type}, dry_run={dry_run}: {body}"
+            );
+            assert_eq!(
+                app.read_zone_serial(zone_name).await,
+                base_serial,
+                "record_type={record_type}, dry_run={dry_run}: {body}"
+            );
         }
     }
 }
@@ -1037,9 +1097,9 @@ async fn zone_import_append_into_populated_zone_isolates_names() {
     }
 }
 
-/// Verify that zone import accepts every user type and round-trips the export.
+/// Verify that delegation DS, CAA, SSHFP and TLSA import and round-trip through export.
 #[tokio::test]
-async fn zone_import_accepts_every_user_type_and_round_trips_the_export() {
+async fn zone_import_round_trips_ds_caa_sshfp_and_tlsa() {
     let app = TestApp::start().await;
     let zone = app.create_test_zone().await;
     let zone_name = zone["name"].as_str().unwrap();
@@ -1051,7 +1111,7 @@ async fn zone_import_accepts_every_user_type_and_round_trips_the_export() {
         "sub IN NS ns1.example.net.\n",
         "@ IN CAA 0 issue \"letsencrypt.org\"\n",
         "ssh IN SSHFP 4 2 abababababababababababababababababababababababababababababababab\n",
-        "_443._tcp IN TLSA 3 1 1 abababababababababababababababababababababababababababababababab\n",
+        "_443._tcp IN TLSA 3 1 1 abababababababababababababababababababababababababababababababab\n"
     );
 
     let (status, body) = app
@@ -1139,7 +1199,7 @@ async fn zone_import_accepts_every_user_type_and_round_trips_the_export() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::OK);
+        assert_eq!(status, StatusCode::OK, "{listing}");
     }
 }
 
@@ -1167,18 +1227,33 @@ async fn zone_import_rejects_invalid_naptr_flags_atomically() {
                 )
                 .await;
 
-            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
-            assert_eq!(body["applied"], false);
+            assert_eq!(
+                status,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "flags={flags:?}, dry_run={dry_run}: {body}"
+            );
+            assert_eq!(
+                body["applied"], false,
+                "flags={flags:?}, dry_run={dry_run}: {body}"
+            );
             assert!(
                 body["errors"]
                     .as_array()
                     .unwrap()
                     .iter()
                     .any(|error| error.as_str().unwrap().contains("NAPTR flags")),
-                "{body}"
+                "flags={flags:?}, dry_run={dry_run}: {body}"
             );
-            assert_eq!(app.list_records(zone_name).await, before);
-            assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+            assert_eq!(
+                app.list_records(zone_name).await,
+                before,
+                "flags={flags:?}, dry_run={dry_run}: {body}"
+            );
+            assert_eq!(
+                app.read_zone_serial(zone_name).await,
+                base_serial,
+                "flags={flags:?}, dry_run={dry_run}: {body}"
+            );
         }
     }
 }
@@ -1195,7 +1270,7 @@ async fn zone_import_export_preserves_dname_and_naptr() {
         "sip IN NAPTR 100 10 \"S\" \"SIP+D2U\" \"\" _sip._udp.example.com.\n",
         "next IN NAPTR 100 10 \"\" \"app\" \"\" next.example.com.\n",
         "future IN NAPTR 100 10 \"z9\" \"app\" \"\" next.example.com.\n",
-        "alias IN DNAME target.example.com.\n",
+        "alias IN DNAME target.example.com.\n"
     );
 
     let (status, body) = app
@@ -1251,7 +1326,7 @@ async fn zone_import_export_preserves_escaped_labels_and_values() {
     let content = concat!(
         "0/25 IN NS    ns.example.com.\n",
         "1    IN CNAME 1.0/25.2.0.192.in-addr.arpa.\n",
-        "@    IN CAA   0 issue \"a\\\"b\\\\c\"\n",
+        "@    IN CAA   0 issue \"a\\\"b\\\\c\"\n"
     );
 
     let (status, body) = app
@@ -1751,17 +1826,26 @@ async fn catalog_import_ignores_repeated_records() {
                     )
                     .await;
 
-                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(status, StatusCode::OK, "cli={cli}, split={split}: {body}");
 
                 body
             };
 
             server.join().unwrap();
 
-            assert_eq!(body["summary"]["ok"], 1, "{body}");
-            assert_eq!(body["summary"]["zones"], 1, "{body}");
-            assert_eq!(body["zones"][0]["import"]["applied"], true, "{body}");
-            assert_eq!(body["zones"][0]["import"]["changed"], true, "{body}");
+            assert_eq!(body["summary"]["ok"], 1, "cli={cli}, split={split}: {body}");
+            assert_eq!(
+                body["summary"]["zones"], 1,
+                "cli={cli}, split={split}: {body}"
+            );
+            assert_eq!(
+                body["zones"][0]["import"]["applied"], true,
+                "cli={cli}, split={split}: {body}"
+            );
+            assert_eq!(
+                body["zones"][0]["import"]["changed"], true,
+                "cli={cli}, split={split}: {body}"
+            );
 
             let (status, activity) = app
                 .send_request(
@@ -1770,9 +1854,19 @@ async fn catalog_import_ignores_repeated_records() {
                     None,
                 )
                 .await;
-            assert_eq!(status, StatusCode::OK, "{activity}");
-            assert_eq!(activity["pagination"]["total"], 1, "{activity}");
-            assert_eq!(activity["items"][0]["result"], "changed", "{activity}");
+            assert_eq!(
+                status,
+                StatusCode::OK,
+                "cli={cli}, split={split}: {activity}"
+            );
+            assert_eq!(
+                activity["pagination"]["total"], 1,
+                "cli={cli}, split={split}: {activity}"
+            );
+            assert_eq!(
+                activity["items"][0]["result"], "changed",
+                "cli={cli}, split={split}: {activity}"
+            );
 
             let (status, body) = app
                 .send_request(
@@ -1782,8 +1876,11 @@ async fn catalog_import_ignores_repeated_records() {
                 )
                 .await;
 
-            assert_eq!(status, StatusCode::OK, "{body}");
-            assert_eq!(body["items"][0]["value"], "192.0.2.50", "{body}");
+            assert_eq!(status, StatusCode::OK, "cli={cli}, split={split}: {body}");
+            assert_eq!(
+                body["items"][0]["value"], "192.0.2.50",
+                "cli={cli}, split={split}: {body}"
+            );
         }
     }
 }
@@ -1835,14 +1932,19 @@ async fn zone_import_accepts_case_varied_soa_and_rejects_trailing_answers() {
             ("ptr", Rtype::PTR),
             ("dname", Rtype::DNAME),
         ] {
-            assert_eq!(sets[&(format!("{owner}.{zone_name}."), rtype)], [vec![0]]);
+            assert_eq!(
+                sets[&(format!("{owner}.{zone_name}."), rtype)],
+                [vec![0]],
+                "cli={cli}, owner={owner}, rtype={rtype}"
+            );
         }
 
         assert!(
             app.list_records(zone_name)
                 .await
                 .iter()
-                .any(|record| record["type"] == "A" && record["ttl"] == u32::MAX)
+                .any(|record| record["type"] == "A" && record["ttl"] == u32::MAX),
+            "cli={cli}: imported A record must retain u32::MAX TTL"
         );
     }
 
@@ -1933,24 +2035,42 @@ async fn catalog_import_requires_apex_ns_before_fetching_members() {
                         )
                         .await;
 
-                    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-                    assert_eq!(body["code"], "INVALID_INPUT", "{body}");
+                    assert_eq!(
+                        status,
+                        StatusCode::BAD_REQUEST,
+                        "cli={cli}, dry_run={dry_run}, existing={existing}: {body}"
+                    );
+                    assert_eq!(
+                        body["code"], "INVALID_INPUT",
+                        "cli={cli}, dry_run={dry_run}, existing={existing}: {body}"
+                    );
                     assert!(
                         body["error"].as_str().unwrap().contains("no apex NS"),
-                        "{body}"
+                        "cli={cli}, dry_run={dry_run}, existing={existing}: {body}"
                     );
                 }
 
-                assert_eq!(server.join().unwrap(), ["catalog.example"]);
+                assert_eq!(
+                    server.join().unwrap(),
+                    ["catalog.example"],
+                    "cli={cli}, dry_run={dry_run}, existing={existing}"
+                );
 
                 let after = app
                     .send_request(Method::GET, &format!("/zones/{member_zone_name}"), None)
                     .await;
 
-                assert_eq!(after, before);
+                assert_eq!(
+                    after, before,
+                    "cli={cli}, dry_run={dry_run}, existing={existing}"
+                );
 
                 if existing {
-                    assert_eq!(app.list_records(&member_zone_name).await, before_records);
+                    assert_eq!(
+                        app.list_records(&member_zone_name).await,
+                        before_records,
+                        "cli={cli}, dry_run={dry_run}, existing={existing}"
+                    );
                 }
             }
         }
@@ -2027,7 +2147,11 @@ async fn catalog_import_rejects_wildcard_members_before_fetching_or_writing() {
 
                     let refused = app.run_cli(&args, None).await;
 
-                    assert_eq!(server.join().unwrap(), ["catalog.example"]);
+                    assert_eq!(
+                        server.join().unwrap(),
+                        ["catalog.example"],
+                        "cli={cli}, dry_run={dry_run}, wildcard={wildcard:?}"
+                    );
                     common::assert_cli_failure_contains(&args, &refused, "wildcard");
                 } else {
                     let (status, body) = app
@@ -2046,22 +2170,46 @@ async fn catalog_import_rejects_wildcard_members_before_fetching_or_writing() {
 
                     let queried_zone_names = server.join().unwrap();
 
-                    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-                    assert_eq!(body["code"], "INVALID_ZONE_FIELD", "{body}");
+                    assert_eq!(
+                        status,
+                        StatusCode::BAD_REQUEST,
+                        "cli={cli}, dry_run={dry_run}, wildcard={wildcard:?}: {body}"
+                    );
+                    assert_eq!(
+                        body["code"], "INVALID_ZONE_FIELD",
+                        "cli={cli}, dry_run={dry_run}, wildcard={wildcard:?}: {body}"
+                    );
                     assert!(
                         body["error"].as_str().unwrap().contains("wildcard"),
-                        "{body}"
+                        "cli={cli}, dry_run={dry_run}, wildcard={wildcard:?}: {body}"
                     );
-                    assert_eq!(queried_zone_names, ["catalog.example"]);
+                    assert_eq!(
+                        queried_zone_names,
+                        ["catalog.example"],
+                        "cli={cli}, dry_run={dry_run}, wildcard={wildcard:?}"
+                    );
                 }
 
-                assert_eq!(app.send_request(Method::GET, "/zones", None).await, zones);
-                assert_eq!(app.list_records(&first_zone_name).await, records);
+                assert_eq!(
+                    app.send_request(Method::GET, "/zones", None).await,
+                    zones,
+                    "cli={cli}, dry_run={dry_run}, wildcard={wildcard:?}"
+                );
+                assert_eq!(
+                    app.list_records(&first_zone_name).await,
+                    records,
+                    "cli={cli}, dry_run={dry_run}, wildcard={wildcard:?}"
+                );
                 assert_eq!(
                     app.send_request(Method::GET, &versions_path, None).await,
-                    versions
+                    versions,
+                    "cli={cli}, dry_run={dry_run}, wildcard={wildcard:?}"
                 );
-                assert_eq!(catalog_serial(), base_serial);
+                assert_eq!(
+                    catalog_serial(),
+                    base_serial,
+                    "cli={cli}, dry_run={dry_run}, wildcard={wildcard:?}"
+                );
             }
         }
     }
@@ -2127,26 +2275,44 @@ async fn catalog_import_preserves_valid_members_and_escaped_octets() {
                     )
                     .await;
 
-                assert_eq!(status, StatusCode::OK, "{body}");
+                assert_eq!(
+                    status,
+                    StatusCode::OK,
+                    "cli={cli}, dry_run={dry_run}: {body}"
+                );
 
                 body
             };
 
             let queried_zone_names = server.join().unwrap();
 
-            assert_eq!(queried_zone_names.len(), 3, "{queried_zone_names:?}");
-            assert_eq!(queried_zone_names[0], "catalog.example");
-            assert_eq!(body["summary"]["zones"], 2, "{body}");
-            assert_eq!(body["summary"]["ok"], 2, "{body}");
+            assert_eq!(
+                queried_zone_names.len(),
+                3,
+                "cli={cli}, dry_run={dry_run}: {body}"
+            );
+            assert_eq!(
+                queried_zone_names[0], "catalog.example",
+                "cli={cli}, dry_run={dry_run}: {body}"
+            );
+            assert_eq!(
+                body["summary"]["zones"], 2,
+                "cli={cli}, dry_run={dry_run}: {body}"
+            );
+            assert_eq!(
+                body["summary"]["ok"], 2,
+                "cli={cli}, dry_run={dry_run}: {body}"
+            );
 
             for (index, member_zone_name) in member_zone_names.iter().enumerate() {
                 assert_eq!(
                     dns::parse_name(&queried_zone_names[index + 1]).unwrap(),
-                    dns::parse_name(member_zone_name).unwrap()
+                    dns::parse_name(member_zone_name).unwrap(),
+                    "cli={cli}, dry_run={dry_run}, member_zone_name={member_zone_name}"
                 );
                 assert_eq!(
                     body["zones"][index]["import"]["applied"], !dry_run,
-                    "{body}"
+                    "cli={cli}, dry_run={dry_run}, member_zone_name={member_zone_name}"
                 );
 
                 let (status, fetched) = app
@@ -2154,16 +2320,27 @@ async fn catalog_import_preserves_valid_members_and_escaped_octets() {
                     .await;
 
                 if dry_run {
-                    assert_eq!(status, StatusCode::NOT_FOUND, "{fetched}");
+                    assert_eq!(
+                        status,
+                        StatusCode::NOT_FOUND,
+                        "cli={cli}, dry_run={dry_run}, member_zone_name={member_zone_name}: {fetched}"
+                    );
                 } else {
-                    assert_eq!(status, StatusCode::OK, "{fetched}");
-                    assert_eq!(fetched["zone"]["name"], *member_zone_name, "{fetched}");
+                    assert_eq!(
+                        status,
+                        StatusCode::OK,
+                        "cli={cli}, dry_run={dry_run}, member_zone_name={member_zone_name}: {fetched}"
+                    );
+                    assert_eq!(
+                        fetched["zone"]["name"], *member_zone_name,
+                        "cli={cli}, dry_run={dry_run}, member_zone_name={member_zone_name}: {fetched}"
+                    );
 
                     let records = app.list_records(member_zone_name).await;
 
                     assert!(
                         records.iter().any(|record| record["value"] == "192.0.2.50"),
-                        "{records:?}"
+                        "cli={cli}, dry_run={dry_run}, member_zone_name={member_zone_name}: {records:?}"
                     );
                 }
             }

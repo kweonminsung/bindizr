@@ -174,7 +174,7 @@ async fn zone_parent_nameserver_updates_require_dnssec_manage() {
                 Some(json!({"parent_ns_addrs": ["192.0.2.54"], "description": "denied"})),
             )
             .await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(status, StatusCode::FORBIDDEN, "action={action}: {body}");
 
         let (status, body) = app
             .send_request(
@@ -183,7 +183,7 @@ async fn zone_parent_nameserver_updates_require_dnssec_manage() {
                 Some(json!({"parent_ns_addrs": ["192.0.2.54"]})),
             )
             .await;
-        assert_eq!(status, expected, "{body}");
+        assert_eq!(status, expected, "action={action}: {body}");
         if status == StatusCode::OK {
             assert_eq!(body["zone"]["serial"], serial);
             assert!(body["zone"]["description"].is_null());
@@ -838,8 +838,14 @@ async fn narrowed_grant_reads_only_matching_records() {
         .map(|record| record["id"].as_i64().unwrap())
         .collect();
 
-    assert!(listed_record_ids.contains(&granted_record_id));
-    assert!(!listed_record_ids.contains(&outside_record_id));
+    assert!(
+        listed_record_ids.contains(&granted_record_id),
+        "readable={granted_record_id}, outside={outside_record_id}: {body}"
+    );
+    assert!(
+        !listed_record_ids.contains(&outside_record_id),
+        "readable={granted_record_id}, outside={outside_record_id}: {body}"
+    );
 
     // The count is narrowed in SQL beside the page, so a scoped listing does
     // not advertise rows it will never hand over.
@@ -1062,8 +1068,14 @@ async fn scoped_token_sees_and_writes_only_granted_zones() {
         .map(|zone| zone["name"].as_str().unwrap())
         .collect();
 
-    assert!(zone_names.contains(&granted_zone_name.as_str()));
-    assert!(!zone_names.contains(&other_zone_name.as_str()));
+    assert!(
+        zone_names.contains(&granted_zone_name.as_str()),
+        "visible={granted_zone_name}, hidden={other_zone_name}: {body}"
+    );
+    assert!(
+        !zone_names.contains(&other_zone_name.as_str()),
+        "visible={granted_zone_name}, hidden={other_zone_name}: {body}"
+    );
     assert_eq!(body["pagination"]["total"], 1);
 
     let (status, _) = app
@@ -1112,8 +1124,14 @@ async fn scoped_token_sees_and_writes_only_granted_zones() {
         .map(|record| record["id"].as_i64().unwrap())
         .collect();
 
-    assert!(listed_record_ids.contains(&record_id));
-    assert!(!listed_record_ids.contains(&ungranted_record_id));
+    assert!(
+        listed_record_ids.contains(&record_id),
+        "written={record_id}, hidden={ungranted_record_id}: {body}"
+    );
+    assert!(
+        !listed_record_ids.contains(&ungranted_record_id),
+        "written={record_id}, hidden={ungranted_record_id}: {body}"
+    );
 
     // Zone actions need grants of their own; record actions carry none.
     let new_zone_name = app.zone_name("new.com");
@@ -1898,8 +1916,11 @@ async fn write_only_grant_changes_matching_records() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert!(!leaks(&body), "update revealed a neighbour: {body}");
+        assert_eq!(status, StatusCode::OK, "dry_run={dry_run}: {body}");
+        assert!(
+            !leaks(&body),
+            "dry_run={dry_run}: update revealed a neighbour: {body}"
+        );
 
         if dry_run {
             assert_eq!(
@@ -2286,7 +2307,7 @@ async fn responses_hide_records_outside_read_grants() {
     assert!(!leaks(&body), "a rename named a record: {body}");
 }
 
-/// Verify that all-zone record permissions are checked before fetching a new zone; `zone:create` alone is insufficient.
+/// Verify that all-zones record permissions are checked before fetching a new zone; `zone:create` alone is insufficient.
 #[tokio::test]
 async fn zone_import_checks_record_permissions_before_fetching() {
     let mut app = TestApp::start_with_options(TestAppOptions {
@@ -2410,13 +2431,17 @@ async fn zone_rename_requires_zone_create() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(
+            status,
+            StatusCode::FORBIDDEN,
+            "new_zone_name={new_zone_name}: {body}"
+        );
         assert!(
             body["error"]
                 .as_str()
                 .unwrap()
                 .contains("'zone:create' in all zones"),
-            "{body}"
+            "new_zone_name={new_zone_name}: {body}"
         );
     }
 

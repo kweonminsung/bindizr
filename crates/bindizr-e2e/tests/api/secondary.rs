@@ -155,7 +155,10 @@ async fn secondary_rejects_a_bad_name_or_address() {
             StatusCode::BAD_REQUEST,
             "{name:?} {address:?}: {body}"
         );
-        assert_eq!(body["code"], "INVALID_INPUT");
+        assert_eq!(
+            body["code"], "INVALID_INPUT",
+            "{name:?} {address:?}: {body}"
+        );
     }
 }
 

@@ -58,7 +58,7 @@ async fn escaped_zone_names_round_trip_through_management() {
             .send_request(Method::POST, "/zones", Some(request))
             .await;
 
-        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(status, StatusCode::CONFLICT, "byte={byte}: {body}");
 
         let renamed_zone_name = format!("renamed-{simple_zone_name}");
 
@@ -70,7 +70,7 @@ async fn escaped_zone_names_round_trip_through_management() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(status, StatusCode::OK, "byte={byte}: {body}");
         let renamed_canonical_zone_name = body["zone"]["name"].as_str().unwrap();
 
         assert_eq!(
@@ -82,7 +82,7 @@ async fn escaped_zone_names_round_trip_through_management() {
             .send_request(Method::GET, &zone_path(renamed_canonical_zone_name), None)
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(status, StatusCode::OK, "byte={byte}: {body}");
     }
 }
 
@@ -106,8 +106,15 @@ async fn zone_rejects_escaped_wildcard_names_atomically() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-        assert_eq!(body["code"], "INVALID_ZONE_FIELD");
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "wildcard_zone_name={wildcard_zone_name:?}: {body}"
+        );
+        assert_eq!(
+            body["code"], "INVALID_ZONE_FIELD",
+            "wildcard_zone_name={wildcard_zone_name:?}: {body}"
+        );
 
         let (status, body) = app
             .send_request(
@@ -117,8 +124,15 @@ async fn zone_rejects_escaped_wildcard_names_atomically() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
-        assert_eq!(body["code"], "INVALID_ZONE_FIELD");
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "wildcard_zone_name={wildcard_zone_name:?}: {body}"
+        );
+        assert_eq!(
+            body["code"], "INVALID_ZONE_FIELD",
+            "wildcard_zone_name={wildcard_zone_name:?}: {body}"
+        );
     }
 
     let (status, body) = app
@@ -322,7 +336,11 @@ async fn zone_create_accepts_seed_serial_and_rejects_out_of_range() {
             .send_request(Method::POST, "/zones", Some(request))
             .await;
 
-        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(
+            status,
+            StatusCode::BAD_REQUEST,
+            "serial={out_of_range_serial}"
+        );
     }
 }
 
@@ -767,10 +785,10 @@ async fn zone_normalizes_names_and_validates_soa() {
         }),
     ] {
         let (status, _) = app
-            .send_request(Method::POST, "/zones", Some(request))
+            .send_request(Method::POST, "/zones", Some(request.clone()))
             .await;
 
-        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{request}");
     }
 
     let request = json!({
@@ -862,10 +880,14 @@ async fn zone_normalizes_names_and_validates_soa() {
         }),
     ] {
         let (status, _) = app
-            .send_request(Method::PUT, &format!("/zones/{zone_name}"), Some(request))
+            .send_request(
+                Method::PUT,
+                &format!("/zones/{zone_name}"),
+                Some(request.clone()),
+            )
             .await;
 
-        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{request}");
     }
 }
 
@@ -919,10 +941,10 @@ async fn zone_rejects_invalid_name_and_ttl() {
         }),
     ] {
         let (status, _) = app
-            .send_request(Method::POST, "/zones", Some(request))
+            .send_request(Method::POST, "/zones", Some(request.clone()))
             .await;
 
-        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{request}");
     }
 
     // These look suspicious but are legal: an mname outside the zone
@@ -942,10 +964,10 @@ async fn zone_rejects_invalid_name_and_ttl() {
         }),
     ] {
         let (status, _) = app
-            .send_request(Method::POST, "/zones", Some(request))
+            .send_request(Method::POST, "/zones", Some(request.clone()))
             .await;
 
-        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(status, StatusCode::CREATED, "{request}");
     }
 }
 
@@ -1092,7 +1114,7 @@ async fn zone_preserves_last_apex_ns_while_enabled() {
     ] {
         let (status, body) = app.send_request(Method::DELETE, &path, None).await;
 
-        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(status, StatusCode::CONFLICT, "{path}: {body}");
     }
 
     for dry_run in [true, false] {
@@ -1106,7 +1128,11 @@ async fn zone_preserves_last_apex_ns_while_enabled() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(
+            status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "dry_run={dry_run}: {body}"
+        );
     }
 
     assert_eq!(app.list_records(zone_name).await, records);
@@ -1198,7 +1224,7 @@ async fn zone_create_omits_records_when_apex_ns_is_disabled() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(status, StatusCode::CONFLICT, "suffix={suffix:?}: {body}");
     }
 }
 
@@ -1231,7 +1257,7 @@ async fn mailbox_domain_octets_survive_import_and_rollback() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "rname={rname:?}: {body}");
         assert_eq!(body["zone"]["rname"], rname);
 
         let (status, body) = app
@@ -1244,14 +1270,18 @@ async fn mailbox_domain_octets_survive_import_and_rollback() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
-        assert_eq!(app.read_zone_serial(&zone_name).await, 2);
+        assert_eq!(status, StatusCode::CREATED, "rname={rname:?}: {body}");
+        assert_eq!(
+            app.read_zone_serial(&zone_name).await,
+            2,
+            "rname={rname:?}: {body}"
+        );
 
         let (status, body) = app
             .send_request(Method::GET, &format!("/zones/{zone_name}/export"), None)
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(status, StatusCode::OK, "rname={rname:?}: {body}");
         let imported_zone_name = app.zone_name(&format!("imported-{index}.example"));
         let content = body
             .as_str()
@@ -1272,7 +1302,7 @@ async fn mailbox_domain_octets_survive_import_and_rollback() {
             .send_request(Method::GET, &format!("/zones/{imported_zone_name}"), None)
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(status, StatusCode::OK, "rname={rname:?}: {body}");
         assert_eq!(body["zone"]["rname"], rname);
 
         for dry_run in [true, false] {
@@ -1284,14 +1314,19 @@ async fn mailbox_domain_octets_survive_import_and_rollback() {
                 )
                 .await;
 
-            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(
+                status,
+                StatusCode::OK,
+                "rname={rname:?}, dry_run={dry_run}: {body}"
+            );
             assert_eq!(
                 app.read_zone_serial(&zone_name).await,
                 if dry_run {
                     2
                 } else {
                     3
-                }
+                },
+                "rname={rname:?}, dry_run={dry_run}: {body}"
             );
         }
 
@@ -1299,13 +1334,14 @@ async fn mailbox_domain_octets_survive_import_and_rollback() {
             .send_request(Method::GET, &format!("/zones/{zone_name}"), None)
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(status, StatusCode::OK, "rname={rname:?}: {body}");
         assert_eq!(body["zone"]["rname"], rname);
         assert!(
             app.list_records(&zone_name)
                 .await
                 .iter()
-                .all(|record| record["type"] != "A")
+                .all(|record| record["type"] != "A"),
+            "rname={rname:?}: rollback must remove the added A record"
         );
     }
 }
@@ -1336,9 +1372,9 @@ async fn root_primary_name_round_trips_through_management_and_dns() {
             } else {
                 StatusCode::CREATED
             },
-            "{body}"
+            "dry_run={dry_run}: {body}"
         );
-        assert_eq!(body["zone"]["mname"], ".");
+        assert_eq!(body["zone"]["mname"], ".", "dry_run={dry_run}: {body}");
     }
 
     let sets = dns::fetch_exported_record_sets(&app, &zone_name).await;
@@ -1362,7 +1398,11 @@ async fn root_primary_name_round_trips_through_management_and_dns() {
             .unwrap()
             .unwrap();
 
-        assert!(soa.data().mname().is_root());
+        assert!(
+            soa.data().mname().is_root(),
+            "rtype={rtype}: MNAME={}",
+            soa.data().mname()
+        );
 
         if rtype == Rtype::AXFR {
             let ns_record = response
@@ -1420,8 +1460,8 @@ async fn root_primary_name_round_trips_through_management_and_dns() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["applied"], !dry_run);
+        assert_eq!(status, StatusCode::OK, "dry_run={dry_run}: {body}");
+        assert_eq!(body["applied"], !dry_run, "dry_run={dry_run}: {body}");
     }
 
     let (status, body) = app.send_request(Method::GET, &path, None).await;
@@ -1434,7 +1474,7 @@ async fn root_primary_name_round_trips_through_management_and_dns() {
             .send_request(Method::PUT, &path, Some(json!({ "mname": invalid })))
             .await;
 
-        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(status, StatusCode::BAD_REQUEST, "mname={invalid:?}: {body}");
     }
 }
 
@@ -1484,8 +1524,8 @@ async fn root_primary_name_preserves_zone_policy_and_import_creation() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["applied"], !dry_run);
+        assert_eq!(status, StatusCode::OK, "dry_run={dry_run}: {body}");
+        assert_eq!(body["applied"], !dry_run, "dry_run={dry_run}: {body}");
     }
 
     let (status, body) = app

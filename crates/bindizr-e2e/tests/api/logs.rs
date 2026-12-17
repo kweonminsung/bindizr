@@ -167,8 +167,8 @@ async fn activity_log_records_management_changes_with_their_actor() {
     assert!(logs[1]["detail"].is_null(), "{logs:?}");
 
     for log in &logs {
-        assert_eq!(log["target"]["name"], role_name);
-        assert_eq!(log["source"], "api");
+        assert_eq!(log["target"]["name"], role_name, "{log}");
+        assert_eq!(log["source"], "api", "{log}");
         assert_eq!(log["actor"], actor, "{log}");
         assert!(log["created_at"].is_string(), "{log}");
         assert!(log.get("occurred_at").is_none(), "{log}");
@@ -202,7 +202,10 @@ async fn activity_log_records_management_changes_with_their_actor() {
             .collect();
 
         assert_eq!(listed, operations, "{name}");
-        assert!(logs.iter().all(|log| log["actor"] == actor));
+        assert!(
+            logs.iter().all(|log| log["actor"] == actor),
+            "{name}: {logs:?}"
+        );
     }
 
     // The detail: what a change set, or what an update moved.
@@ -414,7 +417,7 @@ async fn access_log_records_requests_with_their_actor_and_result() {
     assert!(log["error_code"].is_null(), "{log}");
     assert!(log["requested_at"].is_string(), "{log}");
 
-    // Denied by the role: 403, under the token that verified.
+    // Hidden by the role: 404, under the token that verified.
     app.set_auth_token(scoped_token);
 
     let (status, body) = app.send_request(Method::DELETE, &zone_path, None).await;
@@ -720,18 +723,18 @@ async fn activity_log_lists_committed_operations_from_api_and_socket() {
             ),
         )
         .await;
-        assert_eq!(total, offset + 3);
-        assert_eq!(logs.len(), 1, "{logs:?}");
+        assert_eq!(total, offset + 3, "{operation}");
+        assert_eq!(logs.len(), 1, "{operation}: {logs:?}");
         let log = &logs[0];
         assert_eq!(log["operation"], operation);
-        assert_eq!(log["result"], "changed");
-        assert_eq!(log["source"], source);
+        assert_eq!(log["result"], "changed", "{operation}: {log}");
+        assert_eq!(log["source"], source, "{operation}: {log}");
         let expected_actor = if source == "api" {
             json!({ "kind": "token", "name": actor })
         } else {
             Value::Null
         };
-        assert_eq!(log["actor"], expected_actor);
+        assert_eq!(log["actor"], expected_actor, "{operation}: {log}");
         for (key, value) in target.as_object().unwrap() {
             assert_eq!(&log["target"][key], value, "{log}");
         }
@@ -874,7 +877,7 @@ async fn sync_log_filters_rows_and_totals_before_paging() {
                 Some(json!({"enabled": false})),
             )
             .await;
-        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(status, StatusCode::OK, "{zone_name}: {body}");
     }
     let (status, body) = app.send_request(Method::GET, checks_path, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -884,20 +887,26 @@ async fn sync_log_filters_rows_and_totals_before_paging() {
             .iter()
             .filter(|log| log["zone_name"] == zone_name)
             .collect();
-        assert!(zone_checks.len() >= 3, "{body}");
+        assert!(zone_checks.len() >= 3, "{zone_name}: {body}");
         let check_times: BTreeSet<_> = zone_checks
             .iter()
             .map(|log| log["checked_at"].as_str().unwrap())
             .collect();
-        assert_eq!(zone_checks.len(), check_times.len(), "{body}");
+        assert_eq!(zone_checks.len(), check_times.len(), "{zone_name}: {body}");
         let confirmations: Vec<&Value> = zone_checks
             .iter()
             .copied()
             .filter(|log| log["id"] == log["incident_id"])
             .collect();
-        assert_eq!(confirmations.len(), 1, "{body}");
-        assert_eq!(confirmations[0]["close_reason"], "withdrawn");
-        assert!(confirmations[0]["closed_at"].is_string());
+        assert_eq!(confirmations.len(), 1, "{zone_name}: {body}");
+        assert_eq!(
+            confirmations[0]["close_reason"], "withdrawn",
+            "{zone_name}: {body}"
+        );
+        assert!(
+            confirmations[0]["closed_at"].is_string(),
+            "{zone_name}: {body}"
+        );
     }
     let until = logs[0]["checked_at"].as_str().unwrap();
     let visible_total = logs

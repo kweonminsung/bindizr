@@ -132,7 +132,7 @@ async fn zone_versions_diff_reports_the_records_between_two_serials() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(status, StatusCode::CREATED, "name={name}, value={value}");
     }
 
     let (status, body) = app
@@ -303,10 +303,10 @@ async fn zone_rollback_restores_a_delegation_ns_and_ds_together() {
         }),
     ] {
         let (status, _) = app
-            .send_request(Method::POST, "/records", Some(request))
+            .send_request(Method::POST, "/records", Some(request.clone()))
             .await;
 
-        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(status, StatusCode::CREATED, "{request}");
     }
 
     let target_serial = app.read_zone_serial(zone_name).await;
@@ -325,7 +325,7 @@ async fn zone_rollback_restores_a_delegation_ns_and_ds_together() {
             .send_request(Method::DELETE, &format!("/records/{record_id}"), None)
             .await;
 
-        assert_eq!(status, StatusCode::OK);
+        assert_eq!(status, StatusCode::OK, "record_type={record_type}: {body}");
     }
 
     // Restoring both at once must not depend on which validates first.
@@ -365,8 +365,8 @@ async fn zone_rollback_rejects_bad_serials() {
     let zone_name = zone["name"].as_str().unwrap();
     let current_serial = zone["serial"].as_i64().unwrap();
 
-    // Serials >= current and non-positive ones are invalid input; a serial in
-    // the valid range that predates the first stored version is a 404.
+    // Non-older serials and negative values are invalid input; an older serial
+    // with no stored version, including zero, is a 404.
     for (serial, expected_status, expected_code) in [
         (current_serial, StatusCode::BAD_REQUEST, "INVALID_INPUT"),
         (
