@@ -45,7 +45,8 @@ async fn catalog_queries_match_equivalent_dns_escapes() {
                 assert_eq!(
                     response.header().rcode(),
                     Rcode::NOERROR,
-                    "{catalog_zone_name} {qtype}"
+                    "catalog={catalog_zone_name:?}, qtype={qtype}, signed={}, transport=udp",
+                    key.is_some()
                 );
                 assert_eq!(
                     response
@@ -54,9 +55,16 @@ async fn catalog_queries_match_equivalent_dns_escapes() {
                         .qname()
                         .to_name::<Vec<u8>>()
                         .as_slice(),
-                    dns::parse_name(qname).unwrap().as_slice()
+                    dns::parse_name(qname).unwrap().as_slice(),
+                    "catalog={catalog_zone_name:?}, qtype={qtype}, signed={}, transport=udp",
+                    key.is_some()
                 );
-                assert_eq!(response.header_counts().ancount(), 1);
+                assert_eq!(
+                    response.header_counts().ancount(),
+                    1,
+                    "catalog={catalog_zone_name:?}, qtype={qtype}, signed={}, transport=udp",
+                    key.is_some()
+                );
 
                 let query = if qtype == Rtype::IXFR {
                     dns::build_ixfr_query(qname, 1)
@@ -71,7 +79,8 @@ async fn catalog_queries_match_equivalent_dns_escapes() {
                 assert_eq!(
                     response.header().rcode(),
                     Rcode::NOERROR,
-                    "{catalog_zone_name} {qtype}"
+                    "catalog={catalog_zone_name:?}, qtype={qtype}, signed={}, transport=tcp",
+                    key.is_some()
                 );
                 let echoed = response
                     .sole_question()
@@ -81,16 +90,24 @@ async fn catalog_queries_match_equivalent_dns_escapes() {
 
                 assert_eq!(
                     echoed.as_slice(),
-                    dns::parse_name(qname).unwrap().as_slice()
+                    dns::parse_name(qname).unwrap().as_slice(),
+                    "catalog={catalog_zone_name:?}, qtype={qtype}, signed={}, transport=tcp",
+                    key.is_some()
                 );
-                assert!(response.header_counts().ancount() >= 1);
+                assert!(
+                    response.header_counts().ancount() >= 1,
+                    "catalog={catalog_zone_name:?}, qtype={qtype}, signed={}, transport=tcp",
+                    key.is_some()
+                );
             }
 
             assert_eq!(
                 dns::fetch_axfr_tcp(app.dns_port(), qname, key)
                     .unwrap()
                     .records(),
-                5
+                5,
+                "catalog={catalog_zone_name:?}, signed={}",
+                key.is_some()
             );
         }
     }
