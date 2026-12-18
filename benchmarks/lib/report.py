@@ -279,7 +279,7 @@ def _render_b07(rows: list[dict]) -> str:
 
 
 def _has_reportable_metric(row: dict, key: str) -> bool:
-    """Select non-failed measurements with a numeric metric, including a measured zero."""
+    """Return whether a non-failed measurement has a numeric metric, including zero."""
     value = row.get(key)
     return row.get("status") != "FAILED" and isinstance(value, (int, float)) and not isinstance(value, bool)
 

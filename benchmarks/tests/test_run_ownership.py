@@ -73,6 +73,7 @@ import orchestrator
 from lib.docker import Compose
 
 async def stop_during_compose():
+    '''Send SIGTERM after the requested Compose phase starts.'''
     log = Path(os.environ["BENCH_TEST_DOCKER_LOG"])
     phase = os.environ["BENCH_TEST_PHASE"]
     while not log.is_file() or f" {phase} " not in log.read_text():
@@ -80,6 +81,7 @@ async def stop_during_compose():
     os.kill(os.getpid(), signal.SIGTERM)
 
 async def workload(args):
+    '''Own the Compose lifecycle while exercising signal cancellation.'''
     compose = Compose(Path("compose.yml"), "bench-this-run")
     asyncio.create_task(stop_during_compose())
     try:

@@ -160,7 +160,7 @@ class TechnitiumAdapter(DnsAdapter):
         return any(self._matches_record(record, found_record) for found_record in data["response"]["records"])
 
     def _matches_record(self, record: dict, found_record: dict) -> bool:
-        """Compare record data without depending on a domain or IP's spelling."""
+        """Return whether record data matches regardless of domain or IP spelling."""
         record_type = record["type"]
         if (found_record["name"].rstrip(".").lower() != record["fqdn"].rstrip(".").lower()
                 or found_record["type"].upper() != record_type):

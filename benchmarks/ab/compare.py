@@ -40,7 +40,7 @@ def _mean(rows: list[dict], metric: str):
 
 
 def _is_lower_better(metric: str) -> bool:
-    """Check whether a smaller metric value indicates improvement."""
+    """Return whether a smaller metric value indicates improvement."""
     return any(token in metric for token in LOWER_IS_BETTER)
 
 

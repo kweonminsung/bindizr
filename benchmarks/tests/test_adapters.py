@@ -296,10 +296,11 @@ class AdapterTests(IsolatedAsyncioTestCase):
         adapter.records = {"old|A": self.old_record}
         # Failure writing the file and failure requesting reload both preserve state.
         for outcomes in ([False], [True, False]):
-            with mock.patch.object(adapter, "_run", AsyncMock(side_effect=outcomes)):
-                await adapter.import_records("bench.example", [self.record])
-            self.assertEqual(adapter.bulk_errors, 1)
-            self.assertEqual(adapter.records, {"old|A": self.old_record})
+            with self.subTest(outcomes=outcomes):
+                with mock.patch.object(adapter, "_run", AsyncMock(side_effect=outcomes)):
+                    await adapter.import_records("bench.example", [self.record])
+                self.assertEqual(adapter.bulk_errors, 1)
+                self.assertEqual(adapter.records, {"old|A": self.old_record})
 
         with mock.patch.object(adapter, "_run", AsyncMock(return_value=True)):
             await adapter.import_records("bench.example", [self.record])
@@ -404,8 +405,8 @@ class AdapterTests(IsolatedAsyncioTestCase):
                 else:
                     with self.assertRaises(asyncio.CancelledError):
                         await adapter.create_record("bench.example", self.record)
-            self.assertTrue(copies)
-            self.assertEqual(adapter.records, {"old|A": self.old_record})
+            self.assertTrue(copies, f"failure={failure!r}")
+            self.assertEqual(adapter.records, {"old|A": self.old_record}, f"failure={failure!r}")
 
     async def test_coredns_stream_preserves_zone_content_permissions_and_reload_time(self):
         """Verify that CoreDNS streaming preserves UTF-8 zone data, read access and reload timestamps."""

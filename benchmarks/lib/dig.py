@@ -141,7 +141,7 @@ async def zone_is_cleared(zone_name: str, server: str, port: int,
 
 async def poll_until_visible(name: str, record_type: str, expected: str, server: str, port: int,
                              interval_ms: int = 50, timeout_secs: int = 30) -> float | None:
-    """Poll until `name`/`rtype` resolves to `expected`. Return seconds, or None."""
+    """Poll until `name`/`record_type` resolves to `expected`. Return seconds, or None."""
     deadline = time.monotonic() + timeout_secs
     started = time.monotonic()
 

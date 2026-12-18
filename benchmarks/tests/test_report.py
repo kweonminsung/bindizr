@@ -131,7 +131,7 @@ class ReportTests(TestCase):
         measured = {"system": "pair", "peak_mem_mb": 42}
         missing = {"system": "pair", "peak_mem_mb": None}
         for rows in ([measured, missing], [missing, measured]):
-            self.assertEqual(report._aggregate(rows), [{"system": "pair", "peak_mem_mb": None, "runs": 2}])
+            self.assertEqual(report._aggregate(rows), [{"system": "pair", "peak_mem_mb": None, "runs": 2}], f"rows={rows!r}")
 
     def test_ixfr_report_separates_deltas_from_full_transfers(self):
         """Verify that repeats with distinct transfer shapes keep their own measurements."""

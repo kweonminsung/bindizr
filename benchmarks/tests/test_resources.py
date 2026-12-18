@@ -48,7 +48,7 @@ class SamplerTests(unittest.TestCase):
             try:
                 self.assertTrue(entered.wait(1))
                 stopper.start()
-                # The old five-second join returned while its observer was still alive.
+                # A bounded join must not release ownership while the observer is alive.
                 self.assertFalse(returned.wait(5.1))
             finally:
                 release.set()

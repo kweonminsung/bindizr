@@ -90,7 +90,7 @@ class DigTests(IsolatedAsyncioTestCase):
             ("axfr", [soa(3), soa(3)], 2),
         ]
         for name, records, serial in cases:
-            with self.subTest(shape=name):
+            with self.subTest(shape=name, records=len(records), serial=serial):
                 port, _ = await self.peer(records)
                 if serial is None:
                     transfer = await dig.axfr("bench.example", "127.0.0.1", port, 1)
@@ -104,7 +104,7 @@ class DigTests(IsolatedAsyncioTestCase):
     async def test_transfers_reject_incomplete_or_mismatched_data_with_real_dig(self):
         """Verify that early EOF, wrong closing SOA and refused transfers fail even with exit zero."""
         for records, rcode in [([soa(3), address(1)], 0), ([soa(3), address(1), soa(4)], 0), ([], 5)]:
-            with self.subTest(records=len(records), rcode=rcode):
+            with self.subTest(records=records, rcode=rcode):
                 port, _ = await self.peer(records, rcode)
                 with self.assertRaises(dig.TransferError) as failure:
                     await dig.axfr("bench.example", "127.0.0.1", port, 1)
@@ -131,7 +131,7 @@ class DigTests(IsolatedAsyncioTestCase):
         """Verify that reset readiness differs from unavailable or refused transfer measurements."""
         for records, rcode in [([soa(3), soa(3)], 0), ([], 3), ([], 9)]:
             port, _ = await self.peer(records, rcode)
-            self.assertTrue(await dig.zone_is_cleared("bench.example", "127.0.0.1", port, 2, 1))
+            self.assertTrue(await dig.zone_is_cleared("bench.example", "127.0.0.1", port, 2, 1), f"records={len(records)}, rcode={rcode}")
         failure = dig.TransferError("bench.example", "127.0.0.1", 1, "AXFR", "refused", "REFUSED")
         for status, expected in [("NOERROR", False), ("SERVFAIL", False), ("NXDOMAIN", True),
                                  ("NOTAUTH", True), ("REFUSED", True)]:
