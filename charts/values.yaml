@@ -120,7 +120,7 @@ bindizr:
     format: json
 
   database:
-    # sqlite | mysql | postgresql
+    # mysql | postgresql; SQLite is not supported by this chart.
     type: postgresql
     existingSecret: ""
     secretKey: database-url

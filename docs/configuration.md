@@ -1,9 +1,9 @@
 # Configuration
 
 Bindizr reads configuration from `/etc/bindizr/bindizr.conf.toml`, and every
-option can also be set with an environment variable. Container deployments use
-the environment form; the Compose files and the Helm chart in this repository set the same
-options that way.
+option can also be set with an environment variable. The Compose examples use
+environment variables; the Helm chart renders non-secret options into a
+ConfigMap and supplies the database URL through a Secret.
 
 The file path can be overridden with `-c <FILE>` on `start`, `doctor`, and
 `config check`, or with the `BINDIZR_CONFIG_PATH` environment variable.
@@ -115,7 +115,7 @@ file_path = "/var/lib/bindizr/bindizr.db"
 # max_days = 365              # Days kept (0 = forever)
 
 # The logs read with `bindizr log <subject>` and GET /logs/<subject>; [logging] below is Bindizr's own output
-[activity_log]                   # Committed DNS and management operations and their recorded results
+[activity_log]                   # Committed DNS and management changes and recorded operation results
 # max_days = 365              # Days kept (0 = forever)
 
 [access_log]                  # The API requests and nsupdates answered, denied, or failed

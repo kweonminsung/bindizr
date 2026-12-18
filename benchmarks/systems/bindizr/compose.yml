@@ -21,7 +21,7 @@ services:
       # 0 = NOTIFY inline on the write path; a window (ms) answers the write at
       # commit and coalesces NOTIFYs per zone over that window from a queue.
       BINDIZR_DNS_NOTIFY_BATCH_MS: ${BINDIZR_DNS_NOTIFY_BATCH_MS:-0}
-      # Cache both stored record planes by serial so repeated AXFRs skip the DB
+      # Cache both stored record planes by zone version so repeated AXFRs skip the DB
       # read; 0 caches nothing.
       BINDIZR_DNS_TRANSFER_CACHE_MAX_RECORDS: ${BINDIZR_DNS_TRANSFER_CACHE_MAX_RECORDS:-500000}
       BINDIZR_DNS_NOTIFY_RETRIES: "3"
