@@ -51,7 +51,7 @@ hex = "0.4.3"
 log = { version = "0.4.35", features = ["std"] }
 moka = { version = "0.12.16", features = ["future"] }
 nix = { version = "0.32.0", features = ["net", "uio"] }
-openssl = "0.10.82"
+openssl = "0.10.83"
 prometheus = { version = "0.14", default-features = false }
 rand = "0.10.5"
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
