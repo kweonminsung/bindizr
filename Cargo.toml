@@ -59,7 +59,7 @@ aws-lc-rs = { version = "1.20.0", default-features = false, features = ["aws-lc-
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 # Use the same TLS provider for listeners, HTTP clients, and database connections.
 rustls = "0.23.49"
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 serde_norway = "0.9.42"
 sqlx = { version = "0.9.1", default-features = false }
