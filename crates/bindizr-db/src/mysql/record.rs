@@ -60,7 +60,10 @@ pub(crate) async fn create_many_tx(
 
         for (index, record) in chunk_records.iter().enumerate() {
             let mut created_record = record.clone();
-            created_record.id = RecordId::from(first_record_id + index as i32 * increment);
+            created_record.id = RecordId::from(
+                first_record_id
+                    + i32::try_from(index).expect("record chunk index fits i32") * increment,
+            );
             created_record.created_at = now;
             created_records.push(created_record);
         }
