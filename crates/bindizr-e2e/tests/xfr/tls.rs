@@ -318,7 +318,8 @@ async fn soa_queries_return_current_signatures_when_dnssec_is_requested() {
                         signed_data.extend_from_slice(&data.original_ttl().as_secs().to_be_bytes());
                         let mut rdata = Vec::new();
                         soa.data().compose_canonical_rdata(&mut rdata).unwrap();
-                        signed_data.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+                        signed_data
+                            .extend_from_slice(&u16::try_from(rdata.len()).unwrap().to_be_bytes());
                         signed_data.extend_from_slice(&rdata);
                         let mut point = vec![4];
                         point.extend_from_slice(public.as_ref().unwrap());

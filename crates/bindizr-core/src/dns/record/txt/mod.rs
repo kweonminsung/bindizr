@@ -77,7 +77,9 @@ impl TxtRecordValue {
             let char_len = ch.len_utf8();
 
             if chunk_len + char_len > MAX_CHARACTER_STRING_LEN {
-                rdata.push(chunk_len as u8);
+                rdata.push(
+                    u8::try_from(chunk_len).expect("TXT chunk stays within one length octet"),
+                );
                 rdata.extend_from_slice(&value.as_bytes()[chunk_start..index]);
                 chunk_start = index;
                 chunk_len = 0;
@@ -86,7 +88,7 @@ impl TxtRecordValue {
             chunk_len += char_len;
         }
 
-        rdata.push(chunk_len as u8);
+        rdata.push(u8::try_from(chunk_len).expect("TXT chunk stays within one length octet"));
         rdata.extend_from_slice(&value.as_bytes()[chunk_start..]);
 
         Self(rdata)
