@@ -130,7 +130,7 @@ pub(crate) async fn count_by_notify_tsig_key_id(
     .fetch_one(&mut *connection)
     .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// Delete a secondary by ID.
@@ -181,5 +181,5 @@ pub(crate) async fn count_all(pool: &Pool<MySql>) -> Result<u64, DatabaseError> 
         .fetch_one(&mut *connection)
         .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }

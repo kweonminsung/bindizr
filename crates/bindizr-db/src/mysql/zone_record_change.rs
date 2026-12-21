@@ -74,7 +74,7 @@ pub(crate) async fn count_between_serials_tx(
     .fetch_one(&mut **tx)
     .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// List record changes in `(from_serial, to_serial]` consistently with

@@ -1,4 +1,4 @@
-//! Query fragments and argument preparation shared by database backends.
+//! Query fragments and boundary conversions shared by database backends.
 //! Backend modules own complete statements, execution, and transactions.
 
 mod grant;
@@ -14,6 +14,14 @@ pub use sort::{
     TransferLogSortField, ZoneSortField,
 };
 use sqlx::{Database, Encode, QueryBuilder, Type};
+
+use crate::error::DatabaseError;
+
+/// Decode a signed SQL COUNT value without wrapping negative results.
+pub(crate) fn decode_count(value: i64) -> Result<u64, DatabaseError> {
+    u64::try_from(value)
+        .map_err(|source| DatabaseError::QueryFailed(sqlx::Error::Decode(Box::new(source))))
+}
 
 /// Return the LIMIT value, treating an omitted limit as unbounded.
 pub(crate) fn limit(value: Option<u32>) -> i64 {
@@ -94,3 +102,6 @@ pub(crate) fn like_pattern(value: Option<&str>) -> Option<String> {
     pattern.push('%');
     Some(pattern)
 }
+
+#[cfg(test)]
+mod tests;

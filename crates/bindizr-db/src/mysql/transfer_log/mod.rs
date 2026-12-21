@@ -72,7 +72,8 @@ pub(crate) async fn count_by_filter(
         filter,
     )?;
 
-    Ok(query.build_query_scalar::<i64>().fetch_one(pool).await? as u64)
+    let count = query.build_query_scalar::<i64>().fetch_one(pool).await?;
+    sql::decode_count(count)
 }
 
 /// Build a listing or count query with the same transfer filters.

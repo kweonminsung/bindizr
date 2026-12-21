@@ -124,7 +124,7 @@ pub(crate) async fn count_tx(
             .fetch_one(&mut **tx)
             .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// Count the versions of a zone that `filter` covers.
@@ -148,7 +148,7 @@ pub(crate) async fn count_by_filter(
     .fetch_one(&mut *connection)
     .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// Get a zone version by serial consistently with mutations in the current

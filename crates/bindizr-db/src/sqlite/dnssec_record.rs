@@ -124,7 +124,7 @@ pub(crate) async fn count_zone_ids(pool: &Pool<Sqlite>) -> Result<u64, DatabaseE
         .fetch_one(&mut *connection)
         .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// List the zones holding an RRSIG that expires within their policy's re-sign
@@ -202,7 +202,7 @@ pub(crate) async fn count_expiring_within_refresh(
     .fetch_one(&mut *connection)
     .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// Count the rows whose expiration has already passed `cutoff`: signatures no
@@ -225,7 +225,7 @@ pub(crate) async fn count_expired_before(
     .fetch_one(&mut *connection)
     .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// List matching derived DNSSEC records with their zone metadata.
@@ -309,7 +309,7 @@ pub(crate) async fn count_tx(
             .fetch_one(&mut **tx)
             .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// Count derived DNSSEC records matching the filter.
@@ -374,5 +374,5 @@ pub(crate) async fn count_by_filter(
     .fetch_one(&mut *connection)
     .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }

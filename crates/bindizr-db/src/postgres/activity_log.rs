@@ -89,7 +89,8 @@ pub(crate) async fn count_by_filter(
 ) -> Result<u64, DatabaseError> {
     let mut query = QueryBuilder::<Postgres>::new("SELECT COUNT(*) FROM activity_log WHERE TRUE");
     push_filters(&mut query, filter);
-    Ok(query.build_query_scalar::<i64>().fetch_one(pool).await? as u64)
+    let count = query.build_query_scalar::<i64>().fetch_one(pool).await?;
+    sql::decode_count(count)
 }
 
 /// Add the same filter predicates to listing and count statements.

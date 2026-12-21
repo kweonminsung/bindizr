@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{Pool, Sqlite, Transaction};
 
 use crate::error::DatabaseError;
-use crate::sqlite;
+use crate::{sql, sqlite};
 
 /// Insert a DNSSEC key in the current transaction.
 pub(crate) async fn create_tx(
@@ -98,7 +98,7 @@ pub(crate) async fn count_by_state(
         .fetch_one(&mut *connection)
         .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// Update a key's lifecycle state and transition deadlines in the current transaction.

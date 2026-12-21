@@ -95,7 +95,8 @@ pub(crate) async fn count_by_filter(
     filter: &ActivityLogFilter,
 ) -> Result<u64, DatabaseError> {
     let mut query = query_with_filters("SELECT COUNT(*) FROM activity_log WHERE TRUE", filter)?;
-    Ok(query.build_query_scalar::<i64>().fetch_one(pool).await? as u64)
+    let count = query.build_query_scalar::<i64>().fetch_one(pool).await?;
+    sql::decode_count(count)
 }
 
 /// Build a listing or count query with the same activity filters.

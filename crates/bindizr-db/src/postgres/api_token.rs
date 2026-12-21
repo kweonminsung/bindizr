@@ -93,7 +93,7 @@ pub(crate) async fn count_all(pool: &Pool<Postgres>) -> Result<u64, DatabaseErro
         .fetch_one(&mut *connection)
         .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// Stamp when the token was last used, returning whether it was stamped; a
@@ -198,5 +198,5 @@ pub(crate) async fn count_by_filter(
     .fetch_one(&mut *connection)
     .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
