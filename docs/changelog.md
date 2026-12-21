@@ -2,6 +2,7 @@
 
 Release notes are organized by version, newest first.
 
+- [0.3.0](changelog/0.3.0.md) — 2026-12-21
 - [0.2.1](changelog/0.2.1.md) — 2026-12-05
 - [0.2.0](changelog/0.2.0.md) — 2026-11-25
 - [0.2.0-rc.1](changelog/0.2.0-rc.1.md) — 2026-11-17

@@ -4,7 +4,7 @@ fullnameOverride: ""
 bindizr:
   image:
     repository: kweonminsung/bindizr
-    tag: "0.2.1"
+    tag: "0.3.0"
     # IfNotPresent | Always | Never
     pullPolicy: IfNotPresent
   replicas: 2
