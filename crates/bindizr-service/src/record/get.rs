@@ -164,7 +164,8 @@ pub async fn list_by_filter_with_zone(
 
     // The derived plane pages after the user plane: it starts where the
     // window passed the user rows and fills what the limit still holds.
-    let remaining = limit.map(|limit| limit.saturating_sub(records.len() as u32));
+    let remaining =
+        limit.map(|limit| limit.saturating_sub(u32::try_from(records.len()).unwrap_or(u32::MAX)));
 
     if derived_plane && remaining != Some(0) {
         records.extend(
