@@ -538,8 +538,10 @@ impl Metrics {
     }
 
     /// Count what the cache dropped to fit after a store, and set what it now holds.
+    /// Saturate record counts beyond the gauge's signed range.
     pub fn track_transfer_cache_store(&self, records: usize, evicted: usize) {
-        self.transfer_cache_records.set(records as i64);
+        self.transfer_cache_records
+            .set(i64::try_from(records).unwrap_or(i64::MAX));
         self.transfer_cache_evictions_total.inc_by(evicted as u64);
     }
 }

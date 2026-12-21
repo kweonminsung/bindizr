@@ -333,3 +333,46 @@ fn force_resigns_every_record_set() {
         stored_rrsigs
     );
 }
+
+/// Verify that disabled and one-second jitter windows preserve the latest expiration.
+#[test]
+fn jitter_preserves_expiration_when_no_whole_second_offset_is_possible() {
+    let zone = test_zone();
+    let keys = [test_key(
+        &zone,
+        1,
+        DnssecKeyRole::Csk,
+        DnssecKeyState::Active,
+    )];
+    let records = [test_record("@", RecordType::Ns, "ns1.example.com", 3600)];
+    let expiration = default_expiration();
+
+    for expiration_jitter_secs in [i64::MIN, -1, 0, 1] {
+        let diff = compute(ComputeArgs {
+            zone: &zone,
+            records: &records,
+            keys: &keys,
+            prev: &[],
+            denial: DnssecDenial::Nsec,
+            new_serial: 6,
+            expiration,
+            expiration_jitter_secs,
+            pass: SigningPass::Refresh,
+        });
+        let signatures = records_of_type(&diff.added, DnssecRecordType::Rrsig);
+
+        assert!(
+            !signatures.is_empty(),
+            "jitter_secs={expiration_jitter_secs}"
+        );
+
+        for signature in signatures {
+            assert_eq!(
+                signature.expires_at,
+                Some(expiration),
+                "jitter_secs={expiration_jitter_secs}, owner={}",
+                signature.name
+            );
+        }
+    }
+}
