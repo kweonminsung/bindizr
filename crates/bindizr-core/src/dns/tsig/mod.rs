@@ -123,9 +123,9 @@ pub fn sign_request(
 ) -> Result<ResponseVerifier, SignRequestError> {
     ClientTransaction::request(key.clone(), additional, Time48::now())
         .map_err(|error| SignRequestError(Box::new(error)))?;
-    let message = Message::from_octets(additional.as_slice())
+    let query = Message::from_octets(additional.as_slice())
         .map_err(|error| SignRequestError(Box::new(error)))?;
-    let tsig = message
+    let tsig = query
         .additional()
         .map_err(|error| SignRequestError(Box::new(error)))?
         .limit_to::<Tsig<_, _>>()
@@ -249,9 +249,9 @@ impl TsigKey {
 /// Verify a request's TSIG under `key` and return its signer or validation error.
 /// Accept reordered requests without a time cache (RFC 8945, Section 5.2.3 SHOULD exception).
 pub fn verify_tsig(query_data: &[u8], key: TsigSigningKey) -> Result<ResponseSigner, TsigError> {
-    let message =
+    let query =
         Message::from_octets(query_data).map_err(|error| TsigError::Malformed(Box::new(error)))?;
-    let tsig = parse_request_tsig(&message)?;
+    let tsig = parse_request_tsig(&query)?;
     let data = tsig.record.data();
 
     let now = Time48::now();
@@ -265,7 +265,7 @@ pub fn verify_tsig(query_data: &[u8], key: TsigSigningKey) -> Result<ResponseSig
     if !tsig.matches_key(&key) {
         return Err(rejected(TsigRcode::BADKEY, None));
     }
-    if tsig.verify_mac(&key, &message, None).is_err() {
+    if tsig.verify_mac(&key, &query, None).is_err() {
         // domain 0.13.1 maps a bad MAC to FORMERR. RFC 8945, Section 5.2.2 requires BADSIG.
         return Err(rejected(TsigRcode::BADSIG, None));
     }
@@ -286,12 +286,12 @@ pub fn verify_tsig(query_data: &[u8], key: TsigSigningKey) -> Result<ResponseSig
 /// BADKEY once its TSIG reads, the malformed record's error before that
 /// (RFC 8945, Section 5.2).
 pub fn reject_unknown_key(query_data: &[u8]) -> TsigError {
-    let message = match Message::from_octets(query_data) {
-        Ok(message) => message,
+    let query = match Message::from_octets(query_data) {
+        Ok(query) => query,
         Err(error) => return TsigError::Malformed(Box::new(error)),
     };
 
-    match parse_request_tsig(&message) {
+    match parse_request_tsig(&query) {
         Ok(_) => TsigError::Rejected {
             rcode: TsigRcode::BADKEY,
             key: None,
@@ -303,8 +303,8 @@ pub fn reject_unknown_key(query_data: &[u8]) -> TsigError {
 
 /// Read a request's final TSIG, refusing a missing, misplaced or
 /// impossible one before any key is consulted.
-fn parse_request_tsig<'a>(message: &Message<&'a [u8]>) -> Result<ParsedTsig<'a>, TsigError> {
-    let tsig = ParsedTsig::parse(message)
+fn parse_request_tsig<'a>(query: &Message<&'a [u8]>) -> Result<ParsedTsig<'a>, TsigError> {
+    let tsig = ParsedTsig::parse(query)
         .map_err(|error| TsigError::Malformed(Box::new(error)))?
         .ok_or(TsigError::RecordMissing)?;
 
@@ -336,11 +336,11 @@ pub struct RequestTsig {
 /// Read how the message is signed. Presence is decided on the record's type
 /// alone, so a malformed TSIG cannot pass itself off as an unsigned request.
 pub fn request_signature(query_data: &[u8]) -> RequestSignature {
-    let Ok(message) = Message::from_octets(query_data) else {
+    let Ok(query) = Message::from_octets(query_data) else {
         return RequestSignature::Absent;
     };
 
-    match ParsedTsig::parse(&message) {
+    match ParsedTsig::parse(&query) {
         Ok(None) => RequestSignature::Absent,
         Ok(Some(tsig)) if is_request_tsig_valid(tsig.record.data()) => {
             RequestSignature::Key(RequestTsig {

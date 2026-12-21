@@ -12,16 +12,16 @@ pub async fn refresh_db_gauges(cx: &Context) -> Result<(), ServiceError> {
 
     // Run counts concurrently so the timeout budgets one round trip, not one per query.
     let (
-        zones,
-        records,
-        dnssec_zones,
-        published,
-        active,
-        retired,
-        expiring,
-        expired,
-        completed,
-        incidents,
+        zone_count,
+        record_count,
+        signed_zone_count,
+        published_key_count,
+        active_key_count,
+        retired_key_count,
+        expiring_signature_count,
+        expired_signature_count,
+        last_sync_completed_seconds,
+        open_incident_count,
     ) = tokio::try_join!(
         zone::count_all(cx),
         record::count_all(cx),
@@ -34,31 +34,37 @@ pub async fn refresh_db_gauges(cx: &Context) -> Result<(), ServiceError> {
         dnssec::count_rrsigs_expiring_within_refresh(cx, Utc::now()),
         dnssec::count_rrsigs_expired(cx, Utc::now()),
         scheduler::sync_last_completed(cx),
-        async { Ok(bindizr_db::sync_log::count_open(cx.db()).await?) },
+        async { Ok(bindizr_db::sync_log::count_open(cx.db()).await?) }
     )?;
 
-    metrics.sync_last_completed_seconds.set(completed);
-    metrics.sync_open_incidents.set(incidents);
+    metrics
+        .sync_last_completed_seconds
+        .set(last_sync_completed_seconds);
+    metrics.sync_open_incidents.set(open_incident_count);
     metrics
         .sync_interval_seconds
         .set(i64::from(cx.config().sync_log.interval_secs));
-    metrics.zones_total.set(zones as i64);
-    metrics.records_total.set(records as i64);
-    metrics.dnssec_zones_total.set(dnssec_zones as i64);
+    metrics.zones_total.set(zone_count as i64);
+    metrics.records_total.set(record_count as i64);
+    metrics.dnssec_zones_total.set(signed_zone_count as i64);
 
-    for (state, count) in [
-        (DnssecKeyState::Published, published),
-        (DnssecKeyState::Active, active),
-        (DnssecKeyState::Retired, retired),
+    for (state, key_count) in [
+        (DnssecKeyState::Published, published_key_count),
+        (DnssecKeyState::Active, active_key_count),
+        (DnssecKeyState::Retired, retired_key_count),
     ] {
         metrics
             .dnssec_keys_total
             .with_label_values(&[state.as_str()])
-            .set(count as i64);
+            .set(key_count as i64);
     }
 
-    metrics.dnssec_rrsigs_expiring_total.set(expiring as i64);
-    metrics.dnssec_rrsigs_expired_total.set(expired as i64);
+    metrics
+        .dnssec_rrsigs_expiring_total
+        .set(expiring_signature_count as i64);
+    metrics
+        .dnssec_rrsigs_expired_total
+        .set(expired_signature_count as i64);
 
     let pool = cx.db().stats();
     metrics.set_db_pool_gauges(pool.connections, pool.idle, pool.max);

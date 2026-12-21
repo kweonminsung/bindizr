@@ -12,7 +12,8 @@ use bindizr_core::dns::{DnsTransport, message};
 use bindizr_core::model::transfer::TransferKind;
 use nix::libc::{in_addr, in_pktinfo, in6_addr, in6_pktinfo};
 use nix::sys::socket;
-use nix::sys::socket::{ControlMessage, ControlMessageOwned, MsgFlags, SockaddrStorage, sockopt};
+use nix::sys::socket::sockopt::{Ipv4PacketInfo, Ipv6RecvPacketInfo};
+use nix::sys::socket::{ControlMessage, ControlMessageOwned, MsgFlags, SockaddrStorage};
 use thiserror::Error;
 use tokio::io::Interest;
 use tokio::net;
@@ -60,9 +61,9 @@ impl UdpSocket {
     /// Enable per-packet addressing before the listener starts receiving.
     pub(crate) fn new(socket: net::UdpSocket) -> io::Result<Self> {
         if socket.local_addr()?.is_ipv6() {
-            socket::setsockopt(&socket, sockopt::Ipv6RecvPacketInfo, &true)?;
+            socket::setsockopt(&socket, Ipv6RecvPacketInfo, &true)?;
         } else {
-            socket::setsockopt(&socket, sockopt::Ipv4PacketInfo, &true)?;
+            socket::setsockopt(&socket, Ipv4PacketInfo, &true)?;
         }
         Ok(Self { socket })
     }

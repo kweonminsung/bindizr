@@ -9,11 +9,11 @@ use crate::types::TransferSummaryResponse;
 use crate::{Context, transfer};
 
 /// Summarize transfers using the same client IPs a diagnostic request already resolved.
-pub(crate) async fn summarize_transfers_by_clients(
+pub(crate) async fn summarize_transfers_by_client_ips(
     cx: &Context,
-    clients: &[IpAddr],
+    client_ips: &[IpAddr],
 ) -> Result<TransferSummaryResponse, ServiceError> {
-    let latest = transfer::list_latest_by_client_ips(cx, clients).await?;
+    let latest = transfer::list_latest_by_client_ips(cx, client_ips).await?;
     Ok(build_transfer_summary(&latest))
 }
 

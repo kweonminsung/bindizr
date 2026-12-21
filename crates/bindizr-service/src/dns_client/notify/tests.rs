@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use aws_lc_rs::hmac;
+use aws_lc_rs::hmac::Key;
 use base64::Engine;
 use base64::engine::general_purpose;
 use bindizr_core::dns::message::{Class, Edns, Keepalive, OptRcode, ParsedQuery, Rtype};
@@ -16,6 +17,7 @@ use bindizr_core::model::tsig_key::{TsigAlgorithm, TsigKey, TsigKeyId};
 use chrono::Utc;
 use thiserror::Error;
 use tokio::net::UdpSocket;
+use tokio::sync::oneshot::error::TryRecvError;
 use tokio::time;
 
 use super::*;
@@ -187,16 +189,16 @@ async fn multiplexed_notify_sends_all_zones_before_waiting_and_isolates_replies(
     assert_eq!(peers.len(), 1, "zones must reuse one active target socket");
 
     // A matching ID with the wrong question must not complete the transaction.
-    for (request, peer) in &requests {
-        let id = u16::from_be_bytes([request[0], request[1]]);
+    for (query_data, peer) in &requests {
+        let id = u16::from_be_bytes([query_data[0], query_data[1]]);
         socket
             .send_to(&build_notify_response(id, 0xa000, "wrong.example"), peer)
             .await
             .unwrap();
     }
 
-    for (request, peer) in requests.iter().rev() {
-        let query = ParsedQuery::parse(request, Keepalive::None).unwrap();
+    for (query_data, peer) in requests.iter().rev() {
+        let query = ParsedQuery::parse(query_data, Keepalive::None).unwrap();
         let response = query
             .build_signed_error_response(OptRcode::NOERROR, None, None)
             .unwrap();
@@ -218,7 +220,7 @@ async fn multiplexed_notify_retries_same_message_without_blocking_other_zones() 
     let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let addr = socket.local_addr().unwrap();
 
-    let first = client
+    let retry_handle = client
         .send(&qname(), addr, Duration::from_millis(80), 1, None)
         .await
         .unwrap();
@@ -226,10 +228,10 @@ async fn multiplexed_notify_retries_same_message_without_blocking_other_zones() 
     let mut buffer = [0; 4096];
 
     let (len, peer) = socket.recv_from(&mut buffer).await.unwrap();
-    let request = buffer[..len].to_vec();
+    let query_data = buffer[..len].to_vec();
     let other = WireName::from_str("other.example").unwrap();
 
-    let second = client
+    let other_zone_handle = client
         .send(&other, addr, Duration::from_secs(1), 0, None)
         .await
         .unwrap();
@@ -247,15 +249,15 @@ async fn multiplexed_notify_retries_same_message_without_blocking_other_zones() 
         )
         .await
         .unwrap();
-    second.wait().await.unwrap();
+    other_zone_handle.wait().await.unwrap();
     let (len, retry_peer) = time::timeout(Duration::from_secs(1), socket.recv_from(&mut buffer))
         .await
         .unwrap()
         .unwrap();
 
-    assert_eq!(&buffer[..len], &request);
+    assert_eq!(&buffer[..len], &query_data);
     assert_eq!(peer, retry_peer);
-    let query = ParsedQuery::parse(&request, Keepalive::None).unwrap();
+    let query = ParsedQuery::parse(&query_data, Keepalive::None).unwrap();
 
     socket
         .send_to(
@@ -266,12 +268,12 @@ async fn multiplexed_notify_retries_same_message_without_blocking_other_zones() 
         )
         .await
         .unwrap();
-    first.wait().await.unwrap();
+    retry_handle.wait().await.unwrap();
 }
 
 /// Encode an independent HMAC-SHA256 acknowledgement.
-fn build_signed_notify_response(request: &[u8], error: u16, rcode: u16) -> Vec<u8> {
-    let id = u16::from_be_bytes([request[0], request[1]]);
+fn build_signed_notify_response(query_data: &[u8], error: u16, rcode: u16) -> Vec<u8> {
+    let id = u16::from_be_bytes([query_data[0], query_data[1]]);
     let mut response = build_notify_response(
         id,
         if error == 0 {
@@ -304,11 +306,11 @@ fn build_signed_notify_response(request: &[u8], error: u16, rcode: u16) -> Vec<u
     variables.extend_from_slice(&(other.len() as u16).to_be_bytes());
     variables.extend_from_slice(other);
     let mut digest = 32u16.to_be_bytes().to_vec();
-    digest.extend_from_slice(&request[request.len() - 38..request.len() - 6]);
+    digest.extend_from_slice(&query_data[query_data.len() - 38..query_data.len() - 6]);
     digest.extend_from_slice(&response);
     digest.extend_from_slice(&variables);
     let mac = hmac::sign(
-        &hmac::Key::new(hmac::HMAC_SHA256, b"notify-test-secret-at-least-32-bytes"),
+        &Key::new(hmac::HMAC_SHA256, b"notify-test-secret-at-least-32-bytes"),
         &digest,
     );
     let mut rdata = algorithm;
@@ -351,9 +353,9 @@ async fn signed_notify_waits_for_valid_ack_after_untrusted_datagrams() {
             let mut buffer = [0; 4096];
 
             let (len, peer) = socket.recv_from(&mut buffer).await.unwrap();
-            let request = &buffer[..len];
+            let query_data = &buffer[..len];
             let response = build_signed_notify_response(
-                request,
+                query_data,
                 match noise {
                     "badtime" => 18,
                     "badtrunc" => 22,
@@ -367,19 +369,19 @@ async fn signed_notify_waits_for_valid_ack_after_untrusted_datagrams() {
                 return;
             }
 
-            let id = u16::from_be_bytes([request[0], request[1]]);
-            let invalid = match noise {
+            let id = u16::from_be_bytes([query_data[0], query_data[1]]);
+            let invalid_response = match noise {
                 "bad-mac" => {
-                    let mut invalid = response.clone();
-                    let index = invalid.len() - 7;
-                    invalid[index] ^= 1;
-                    invalid
+                    let mut invalid_response = response.clone();
+                    let index = invalid_response.len() - 7;
+                    invalid_response[index] ^= 1;
+                    invalid_response
                 }
                 "unsigned" => build_notify_response(id, 0xa000, "example.com"),
                 _ => build_notify_response(id, 0xa009, "example.com"),
             };
 
-            socket.send_to(&invalid, peer).await.unwrap();
+            socket.send_to(&invalid_response, peer).await.unwrap();
             time::sleep(Duration::from_millis(20)).await;
             socket.send_to(&response, peer).await.unwrap();
         });
@@ -592,9 +594,7 @@ async fn signed_notify_times_out_under_unsigned_response_flood() {
 /// and custom causes.
 #[tokio::test]
 async fn shared_socket_failure_preserves_original_io_error() {
-    use std::error::Error;
-
-    #[derive(Debug, Error)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
     #[error("socket operation failed")]
     struct SocketCause;
 
@@ -615,7 +615,7 @@ async fn shared_socket_failure_preserves_original_io_error() {
                 id,
                 PendingNotify {
                     id,
-                    request: builder.finish(),
+                    query_data: builder.finish(),
                     limit: ResponseLimit::UDP,
                     verifier: None,
                     timeout: Duration::from_secs(1),
@@ -639,7 +639,7 @@ async fn shared_socket_failure_preserves_original_io_error() {
             let error = reply.await.unwrap().unwrap_err();
 
             assert_eq!(error.to_string(), message);
-            assert!(error.source().is_some());
+            assert!(std::error::Error::source(&error).is_some());
             let SendNotifyError::Io(source) = error else {
                 panic!("socket failure changed classification");
             };
@@ -666,20 +666,20 @@ async fn id_exhaustion_rotates_the_socket() {
     let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let addr = socket.local_addr().unwrap();
 
-    let (first, id) = client.reserve(addr).await.unwrap();
+    let (original_target, id) = client.reserve(addr).await.unwrap();
     let mut ids = HashSet::from([id]);
 
     for _ in 0..u16::MAX {
         let (target, id) = client.reserve(addr).await.unwrap();
-        assert!(Arc::ptr_eq(&target, &first));
+        assert!(Arc::ptr_eq(&target, &original_target));
         assert!(ids.insert(id));
     }
 
     assert_eq!(ids.len(), 65536);
 
-    let (next, _) = client.reserve(addr).await.unwrap();
+    let (new_target, _) = client.reserve(addr).await.unwrap();
 
-    assert!(!Arc::ptr_eq(&next, &first));
+    assert!(!Arc::ptr_eq(&new_target, &original_target));
 }
 
 /// Verify that peer filtering and retired IDs prevent old or spoofed ACKs ending a later
@@ -692,7 +692,7 @@ async fn wrong_peer_and_retired_ack_cannot_complete_a_new_transaction() {
     let addr = socket.local_addr().unwrap();
     let qname = WireName::from_str("example.com").unwrap();
 
-    let mut first = client
+    let mut original_handle = client
         .send(&qname, addr, Duration::from_secs(1), 0, None)
         .await
         .unwrap();
@@ -701,25 +701,25 @@ async fn wrong_peer_and_retired_ack_cannot_complete_a_new_transaction() {
 
     let (len, peer) = socket.recv_from(&mut buffer).await.unwrap();
     let query = ParsedQuery::parse(&buffer[..len], Keepalive::None).unwrap();
-    let old_ack = query
+    let retired_response = query
         .build_signed_error_response(OptRcode::NOERROR, None, None)
         .unwrap();
 
     let intruder = UdpSocket::bind("127.0.0.1:0").await.unwrap();
-    intruder.send_to(&old_ack, peer).await.unwrap();
+    intruder.send_to(&retired_response, peer).await.unwrap();
     time::sleep(Duration::from_millis(10)).await;
 
     assert!(matches!(
-        first.response.try_recv(),
-        Err(oneshot::error::TryRecvError::Empty)
+        original_handle.response.try_recv(),
+        Err(TryRecvError::Empty)
     ));
 
     // Hold the socket across completion to exercise retired IDs on the same peer port.
-    let held = first.target.clone();
+    let held = original_handle.target.clone();
 
-    socket.send_to(&old_ack, peer).await.unwrap();
-    first.wait().await.unwrap();
-    let mut second = client
+    socket.send_to(&retired_response, peer).await.unwrap();
+    original_handle.wait().await.unwrap();
+    let mut next_handle = client
         .send(&qname, addr, Duration::from_secs(1), 0, None)
         .await
         .unwrap();
@@ -730,12 +730,12 @@ async fn wrong_peer_and_retired_ack_cannot_complete_a_new_transaction() {
 
     assert_ne!(query.query_id, next_query.query_id);
 
-    socket.send_to(&old_ack, peer).await.unwrap();
+    socket.send_to(&retired_response, peer).await.unwrap();
     time::sleep(Duration::from_millis(10)).await;
 
     assert!(matches!(
-        second.response.try_recv(),
-        Err(oneshot::error::TryRecvError::Empty)
+        next_handle.response.try_recv(),
+        Err(TryRecvError::Empty)
     ));
 
     socket
@@ -747,7 +747,7 @@ async fn wrong_peer_and_retired_ack_cannot_complete_a_new_transaction() {
         )
         .await
         .unwrap();
-    second.wait().await.unwrap();
+    next_handle.wait().await.unwrap();
 
     drop(held);
 }
@@ -778,21 +778,21 @@ async fn send_ignores_oversized_ack_until_a_bounded_ack_arrives() {
 
         let (len, peer) = socket.recv_from(&mut buffer).await.unwrap();
         let query = ParsedQuery::parse(&buffer[..len], Keepalive::None).unwrap();
-        let ack = query
+        let response = query
             .build_signed_error_response(OptRcode::NOERROR, None, None)
             .unwrap();
-        let mut oversized = ack.clone();
-        oversized.resize(size, 0);
+        let mut oversized_response = response.clone();
+        oversized_response.resize(size, 0);
 
-        socket.send_to(&oversized, peer).await.unwrap();
+        socket.send_to(&oversized_response, peer).await.unwrap();
         time::sleep(Duration::from_millis(20)).await;
 
         assert!(matches!(
             handle.response.try_recv(),
-            Err(oneshot::error::TryRecvError::Empty)
+            Err(TryRecvError::Empty)
         ));
 
-        socket.send_to(&ack, peer).await.unwrap();
+        socket.send_to(&response, peer).await.unwrap();
         handle.wait().await.unwrap();
     }
 }

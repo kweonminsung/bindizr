@@ -42,19 +42,19 @@ pub(crate) async fn list_due_promotions(
         Utc::now(),
     )
     .await?;
-    let mut zsks = Vec::new();
-    let mut sep_keys = Vec::new();
+    let mut zsk_zone_ids = Vec::new();
+    let mut sep_key_zone_ids = Vec::new();
     for key in keys {
         if key.role == DnssecKeyRole::Zsk {
-            zsks.push(key.zone_id);
+            zsk_zone_ids.push(key.zone_id);
         } else if key.role.is_sep() {
-            sep_keys.push(key.zone_id);
+            sep_key_zone_ids.push(key.zone_id);
         }
     }
     // The query orders by zone ID.
-    zsks.dedup();
-    sep_keys.dedup();
-    Ok((zsks, sep_keys))
+    zsk_zone_ids.dedup();
+    sep_key_zone_ids.dedup();
+    Ok((zsk_zone_ids, sep_key_zone_ids))
 }
 
 /// List zones whose retired keys have reached the end of hold-down.
@@ -103,7 +103,7 @@ async fn resign_zone_by_zone_id_tx(
         activity::save_tx(
             tx,
             ActivityOperation::DnssecSign,
-            zone::activity_target(&signed.zone.name),
+            zone::build_activity_target(&signed.zone.name),
             &origin,
         )
         .await?;
@@ -112,8 +112,8 @@ async fn resign_zone_by_zone_id_tx(
     Ok(serial.map(|_| signed.zone.name.clone()))
 }
 
-/// Promote a zone's hold-down-expired pre-published ZSKs in its own
-/// transaction. `None` when the state moved on concurrently.
+/// Promote a zone's hold-down-expired pre-published ZSKs in the caller's
+/// transaction. Return `None` when the state moved on concurrently.
 async fn promote_zsks_by_zone_id_tx(
     tx: &mut Transaction<'_>,
     zone_id: ZoneId,
@@ -151,7 +151,7 @@ async fn promote_zsks_by_zone_id_tx(
     activity::save_tx(
         tx,
         ActivityOperation::DnssecMaintain,
-        zone::activity_target(&signed.zone.name),
+        zone::build_activity_target(&signed.zone.name),
         &origin,
     )
     .await?;
@@ -173,7 +173,7 @@ async fn promote_sep_keys_by_zone_id_tx(
     };
 
     // The same rule `advance` applies, minus the errors it reports.
-    let Ok(awaiting) = dnssec::promotable_sep_key_ids(&signed, Holddown::Wait) else {
+    let Ok(promotable_key_ids) = dnssec::promotable_sep_key_ids(&signed, Holddown::Wait) else {
         return Ok(None);
     };
 
@@ -188,7 +188,7 @@ async fn promote_sep_keys_by_zone_id_tx(
         }
     };
 
-    let parent_ds_ttl = match delegation.confirm_rollover(&signed.zone.name, &awaiting) {
+    let parent_ds_ttl = match delegation.confirm_rollover(&signed.zone.name, &promotable_key_ids) {
         Ok(ttl) => ttl,
         Err(error) => {
             if error.code() == ErrorCode::DnssecDsUnverified {
@@ -202,16 +202,21 @@ async fn promote_sep_keys_by_zone_id_tx(
         }
     };
 
-    signed.keys =
-        dnssec::promote_published_keys_tx(tx, &signed.zone, signed.keys, &awaiting, parent_ds_ttl)
-            .await?;
+    signed.keys = dnssec::promote_published_keys_tx(
+        tx,
+        &signed.zone,
+        signed.keys,
+        &promotable_key_ids,
+        parent_ds_ttl,
+    )
+    .await?;
     let origin = ChangeOrigin::system();
     let serial = dnssec::resign_zone_tx(tx, &signed, SigningPass::Refresh, &origin).await?;
 
     activity::save_tx(
         tx,
         ActivityOperation::DnssecAdvanceRollover,
-        zone::activity_target(&signed.zone.name),
+        zone::build_activity_target(&signed.zone.name),
         &origin,
     )
     .await?;
@@ -257,18 +262,18 @@ async fn prune_retired_keys_by_zone_id_tx(
         return Ok(None);
     };
 
-    let removable = removable_key_ids(&signed.keys, Utc::now());
+    let removable_key_ids = removable_key_ids(&signed.keys, Utc::now());
 
     // Decided before any row goes: taking every key would leave the signed
     // records with no DNSKEY to validate them.
-    if removable.is_empty() || removable.len() == signed.keys.len() {
+    if removable_key_ids.is_empty() || removable_key_ids.len() == signed.keys.len() {
         return Ok(None);
     }
 
     let mut remaining = Vec::with_capacity(signed.keys.len());
 
     for key in mem::take(&mut signed.keys) {
-        if removable.contains(&key.id) {
+        if removable_key_ids.contains(&key.id) {
             bindizr_db::dnssec_key::delete_tx(tx, key.id).await?;
         } else {
             remaining.push(key);
@@ -283,7 +288,7 @@ async fn prune_retired_keys_by_zone_id_tx(
     activity::save_tx(
         tx,
         ActivityOperation::DnssecMaintain,
-        zone::activity_target(&signed.zone.name),
+        zone::build_activity_target(&signed.zone.name),
         &origin,
     )
     .await?;

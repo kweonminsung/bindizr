@@ -18,7 +18,7 @@ use crate::api::params::NameParams;
 use crate::api::query::DEFAULT_PAGE_LIMIT;
 
 /// Build the TSIG key API routes.
-pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+pub(crate) fn build_router() -> OpenApiRouter<Arc<Context>> {
     OpenApiRouter::default()
         .routes(routes!(list_tsig_keys, create_tsig_key))
         .routes(routes!(get_tsig_key, delete_tsig_key))

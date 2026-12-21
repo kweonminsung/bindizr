@@ -1,5 +1,4 @@
 use super::*;
-use crate::metrics;
 
 /// Verify that canonical spellings remain stable in the Prometheus exposition.
 #[test]
@@ -14,6 +13,10 @@ fn scheduler_result_spells_itself_once() {
         "bindizr_zone_history_scheduler_runs_total",
         "bindizr_log_scheduler_runs_total",
     ] {
-        assert_eq!(metrics::tests::metric_labels(name, "result"), expected);
+        assert_eq!(
+            crate::metrics::tests::metric_labels(name, "result"),
+            expected,
+            "{name}"
+        );
     }
 }

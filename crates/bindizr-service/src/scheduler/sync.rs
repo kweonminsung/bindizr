@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 use crate::error::ServiceError;
 use crate::scheduler::{self, Job, Run};
 use crate::secondary::SecondaryTarget;
+use crate::sync::Round;
 use crate::{Context, probe, secondary, sync, zone};
 
 /// Poll the monitoring period and stop read-only probes when the scheduler stops.
@@ -38,7 +39,7 @@ pub(crate) async fn scan(
     config: SyncLogConfig,
     run: &Run,
 ) -> Result<(), ServiceError> {
-    let round = sync::Round::from_state(run.state(), config.interval_secs);
+    let round = Round::from_state(run.state(), config.interval_secs);
     let prepare = async {
         let zones = zone::list_enabled(cx).await?;
         let targets = if zones.is_empty() {
@@ -91,7 +92,7 @@ async fn sample(
     zone: &Zone,
     target: &SecondaryTarget,
     config: &SyncLogConfig,
-    round: sync::Round,
+    round: Round,
     run: &Run,
 ) -> Result<(), ServiceError> {
     let timeout = cx.config().dns.notify.timeout();

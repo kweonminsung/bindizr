@@ -8,13 +8,13 @@ use std::sync::Arc;
 
 use bindizr_core::dns::name::ZoneName;
 pub(crate) use delivery::send_for_check;
-use delivery::{NotifyReplyRequirement, SendZoneError};
 pub use manual::send;
 pub use queue::{NotifyJob, NotifyWorker, spawn};
 use thiserror::Error;
 use tokio::task::JoinSet;
 
 use crate::error::ServiceError;
+use crate::notify::delivery::{NotifyReplyRequirement, SendZoneError};
 use crate::{Context, secondary, zone};
 
 /// Bound key/address preparation without occupying slots while waiting for ACKs.
@@ -43,6 +43,7 @@ impl NotifyTarget<'_> {
 }
 
 /// The zone names selected by a single-zone request or a batch.
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Zones<'a> {
     One(&'a ZoneName),
     Many(Vec<ZoneName>),

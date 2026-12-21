@@ -24,7 +24,7 @@ async fn body_rejects_wrong_field_type_by_name() {
 
     assert_eq!(error.code(), ErrorCode::InvalidJsonBody);
     assert!(
-        error::Error::source(&error)
+        std::error::Error::source(&error)
             .and_then(|source| source.downcast_ref::<JsonRejection>())
             .is_some()
     );

@@ -19,7 +19,7 @@ use crate::api::extract::{JsonBody, Path, Query, RequestCaller};
 use crate::api::params::NameParams;
 
 /// Build the DNSSEC API routes.
-pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+pub(crate) fn build_router() -> OpenApiRouter<Arc<Context>> {
     OpenApiRouter::default()
         .routes(routes!(
             get_dnssec_status,

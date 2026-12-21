@@ -323,9 +323,9 @@ impl DnsMessageBuilder {
     /// Serialize into a length-prefixed TCP frame.
     fn build_tcp_frame(&mut self) -> Result<Vec<u8>, EncodeMessageError> {
         let signer = self.signer.clone();
-        let frame = self.build_message().and_then(|message| {
-            self.limit.validate_len(message.len())?;
-            encode_tcp_message(&message)
+        let frame = self.build_message().and_then(|response| {
+            self.limit.validate_len(response.len())?;
+            encode_tcp_message(&response)
         });
 
         if frame.is_err() {

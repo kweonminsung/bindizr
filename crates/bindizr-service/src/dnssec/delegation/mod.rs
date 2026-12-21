@@ -31,7 +31,7 @@ enum ProbeDelegationError {
 }
 
 /// The parent servers' DS observations for one signed zone snapshot.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Delegation<'a> {
     parent_ns_addrs: Vec<String>,
     has_ds: bool,
@@ -41,7 +41,8 @@ pub(crate) struct Delegation<'a> {
     checked_at: DateTime<Utc>,
 }
 
-#[derive(Debug)]
+/// One SEP key and the parent observations used to decide its transitions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct KeyDelegation<'a> {
     key: &'a DnssecKey,
     published: bool,
@@ -60,18 +61,20 @@ impl Delegation<'_> {
         zone_name: &ZoneName,
         awaiting_key_ids: &[DnssecKeyId],
     ) -> Result<Option<Ttl>, ServiceError> {
-        let (unsupported, missing): (Vec<_>, Vec<_>) = self
+        let (unsupported, missing): (Vec<&KeyDelegation<'_>>, Vec<_>) = self
             .keys
             .iter()
             .filter(|entry| awaiting_key_ids.contains(&entry.key.id) && !entry.published)
             .partition(|entry| entry.digest_unsupported);
         if !unsupported.is_empty() {
-            let tags: Vec<_> = unsupported.iter().map(|entry| entry.key.key_tag).collect();
-            return Err(ServiceError::dnssec_ds_digest_unsupported(zone_name, &tags));
+            let key_tags: Vec<_> = unsupported.iter().map(|entry| entry.key.key_tag).collect();
+            return Err(ServiceError::dnssec_ds_digest_unsupported(
+                zone_name, &key_tags,
+            ));
         }
         if !missing.is_empty() {
-            let tags: Vec<_> = missing.iter().map(|entry| entry.key.key_tag).collect();
-            return Err(ServiceError::dnssec_ds_not_published(zone_name, &tags));
+            let key_tags: Vec<_> = missing.iter().map(|entry| entry.key.key_tag).collect();
+            return Err(ServiceError::dnssec_ds_not_published(zone_name, &key_tags));
         }
         Ok(self.ds_ttl)
     }
@@ -147,7 +150,7 @@ pub async fn check_ds(
         cx,
         ActivityOperation::DnssecCheckDs,
         ActivityResult::Succeeded,
-        zone::activity_target(zone_name),
+        zone::build_activity_target(zone_name),
         caller.change_origin(),
     )
     .await;
@@ -183,11 +186,11 @@ fn evaluate_delegation<'a>(
     keys: &'a [DnssecKey],
     answers: Vec<ParentDsAnswer>,
 ) -> Result<Delegation<'a>, ServiceError> {
-    let served: Vec<&DsRecordSet> = answers
+    let served_record_sets: Vec<&DsRecordSet> = answers
         .iter()
         .filter_map(|answer| answer.records.as_ref())
         .collect();
-    let mut ds_key_tags: Vec<KeyTag> = served
+    let mut ds_key_tags: Vec<KeyTag> = served_record_sets
         .iter()
         .flat_map(|record_set| record_set.key_tags())
         .collect();
@@ -204,7 +207,7 @@ fn evaluate_delegation<'a>(
     for key in keys.iter().filter(|key| key.role.is_sep()) {
         // Compare full RDATA to avoid key-tag collisions, using the parent's digest types.
         // Require every server to agree before promoting a key.
-        let mut digest_types: Vec<DsDigestType> = served
+        let mut digest_types: Vec<DsDigestType> = served_record_sets
             .iter()
             .flat_map(|record_set| record_set.records.iter())
             .filter(|record| record.key_tag == key.key_tag)
@@ -215,17 +218,17 @@ fn evaluate_delegation<'a>(
 
         // A digest bindizr cannot compute leaves the match undecided, not
         // absent. Per server, so one computable answer cannot mask another.
-        let ds_digest_unsupported = served.iter().any(|record_set| {
-            let mut for_key = record_set
+        let ds_digest_unsupported = served_record_sets.iter().any(|record_set| {
+            let mut records_for_key = record_set
                 .records
                 .iter()
                 .filter(|record| record.key_tag == key.key_tag)
                 .peekable();
-            for_key.peek().is_some()
-                && !for_key.any(|record| DsDigestType::try_from(record.digest_type).is_ok())
+            records_for_key.peek().is_some()
+                && !records_for_key.any(|record| DsDigestType::try_from(record.digest_type).is_ok())
         });
 
-        let forms: Vec<Vec<u8>> = digest_types
+        let ds_rdata_variants: Vec<Vec<u8>> = digest_types
             .iter()
             .map(|digest_type| {
                 key.ds_rdata(&apex, *digest_type)
@@ -235,12 +238,12 @@ fn evaluate_delegation<'a>(
             .collect::<Result<_, ServiceError>>()?;
 
         let ds_published = !answers.is_empty()
-            && served.len() == answers.len()
-            && served.iter().all(|record_set| {
+            && served_record_sets.len() == answers.len()
+            && served_record_sets.iter().all(|record_set| {
                 record_set
                     .records
                     .iter()
-                    .any(|record| forms.contains(&record.rdata))
+                    .any(|record| ds_rdata_variants.contains(&record.rdata))
             });
 
         delegation_keys.push(KeyDelegation {
@@ -250,8 +253,11 @@ fn evaluate_delegation<'a>(
         });
     }
 
-    let has_ds = !served.is_empty();
-    let ds_ttl = served.iter().map(|record_set| record_set.ttl).max();
+    let has_ds = !served_record_sets.is_empty();
+    let ds_ttl = served_record_sets
+        .iter()
+        .map(|record_set| record_set.ttl)
+        .max();
     Ok(Delegation {
         parent_ns_addrs: answers.into_iter().map(|answer| answer.server).collect(),
         has_ds,

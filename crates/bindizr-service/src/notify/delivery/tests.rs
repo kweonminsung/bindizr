@@ -11,6 +11,8 @@ use tokio::sync::{mpsc, watch};
 
 use super::*;
 use crate::authorization::Caller;
+use crate::dns_client::ResolveAddressError;
+use crate::dns_client::notify::SendNotifyError;
 use crate::types::{CreateSecondaryRequest, CreateZoneRequest};
 use crate::{notify, zone};
 
@@ -106,23 +108,19 @@ async fn zone_notify_preserves_failure_causes_and_completes_other_requests() {
     assert_eq!(failures[0].0, failed_address);
     assert!(matches!(
         &failures[0].1,
-        SendTargetError::Send(dns_client::notify::SendNotifyError::Response(
-            ParseResponseError::Rcode {
-                rcode: OptRcode::SERVFAIL
-            }
-        ))
+        SendTargetError::Send(SendNotifyError::Response(ParseResponseError::Rcode {
+            rcode: OptRcode::SERVFAIL
+        }))
     ));
     assert!(matches!(
         failures[0]
             .1
             .source()
             .unwrap()
-            .downcast_ref::<dns_client::notify::SendNotifyError>(),
-        Some(dns_client::notify::SendNotifyError::Response(
-            ParseResponseError::Rcode {
-                rcode: OptRcode::SERVFAIL
-            }
-        ))
+            .downcast_ref::<SendNotifyError>(),
+        Some(SendNotifyError::Response(ParseResponseError::Rcode {
+            rcode: OptRcode::SERVFAIL
+        }))
     ));
     let expected_message = failures[0].1.to_string();
 
@@ -159,12 +157,6 @@ async fn zone_notify_preserves_failure_causes_and_completes_other_requests() {
 /// Verify that sharing a failed resolution retains the resolver's type in the error chain.
 #[test]
 fn notify_resolution_error_exposes_original_cause() {
-    let error =
-        SendTargetError::Resolve(Arc::new(dns_client::ResolveAddressError::NoAddresses).into());
-    assert!(
-        error
-            .source()
-            .unwrap()
-            .is::<dns_client::ResolveAddressError>()
-    );
+    let error = SendTargetError::Resolve(Arc::new(ResolveAddressError::NoAddresses).into());
+    assert!(error.source().unwrap().is::<ResolveAddressError>());
 }

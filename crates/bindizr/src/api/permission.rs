@@ -13,7 +13,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::RequestCaller;
 
 /// Build the permission API routes.
-pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+pub(crate) fn build_router() -> OpenApiRouter<Arc<Context>> {
     OpenApiRouter::default().routes(routes!(get_permissions))
 }
 

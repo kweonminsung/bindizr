@@ -19,7 +19,7 @@ use crate::api::params::NameParams;
 use crate::api::query::DEFAULT_PAGE_LIMIT;
 
 /// Build the token API routes.
-pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+pub(crate) fn build_router() -> OpenApiRouter<Arc<Context>> {
     OpenApiRouter::default()
         .routes(routes!(list_tokens, create_token))
         .routes(routes!(get_self_token))
@@ -102,8 +102,8 @@ pub(crate) async fn get_self_token(
     State(cx): State<Arc<Context>>,
     AuthenticatedToken(token): AuthenticatedToken,
 ) -> Result<Response, ApiError> {
-    let token = token::get_self(&cx, &token).await?;
-    let response = SingleApiTokenResponse { token };
+    let response = token::get_self(&cx, &token).await?;
+    let response = SingleApiTokenResponse { token: response };
     Ok((StatusCode::OK, Json(response)).into_response())
 }
 

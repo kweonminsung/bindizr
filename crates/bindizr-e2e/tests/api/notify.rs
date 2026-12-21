@@ -41,7 +41,7 @@ async fn silent_notify_waits_do_not_delay_commits_or_later_zones() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "{zone_name}: {body}");
         zone_names.push(zone_name);
     }
 
@@ -63,7 +63,7 @@ async fn silent_notify_waits_do_not_delay_commits_or_later_zones() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "{zone_name}: {body}");
 
         let (len, peer) = time::timeout(Duration::from_secs(1), socket.recv_from(&mut buffer))
             .await
@@ -157,13 +157,13 @@ async fn targeted_notify_preserves_serial_and_records_delivery() {
         loop {
             let (status, body) = app.send_request(Method::GET, &logs_path, None).await;
             assert_eq!(status, StatusCode::OK, "{body}");
-            let rows = body["items"].as_array().unwrap();
-            if ["selected", "other"].iter().all(|name| {
-                rows.iter()
-                    .filter(|row| {
-                        row["secondary_name"] == *name
-                            && row["incident_id"].is_number()
-                            && row["closed_at"].is_null()
+            let logs = body["items"].as_array().unwrap();
+            if ["selected", "other"].iter().all(|secondary_name| {
+                logs.iter()
+                    .filter(|log| {
+                        log["secondary_name"] == *secondary_name
+                            && log["incident_id"].is_number()
+                            && log["closed_at"].is_null()
                     })
                     .count()
                     >= 2
@@ -207,13 +207,13 @@ async fn targeted_notify_preserves_serial_and_records_delivery() {
 
     let (status, body) = app.send_request(Method::GET, &logs_path, None).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    for item in body["items"].as_array().unwrap() {
-        assert_eq!(item["expected_serial"], zone["serial"], "{item}");
-        if item["secondary_name"] == "selected" {
-            assert_eq!(item["notify_result"], "accepted", "{item}");
-            assert!(item["notified_at"].is_string(), "{item}");
+    for log in body["items"].as_array().unwrap() {
+        assert_eq!(log["expected_serial"], zone["serial"], "{log}");
+        if log["secondary_name"] == "selected" {
+            assert_eq!(log["notify_result"], "accepted", "{log}");
+            assert!(log["notified_at"].is_string(), "{log}");
         } else {
-            assert!(item["notify_result"].is_null(), "{item}");
+            assert!(log["notify_result"].is_null(), "{log}");
         }
     }
     let (status, body) = app
@@ -396,7 +396,7 @@ async fn queued_notify_caps_delay_coalesces_writes_and_flushes_on_shutdown() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(status, StatusCode::CREATED, "record www{index}: {body}");
     }
 
     time::timeout(Duration::from_secs(3), async {
@@ -526,11 +526,15 @@ async fn notify_skips_disabled_zones() {
     }
 
     assert!(
-        announced.iter().any(|name| name == "catalog.bindizr"),
+        announced
+            .iter()
+            .any(|announced_zone_name| announced_zone_name == "catalog.bindizr"),
         "the catalog did not announce the departing zone: {announced:?}"
     );
     assert!(
-        !announced.iter().any(|name| name == zone_name),
+        !announced
+            .iter()
+            .any(|announced_zone_name| announced_zone_name == zone_name),
         "a disabled zone was announced: {announced:?}"
     );
 

@@ -149,9 +149,9 @@ impl OwnerName {
         name::labels_to_presentation(&self.0)
     }
 
-    /// Return whether this owner is `other` or sits under it, compared label by label.
-    pub fn is_same_or_under(&self, other: &Self) -> bool {
-        name::is_label_suffix(&self.0, &other.0)
+    /// Return whether this owner is `other_owner` or sits under it, compared label by label.
+    pub fn is_same_or_under(&self, other_owner: &Self) -> bool {
+        name::is_label_suffix(&self.0, &other_owner.0)
     }
 }
 

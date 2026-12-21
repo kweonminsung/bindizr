@@ -42,9 +42,13 @@ fn served_record_type_spells_itself_once() {
     }
 
     for invalid in ["SOA", "ANY", "AAAAA"] {
-        assert!(serde_json::from_value::<ServedRecordType>(json!(invalid)).is_err());
+        assert!(
+            serde_json::from_value::<ServedRecordType>(json!(invalid)).is_err(),
+            "invalid={invalid:?}"
+        );
     }
 }
+
 /// Verify that a malformed TXT presentation is refused with its own cause,
 /// not a generic RDATA error.
 #[test]

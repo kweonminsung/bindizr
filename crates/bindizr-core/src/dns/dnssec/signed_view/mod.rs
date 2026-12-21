@@ -127,7 +127,11 @@ impl SignedViewParams<'_> {
             .take(8)
             .fold(0u64, |slot, byte| (slot << 8) | u64::from(*byte));
 
-        self.expiration - Duration::seconds((slot % self.expiration_jitter_secs as u64) as i64)
+        let jitter_secs = self.expiration_jitter_secs.unsigned_abs();
+        // The positive i64 window also bounds its remainder to i64.
+        let offset_secs = i64::try_from(slot % jitter_secs).unwrap_or(0);
+
+        self.expiration - Duration::seconds(offset_secs)
     }
 }
 
@@ -364,7 +368,11 @@ fn record_set_digest(
     rdatas.sort();
 
     for rdata in rdatas {
-        hasher.update(&(rdata.as_bytes().len() as u32).to_be_bytes());
+        hasher.update(
+            &u32::try_from(rdata.as_bytes().len())
+                .expect("DNS RDATA length fits u32")
+                .to_be_bytes(),
+        );
         hasher.update(rdata.as_bytes());
     }
 

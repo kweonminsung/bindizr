@@ -17,6 +17,7 @@ use chrono::Utc;
 
 use crate::authorization::Caller;
 use crate::error::{ErrorCode, ServiceError};
+use crate::secondary::SecondaryTarget;
 use crate::types::{PaginatedResponse, TransferLogFilter, TransferLogResponse};
 use crate::{Context, pagination, secondary, text, zone};
 
@@ -206,8 +207,7 @@ pub async fn list(
     // with an address too, that address only when the secondary resolves to it.
     if let Some(secondary_name) = secondary_name {
         let secondary = secondary::lookup_by_name(cx, secondary_name).await?;
-        let target =
-            secondary::SecondaryTarget::resolve(secondary, cx.config().dns.notify.timeout()).await;
+        let target = SecondaryTarget::resolve(secondary, cx.config().dns.notify.timeout()).await;
         let secondary_ips = target.client_ips().into_iter().map(|ip| ip.to_string());
 
         filter.client_ips = Some(match filter.client_ips {

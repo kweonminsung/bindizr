@@ -109,7 +109,7 @@ ordinary change rather than seeing the serial go backwards.")]
 pub(crate) async fn handle_command(subcommand: ZoneVersionCommand) -> Result<(), CliError> {
     match subcommand {
         ZoneVersionCommand::List {
-            name,
+            name: zone_name,
             limit,
             offset,
             include_signer_only_versions,
@@ -117,7 +117,7 @@ pub(crate) async fn handle_command(subcommand: ZoneVersionCommand) -> Result<(),
         } => {
             let response = client::send_command::<PaginatedResponse<ZoneVersionResponse>>(
                 DaemonCommand::ListZoneVersions {
-                    name,
+                    name: zone_name,
                     limit,
                     offset,
                     filter: VersionFilter::from_include_signer_only_versions(
@@ -129,13 +129,13 @@ pub(crate) async fn handle_command(subcommand: ZoneVersionCommand) -> Result<(),
             output::print_page(&response.data, output, |version| VersionRow::from(version))?;
         }
         ZoneVersionCommand::Get {
-            name,
+            name: zone_name,
             serial,
             output,
         } => {
             let response =
                 client::send_command::<GetZoneVersionResponse>(DaemonCommand::GetZoneVersion {
-                    name,
+                    name: zone_name,
                     serial: Serial::from(serial),
                 })
                 .await?;
@@ -149,14 +149,14 @@ pub(crate) async fn handle_command(subcommand: ZoneVersionCommand) -> Result<(),
             }
         }
         ZoneVersionCommand::Diff {
-            name,
+            name: zone_name,
             from_serial,
             to_serial,
             output,
         } => {
             let response =
                 client::send_command::<DiffZoneVersionsResponse>(DaemonCommand::DiffZoneVersions {
-                    name,
+                    name: zone_name,
                     from_serial: Serial::from(from_serial),
                     to_serial: to_serial.map(Serial::from),
                 })
@@ -169,14 +169,14 @@ pub(crate) async fn handle_command(subcommand: ZoneVersionCommand) -> Result<(),
             }
         }
         ZoneVersionCommand::Rollback {
-            name,
+            name: zone_name,
             serial,
             dry_run,
             output,
         } => {
             let response =
                 client::send_command::<RollbackZoneResponse>(DaemonCommand::RollbackZone {
-                    name,
+                    name: zone_name,
                     serial: Serial::from(serial),
                     run: Run::from_dry_run(dry_run),
                 })

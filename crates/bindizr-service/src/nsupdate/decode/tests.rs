@@ -21,7 +21,7 @@ fn record(class: Class, rtype: Rtype, ttl: u32, rdata: &[u8]) -> UpdateRecord {
 
 /// Verify that managed changes return REFUSED and malformed RDATA returns FORMERR.
 #[test]
-fn nsupdate_decode_rejects_managed_dnssec_changes_after_validating_wire_data() {
+fn updates_reject_managed_dnssec_changes_after_validating_wire_data() {
     let zone_name = ZoneName::parse("example.com").unwrap();
 
     for class in [Class::IN, Class::NONE, Class::ANY] {
@@ -33,19 +33,30 @@ fn nsupdate_decode_rejects_managed_dnssec_changes_after_validating_wire_data() {
         let error =
             decode_updates(&[record(class, Rtype::DNSKEY, 0, data)], &zone_name, data).unwrap_err();
 
-        assert!(matches!(
-            error,
-            NsupdateError::ManagedType {
-                rtype: Rtype::DNSKEY
-            }
-        ));
-        assert_eq!(error.rcode().ok(), Some(Rcode::REFUSED));
+        assert!(
+            matches!(
+                error,
+                NsupdateError::ManagedType {
+                    rtype: Rtype::DNSKEY
+                }
+            ),
+            "class={class}: managed DNSSEC prescan must retain its classification"
+        );
+        assert_eq!(
+            error.rcode().ok(),
+            Some(Rcode::REFUSED),
+            "class={class}: managed DNSSEC prescan must retain its classification"
+        );
     }
 
     for class in [Class::IN, Class::NONE] {
         let error =
             decode_updates(&[record(class, Rtype::DNSKEY, 0, &[1])], &zone_name, &[1]).unwrap_err();
-        assert_eq!(error.rcode().ok(), Some(Rcode::FORMERR));
+        assert_eq!(
+            error.rcode().ok(),
+            Some(Rcode::FORMERR),
+            "class={class}: managed DNSSEC prescan must retain its classification"
+        );
     }
 
     let value = [1, 1, 3, 13, 1];
@@ -57,7 +68,8 @@ fn nsupdate_decode_rejects_managed_dnssec_changes_after_validating_wire_data() {
             &[][..]
         };
         assert!(
-            decode_prerequisite(&record(class, Rtype::DNSKEY, 0, data), &zone_name, data).is_ok()
+            decode_prerequisite(&record(class, Rtype::DNSKEY, 0, data), &zone_name, data).is_ok(),
+            "class={class}: managed DNSSEC prescan must retain its classification"
         );
     }
 
@@ -73,7 +85,7 @@ fn nsupdate_decode_rejects_managed_dnssec_changes_after_validating_wire_data() {
 /// Verify that malformed prerequisite and update shapes are reported as FORMERR
 /// (RFC 2136, Sections 3.2.1 and 3.4.1).
 #[test]
-fn nsupdate_decode_returns_formerr_for_malformed_sections() {
+fn sections_return_formerr_for_malformed_shapes() {
     let zone_name = ZoneName::parse("example.com").unwrap();
 
     for prerequisite in [
@@ -83,7 +95,11 @@ fn nsupdate_decode_returns_formerr_for_malformed_sections() {
         record(Class::CH, Rtype::ANY, 0, &[]),
     ] {
         let error = decode_prerequisite(&prerequisite, &zone_name, &[]).unwrap_err();
-        assert_eq!(error.rcode().ok(), Some(Rcode::FORMERR), "{error}");
+        assert_eq!(
+            error.rcode().ok(),
+            Some(Rcode::FORMERR),
+            "prerequisite={prerequisite:?}, error={error}"
+        );
     }
 
     for update in [
@@ -92,15 +108,19 @@ fn nsupdate_decode_returns_formerr_for_malformed_sections() {
         record(Class::IN, Rtype::AXFR, 0, &[]),
         record(Class::CH, Rtype::A, 0, &[1, 2, 3, 4]),
     ] {
-        let error = decode_updates(&[update], &zone_name, &[]).unwrap_err();
-        assert_eq!(error.rcode().ok(), Some(Rcode::FORMERR), "{error}");
+        let error = decode_updates(slice::from_ref(&update), &zone_name, &[]).unwrap_err();
+        assert_eq!(
+            error.rcode().ok(),
+            Some(Rcode::FORMERR),
+            "update={update:?}, error={error}"
+        );
     }
 }
 
 /// Verify that ineffective deletes still pass every prescan check, including
 /// names whose escaped dots cannot act as zone boundaries (RFC 2136, Section 3.4.1).
 #[test]
-fn nsupdate_decode_validates_ignored_delete_owners_and_shapes() {
+fn ignored_deletes_validate_owners_and_shapes() {
     let zone_name = ZoneName::parse("example.com").unwrap();
 
     for (rtype, data) in [
@@ -118,24 +138,39 @@ fn nsupdate_decode_validates_ignored_delete_owners_and_shapes() {
             let result = decode_updates(slice::from_ref(&valid), &zone_name, data);
 
             if rtype == Rtype::SOA {
-                assert!(result.unwrap().is_empty());
+                assert!(
+                    result.unwrap().is_empty(),
+                    "rtype={rtype}, class={class}, error context must retain prescan priority"
+                );
             } else {
                 // RFC 2136, Section 3.4.1.2: an unrecognized type fails the prescan.
-                assert_eq!(result.unwrap_err().rcode().ok(), Some(Rcode::FORMERR));
+                assert_eq!(
+                    result.unwrap_err().rcode().ok(),
+                    Some(Rcode::FORMERR),
+                    "rtype={rtype}, class={class}, error context must retain prescan priority"
+                );
             }
 
             for name in ["elsewhere.example.net.", r"outside\.example.com.", "."] {
                 let mut outside = valid.clone();
                 outside.name = name.to_string();
                 let error = decode_updates(&[outside], &zone_name, data).unwrap_err();
-                assert_eq!(error.rcode().ok(), Some(Rcode::NOTZONE), "{error}");
+                assert_eq!(
+                    error.rcode().ok(),
+                    Some(Rcode::NOTZONE),
+                    "rtype={rtype}, class={class}, name={name:?}, error={error}"
+                );
             }
 
             let mut malformed = valid;
             malformed.ttl = Ttl::from_secs(1);
             let error = decode_updates(&[malformed], &zone_name, data).unwrap_err();
 
-            assert_eq!(error.rcode().ok(), Some(Rcode::FORMERR), "{error}");
+            assert_eq!(
+                error.rcode().ok(),
+                Some(Rcode::FORMERR),
+                "rtype={rtype}, class={class}, error={error}"
+            );
         }
     }
 }
@@ -143,7 +178,7 @@ fn nsupdate_decode_validates_ignored_delete_owners_and_shapes() {
 /// Verify that every record is prescanned before RDATA is decoded or an
 /// ineffective delete is omitted (RFC 2136, Section 3.4.1).
 #[test]
-fn nsupdate_decode_prescans_all_records_before_decoding_operations() {
+fn updates_prescan_all_records_before_decoding_operations() {
     let zone_name = ZoneName::parse("example.com").unwrap();
     let malformed_add = record(Class::IN, Rtype::A, 0, &[]);
     let mut outside = record(Class::ANY, Rtype::SOA, 0, &[]);
@@ -155,7 +190,7 @@ fn nsupdate_decode_prescans_all_records_before_decoding_operations() {
 /// Verify that execution receives the checked owner, and an add with a
 /// high-bit TTL retains its unsigned value (RFC 8767, Section 4).
 #[test]
-fn nsupdate_decode_returns_operations_with_checked_owners() {
+fn updates_return_operations_with_checked_owners() {
     let zone_name = ZoneName::parse("example.com").unwrap();
     let message = [192, 0, 2, 1];
     let mut add = record(Class::IN, Rtype::A, u32::MAX, &message);
@@ -236,10 +271,15 @@ fn owner_errors_retain_their_sources_and_classification() {
         ),
     ] {
         let error = parse_update_owner(name, &zone_name).unwrap_err();
-        assert_eq!(error.rcode().ok(), Some(rcode));
+        assert_eq!(
+            error.rcode().ok(),
+            Some(rcode),
+            "name={name:?}, error={error}"
+        );
         assert_eq!(
             error.source().unwrap().downcast_ref::<ParseNameError>(),
-            Some(&source)
+            Some(&source),
+            "name={name:?}, error={error}"
         );
     }
 }

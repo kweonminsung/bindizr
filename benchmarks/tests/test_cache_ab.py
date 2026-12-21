@@ -1,12 +1,12 @@
 """The cache A/B setup must use role-based, zone-scoped transfer credentials."""
-from contextlib import asynccontextmanager
+import contextlib
 from pathlib import Path
 import sys
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ab.transfer_cache_ab import create_transfer_key
+from ab import transfer_cache_ab
 
 
 class CacheAbTests(IsolatedAsyncioTestCase):
@@ -22,14 +22,14 @@ class CacheAbTests(IsolatedAsyncioTestCase):
                 return {"tsig_key": {"name": "bench-axfr", "algorithm": "hmac-sha256"},
                         "secret": "c2VjcmV0"}
 
-        @asynccontextmanager
+        @contextlib.asynccontextmanager
         async def post(url, *, json):
             """Capture the outgoing management request."""
             requests.append((url, json))
             yield Response()
 
         adapter = SimpleNamespace(base="http://unit", session=SimpleNamespace(post=post))
-        key = await create_transfer_key(adapter, "bench.example.")
+        key = await transfer_cache_ab.create_transfer_key(adapter, "bench.example.")
         self.assertEqual(key, "hmac-sha256:bench-axfr:c2VjcmV0")
         self.assertEqual(requests, [
             ("http://unit/roles", {"name": "bench-axfr"}),
@@ -49,7 +49,7 @@ class CacheAbTests(IsolatedAsyncioTestCase):
                 """Return the role denial."""
                 return "forbidden"
 
-        @asynccontextmanager
+        @contextlib.asynccontextmanager
         async def post(url, *, json):
             """Return a forbidden role response and capture the request."""
             requests.append(url)
@@ -57,5 +57,5 @@ class CacheAbTests(IsolatedAsyncioTestCase):
 
         adapter = SimpleNamespace(base="http://unit", session=SimpleNamespace(post=post))
         with self.assertRaisesRegex(RuntimeError, "creating the transfer role failed"):
-            await create_transfer_key(adapter, "bench.example")
+            await transfer_cache_ab.create_transfer_key(adapter, "bench.example")
         self.assertEqual(requests, ["http://unit/roles"])

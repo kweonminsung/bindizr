@@ -87,7 +87,7 @@ impl TargetSocket {
 struct PendingNotify {
     /// The ID reserved on the target socket, which keys the request.
     id: u16,
-    request: Vec<u8>,
+    query_data: Vec<u8>,
     limit: ResponseLimit,
     verifier: Option<ResponseVerifier>,
     timeout: Duration,
@@ -156,14 +156,14 @@ impl NotifyClient {
         let verifier = key
             .map(|key| tsig::sign_request(&mut builder, key.clone()))
             .transpose()?;
-        let query = builder.finish();
-        let limit = QueryMetadata::parse(&query, Keepalive::None)
+        let query_data = builder.finish();
+        let limit = QueryMetadata::parse(&query_data, Keepalive::None)
             .map_err(ExchangeMessageError::from)?
             .response_limit();
         let (reply, response) = oneshot::channel();
         let request = PendingNotify {
             id,
-            request: query,
+            query_data,
             limit,
             verifier,
             timeout,
@@ -300,7 +300,7 @@ async fn serve(
                     .expect("ready IDs belong to live requests");
 
                 // Readiness can become stale before the actual send attempt.
-                match socket.try_send(&request.request) {
+                match socket.try_send(&request.query_data) {
                     Err(error) if error.kind() == io::ErrorKind::WouldBlock => {},
                     Err(error) => {
                         fail_requests(&mut requests, error);
@@ -310,7 +310,7 @@ async fn serve(
                         ready.pop_front();
                         timers.remove(&(request.deadline, id));
 
-                        if sent == request.request.len() {
+                        if sent == request.query_data.len() {
                             request.waiting = true;
                             request.sent = true;
                             request.deadline = Instant::now() + request.timeout;
@@ -325,7 +325,7 @@ async fn serve(
                                     what: "NOTIFY",
                                     addr: server_addr,
                                     sent,
-                                    len: request.request.len(),
+                                    len: request.query_data.len(),
                                 }
                                 .into()));
                         }
@@ -353,7 +353,7 @@ async fn serve(
                 // Unrelated replies must neither consume the request nor extend its deadline.
                 if request.limit.validate_len(received).is_err()
                     || !request.sent
-                    || !query::matches_response_to_request(&request.request, response)
+                    || !query::matches_response_to_request(&request.query_data, response)
                 {
                     continue;
                 }

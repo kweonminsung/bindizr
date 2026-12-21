@@ -140,5 +140,5 @@ pub(crate) async fn count_by_role_id(
             .fetch_one(&mut *connection)
             .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }

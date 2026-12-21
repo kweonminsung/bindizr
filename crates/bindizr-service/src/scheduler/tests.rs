@@ -228,7 +228,9 @@ async fn pruning_jobs_finish_with_unrepresentable_cutoffs() {
                 .unwrap()
                 .unwrap()
                 .last_completed_at
-                > 0
+                > 0,
+            "job={}",
+            job.as_str()
         );
     }
 }
@@ -258,10 +260,10 @@ async fn stop_finishes_the_in_flight_pass_and_prevents_another() {
     let (cx, period_rx) = context(1).await;
 
     // Occupy every connection so the pass cannot finish its first query until released.
-    let mut held = Vec::new();
+    let mut held_txs = Vec::new();
 
     for _ in 0..cx.db().stats().max {
-        held.push(cx.db().begin_read().await.unwrap());
+        held_txs.push(cx.db().begin_read().await.unwrap());
     }
 
     let worker = spawn(cx.clone(), period_rx);
@@ -287,7 +289,7 @@ async fn stop_finishes_the_in_flight_pass_and_prevents_another() {
             .contains("bindizr_dnssec_scheduler_runs_total{result=\"ok\"} 0")
     );
 
-    for tx in held {
+    for tx in held_txs {
         tx.rollback().await.unwrap();
     }
 

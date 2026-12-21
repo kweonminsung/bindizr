@@ -10,7 +10,7 @@ fn key(
     key_id: i32,
     role: DnssecKeyRole,
     state: DnssecKeyState,
-    eligible: DateTime<Utc>,
+    eligible_at: DateTime<Utc>,
 ) -> DnssecKey {
     DnssecKey {
         id: DnssecKeyId::from(key_id),
@@ -21,10 +21,10 @@ fn key(
         public_key: String::new(),
         private_key: String::new(),
         state,
-        state_changed_at: eligible,
-        eligible_at: eligible,
+        state_changed_at: eligible_at,
+        eligible_at,
         max_signed_ttl: Ttl::from_secs(300),
-        created_at: eligible,
+        created_at: eligible_at,
     }
 }
 

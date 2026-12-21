@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use bindizr_core::config::DatabaseConfig;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
@@ -40,14 +42,14 @@ async fn sqlite_transaction_reports_writer_contention() {
         .connect_with(
             SqliteConnectOptions::new()
                 .filename(&config.sqlite.file_path)
-                .busy_timeout(std::time::Duration::ZERO),
+                .busy_timeout(Duration::ZERO),
         )
         .await
         .unwrap();
     let second = Db(Backend::Sqlite(pool));
 
-    let writer = first.begin().await.unwrap();
+    let writer_tx = first.begin().await.unwrap();
     assert!(second.begin().await.unwrap_err().is_sqlite_busy());
-    writer.rollback().await.unwrap();
+    writer_tx.rollback().await.unwrap();
     second.begin().await.unwrap().rollback().await.unwrap();
 }

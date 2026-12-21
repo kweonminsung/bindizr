@@ -51,7 +51,7 @@ fn socket_directory(socket_path: &str) -> Result<&Path, SocketPathError> {
 }
 
 /// Return whether someone beyond the directory owner can replace a socket entry.
-fn directory_allows_other_writes(metadata: &Metadata) -> bool {
+fn is_directory_writable_by_others(metadata: &Metadata) -> bool {
     metadata.mode() & 0o022 != 0
 }
 

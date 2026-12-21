@@ -1,6 +1,9 @@
 use bindizr_core::config::{DatabaseConfig, SqliteConfig};
-use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult, ActivityTarget};
+use bindizr_core::model::activity_log::{
+    ActivityLogId, ActivityOperation, ActivityResult, ActivityTarget,
+};
 use bindizr_core::model::change::{ChangeActor, ChangeSource};
+use bindizr_core::model::record::RecordId;
 use chrono::TimeDelta;
 use tempfile::TempDir;
 
@@ -25,13 +28,13 @@ async fn database(directory: &TempDir) -> Db {
 /// Build a record update event with a fixed timestamp.
 fn record_log(record_id: i32) -> ActivityLog {
     ActivityLog {
-        id: 0,
+        id: ActivityLogId::UNWRITTEN,
         operation: ActivityOperation::RecordUpdate,
         result: ActivityResult::Changed,
         target: ActivityTarget {
             name: None,
             zone_name: Some("example.test".to_string()),
-            record_id: Some(record_id),
+            record_id: Some(RecordId::from(record_id)),
             record_name: Some("www".to_string()),
             record_type: Some("A".to_string()),
         },
@@ -71,7 +74,7 @@ async fn activity_log_lists_committed_batches_in_order() {
         ..filter.clone()
     };
     let first = list_by_filter(&db, &first_page).await.unwrap().remove(0);
-    assert!(first.id > 0);
+    assert!(first.id > ActivityLogId::UNWRITTEN);
     assert_eq!(
         first,
         ActivityLog {
@@ -86,8 +89,8 @@ async fn activity_log_lists_committed_batches_in_order() {
     };
     let last = list_by_filter(&db, &last_page).await.unwrap();
     assert_eq!(last.len(), 2);
-    assert_eq!(last[0].target.record_id, Some(500));
-    assert_eq!(last[1].target.record_id, Some(501));
+    assert_eq!(last[0].target.record_id, Some(RecordId::from(500)));
+    assert_eq!(last[1].target.record_id, Some(RecordId::from(501)));
     assert!(first.id < last[0].id && last[0].id < last[1].id);
 }
 
@@ -174,7 +177,10 @@ async fn activity_log_filters_targets_results_and_dates() {
     assert_eq!(count_by_filter(&db, &filter).await.unwrap(), 2);
     assert_eq!(
         list_by_filter(&db, &filter).await.unwrap(),
-        [ActivityLog { id: 1, ..first }]
+        [ActivityLog {
+            id: ActivityLogId::from(1),
+            ..first
+        }]
     );
 
     filter.until = Some(last.created_at);
@@ -188,6 +194,6 @@ async fn activity_log_filters_targets_results_and_dates() {
     };
     let matching = list_by_filter(&db, &named_filter).await.unwrap();
     assert_eq!(matching.len(), 1);
-    assert_eq!(matching[0].id, 4);
+    assert_eq!(matching[0].id, ActivityLogId::from(4));
     assert_eq!(count_by_filter(&db, &named_filter).await.unwrap(), 1);
 }

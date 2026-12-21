@@ -46,15 +46,21 @@ async fn apply_due_dnssec(
 
     if !run.is_cancelled() {
         match maintenance::list_due_promotions(cx).await {
-            Ok((zsks, sep_keys)) => {
-                failed |=
-                    apply_zones(cx, run, notifies, ZoneMaintenance::PromoteZsks, Ok(zsks)).await;
+            Ok((zsk_zone_ids, sep_key_zone_ids)) => {
+                failed |= apply_zones(
+                    cx,
+                    run,
+                    notifies,
+                    ZoneMaintenance::PromoteZsks,
+                    Ok(zsk_zone_ids),
+                )
+                .await;
                 failed |= apply_zones(
                     cx,
                     run,
                     notifies,
                     ZoneMaintenance::PromoteSepKeys,
-                    Ok(sep_keys),
+                    Ok(sep_key_zone_ids),
                 )
                 .await;
             }

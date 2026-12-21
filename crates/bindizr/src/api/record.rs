@@ -19,7 +19,7 @@ use crate::api::params::IdParams;
 use crate::api::query::{DEFAULT_PAGE_LIMIT, DryRunQuery};
 
 /// Build the record API routes.
-pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+pub(crate) fn build_router() -> OpenApiRouter<Arc<Context>> {
     OpenApiRouter::default()
         .routes(routes!(
             list_records,
@@ -204,9 +204,9 @@ pub(crate) async fn delete_record(
 pub(crate) async fn delete_matching_records(
     State(cx): State<Arc<Context>>,
     RequestCaller(caller): RequestCaller,
-    Query(request): Query<DeleteRecordsRequest>,
+    Query(filter): Query<DeleteRecordsRequest>,
 ) -> Result<Response, ApiError> {
-    let response = record::delete_matching(&cx, &caller, &request).await?;
+    let response = record::delete_matching(&cx, &caller, &filter).await?;
     Ok((StatusCode::OK, Json(response)).into_response())
 }
 

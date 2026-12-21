@@ -80,8 +80,8 @@ fn dnssec_key_debug_keeps_only_public_material() {
         ..active_key(DnssecKeyRole::Csk)
     };
     for debug in [format!("{key:?}"), format!("{:#?}", [&key])] {
-        assert!(debug.contains("public-fixture"));
-        assert!(!debug.contains("private-fixture"));
+        assert!(debug.contains("public-fixture"), "{debug}");
+        assert!(!debug.contains("private-fixture"), "{debug}");
     }
 }
 

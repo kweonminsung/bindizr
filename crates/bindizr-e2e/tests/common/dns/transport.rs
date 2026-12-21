@@ -50,13 +50,13 @@ pub(crate) fn exchange_request(
 }
 
 /// Send one datagram and return the response bytes.
-pub(crate) fn exchange_udp(port: u16, message: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn exchange_udp(port: u16, query_data: &[u8]) -> Result<Vec<u8>, String> {
     let socket = UdpSocket::bind(("127.0.0.1", 0)).map_err(|error| error.to_string())?;
     socket
         .set_read_timeout(Some(Duration::from_secs(5)))
         .map_err(|error| error.to_string())?;
     socket
-        .send_to(message, ("127.0.0.1", port))
+        .send_to(query_data, ("127.0.0.1", port))
         .map_err(|error| error.to_string())?;
     let mut buffer = vec![0; usize::from(u16::MAX)];
     let (len, _) = socket
@@ -68,22 +68,22 @@ pub(crate) fn exchange_udp(port: u16, message: &[u8]) -> Result<Vec<u8>, String>
 }
 
 /// Send one TCP message and return the first response frame.
-pub(crate) fn exchange_tcp(port: u16, message: &[u8]) -> Result<Vec<u8>, String> {
-    exchange(&mut connect_tcp(port)?, message)
+pub(crate) fn exchange_tcp(port: u16, query_data: &[u8]) -> Result<Vec<u8>, String> {
+    exchange(&mut connect_tcp(port)?, query_data)
 }
 
 /// Send one TLS message and return the first response frame.
 pub(crate) fn exchange_tls(
     port: u16,
-    message: &[u8],
+    query_data: &[u8],
     client: ClientConfig,
 ) -> Result<Vec<u8>, String> {
-    exchange(&mut connect_tls(port, client)?, message)
+    exchange(&mut connect_tls(port, client)?, query_data)
 }
 
 /// Write one framed message and read the first frame back.
-fn exchange<S: Read + Write>(stream: &mut S, message: &[u8]) -> Result<Vec<u8>, String> {
-    write_frame(stream, message)?;
+fn exchange<S: Read + Write>(stream: &mut S, query_data: &[u8]) -> Result<Vec<u8>, String> {
+    write_frame(stream, query_data)?;
     read_frame(stream)?.ok_or_else(|| "the server closed without answering".to_string())
 }
 
@@ -145,7 +145,7 @@ pub(crate) fn xot_client(
     alpn: &[&[u8]],
 ) -> ClientConfig {
     let mut roots = RootCertStore::empty();
-    roots.add(cert.clone()).unwrap();
+    roots.add(cert.clone()).expect("test certificate is valid");
     let mut client = ClientConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
         .with_protocol_versions(versions)
         .expect("TLS provider supports the test protocol versions")

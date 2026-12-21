@@ -25,7 +25,7 @@ pub(crate) async fn create_many_tx(
     // Bound each statement to 6000 parameters.
     const CHUNK: usize = 500;
 
-    for chunk in logs.chunks(CHUNK) {
+    for chunk_logs in logs.chunks(CHUNK) {
         let mut query = QueryBuilder::<Postgres>::new(
             r#"
             INSERT INTO activity_log (
@@ -34,7 +34,7 @@ pub(crate) async fn create_many_tx(
             )
             "#,
         );
-        query.push_values(chunk, |mut row, log| {
+        query.push_values(chunk_logs, |mut row, log| {
             let (actor_kind, actor_name) = log.actor.as_ref().map(ChangeActor::as_columns).unzip();
             row.push_bind(log.operation.as_str())
                 .push_bind(log.result.as_str())
@@ -89,7 +89,8 @@ pub(crate) async fn count_by_filter(
 ) -> Result<u64, DatabaseError> {
     let mut query = QueryBuilder::<Postgres>::new("SELECT COUNT(*) FROM activity_log WHERE TRUE");
     push_filters(&mut query, filter);
-    Ok(query.build_query_scalar::<i64>().fetch_one(pool).await? as u64)
+    let count = query.build_query_scalar::<i64>().fetch_one(pool).await?;
+    sql::decode_count(count)
 }
 
 /// Add the same filter predicates to listing and count statements.

@@ -65,7 +65,7 @@ async fn nsupdate_root_targets_round_trip_through_signed_zone() {
         .filter(|log| log["source"] == "nsupdate")
         .collect();
     assert_eq!(changes.len(), targets.len() + 1, "{activity}");
-    for (name, record_type) in targets {
+    for (name, rtype) in targets {
         assert!(
             changes.iter().any(|log| {
                 log["operation"] == "record.create"
@@ -73,8 +73,10 @@ async fn nsupdate_root_targets_round_trip_through_signed_zone() {
                     && log["actor"] == json!({"kind": "tsig_key", "name": key.name})
                     && log["target"]["zone_name"] == zone_name
                     && log["target"]["record_name"] == name
-                    && log["target"]["record_type"] == record_type.to_string()
-                    && log["target"]["record_id"].as_i64().is_some_and(|id| id > 0)
+                    && log["target"]["record_type"] == rtype.to_string()
+                    && log["target"]["record_id"]
+                        .as_i64()
+                        .is_some_and(|record_id| record_id > 0)
             }),
             "{activity}"
         );
@@ -112,11 +114,18 @@ async fn nsupdate_root_targets_round_trip_through_signed_zone() {
     for (owner, rtype) in targets {
         let owner = format!("{owner}.{zone_name}.");
 
-        assert_eq!(sets[&(owner.clone(), rtype)], [vec![0]]);
+        assert_eq!(
+            sets[&(owner.clone(), rtype)],
+            [vec![0]],
+            "root target type={rtype}"
+        );
 
         // Delegation NS data remains unsigned (RFC 4035, Section 2.2).
         if rtype == Rtype::NS {
-            assert!(!sets.contains_key(&(owner, Rtype::RRSIG)));
+            assert!(
+                !sets.contains_key(&(owner, Rtype::RRSIG)),
+                "root target type={rtype}"
+            );
             continue;
         }
 
@@ -126,7 +135,7 @@ async fn nsupdate_root_targets_round_trip_through_signed_zone() {
             .filter(|signature| signature.type_covered() == rtype)
             .collect();
 
-        assert!(!signatures.is_empty());
+        assert!(!signatures.is_empty(), "root target type={rtype}");
 
         for signature in signatures {
             let mut signed_data = Vec::new();
@@ -141,11 +150,14 @@ async fn nsupdate_root_targets_round_trip_through_signed_zone() {
             signed_data.extend_from_slice(&signature.original_ttl().as_secs().to_be_bytes());
             signed_data.extend_from_slice(&[0, 1, 0]);
 
-            assert!(public_keys.iter().any(|public| {
-                UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, public)
-                    .verify(&signed_data, signature.signature())
-                    .is_ok()
-            }));
+            assert!(
+                public_keys.iter().any(|public| {
+                    UnparsedPublicKey::new(&ECDSA_P256_SHA256_FIXED, public)
+                        .verify(&signed_data, signature.signature())
+                        .is_ok()
+                }),
+                "root target type={rtype}"
+            );
         }
     }
 
@@ -153,8 +165,8 @@ async fn nsupdate_root_targets_round_trip_through_signed_zone() {
     question
         .push((&dns::parse_name(zone_name).unwrap(), Rtype::AXFR))
         .unwrap();
-    let response = dns::exchange_request(question.additional(), Some(&key), |message| {
-        dns::exchange_tcp(app.dns_port(), message)
+    let response = dns::exchange_request(question.additional(), Some(&key), |query_data| {
+        dns::exchange_tcp(app.dns_port(), query_data)
     })
     .unwrap();
 
@@ -178,7 +190,8 @@ async fn nsupdate_root_targets_round_trip_through_signed_zone() {
                 .unwrap()
                 .data()
                 .data(),
-            &[0]
+            &[0],
+            "root target type={rtype}"
         );
     }
 
@@ -204,17 +217,20 @@ async fn nsupdate_root_targets_round_trip_through_signed_zone() {
                 Some(&key)
             )
             .unwrap(),
-            Rcode::NOERROR
+            Rcode::NOERROR,
+            "root target type={rtype}"
         );
         assert!(
             !dns::fetch_exported_record_sets(&app, zone_name)
                 .await
-                .contains_key(&(owner, rtype))
+                .contains_key(&(owner, rtype)),
+            "root target type={rtype}"
         );
         assert_eq!(
             nsupdate::send_update_tcp(app.dns_port(), zone_name, &prerequisites, &[], Some(&key))
                 .unwrap(),
-            Rcode::NXRRSET
+            Rcode::NXRRSET,
+            "root target type={rtype}"
         );
     }
 }
@@ -237,7 +253,7 @@ async fn nsupdate_rejects_tsig_outside_additional_without_mutating_zone() {
         for prerequisite in [false, true] {
             for owner in [zone_name, "outside.invalid"] {
                 for additional_tsig in [false, true] {
-                    let mut request = nsupdate::build_update(
+                    let mut query_data = nsupdate::build_update(
                         8945,
                         zone_name,
                         Class::IN,
@@ -250,11 +266,11 @@ async fn nsupdate_rejects_tsig_outside_additional_without_mutating_zone() {
                     )
                     .unwrap()
                     .finish();
-                    let message = Message::from_octets(request.as_slice()).unwrap();
+                    let query = Message::from_octets(query_data.as_slice()).unwrap();
                     let offset = if prerequisite {
-                        message.answer().unwrap().pos()
+                        query.answer().unwrap().pos()
                     } else {
-                        message.additional().unwrap().pos()
+                        query.additional().unwrap().pos()
                     };
                     let mut record = dns::parse_name(owner).unwrap().as_slice().to_vec();
                     let mut rdata = dns::parse_name("hmac-sha256").unwrap().as_slice().to_vec();
@@ -267,40 +283,49 @@ async fn nsupdate_rejects_tsig_outside_additional_without_mutating_zone() {
                     record.extend_from_slice(&[0, 250, 0, 255, 0, 0, 0, 0]);
                     record.extend_from_slice(&u16::try_from(rdata.len()).unwrap().to_be_bytes());
                     record.extend_from_slice(&rdata);
-                    request.splice(offset..offset, record.iter().copied());
+                    query_data.splice(offset..offset, record.iter().copied());
                     let (count_offset, count) = if prerequisite {
                         (6, 1u16)
                     } else {
                         (8, 2u16)
                     };
-                    request[count_offset..count_offset + 2].copy_from_slice(&count.to_be_bytes());
+                    query_data[count_offset..count_offset + 2]
+                        .copy_from_slice(&count.to_be_bytes());
 
                     if additional_tsig {
-                        request.extend_from_slice(&record);
-                        request[10..12].copy_from_slice(&1u16.to_be_bytes());
+                        query_data.extend_from_slice(&record);
+                        query_data[10..12].copy_from_slice(&1u16.to_be_bytes());
                     }
 
-                    for response in [
-                        dns::exchange_udp(app.dns_port(), &request).unwrap(),
-                        dns::exchange_tcp(app.dns_port(), &request).unwrap(),
-                    ] {
+                    for (transport, response) in ["UDP", "TCP"].into_iter().zip([
+                        dns::exchange_udp(app.dns_port(), &query_data).unwrap(),
+                        dns::exchange_tcp(app.dns_port(), &query_data).unwrap(),
+                    ]) {
                         let response = Message::from_octets(response).unwrap();
 
                         assert_eq!(
                             response.header().rcode(),
                             Rcode::FORMERR,
-                            "tsig_required={tsig_required}, prerequisite={prerequisite}, owner={owner}"
+                            "{transport}: tsig_required={tsig_required}, prerequisite={prerequisite}, owner={owner}, additional_tsig={additional_tsig}"
                         );
-                        assert!(!tsig::parse_tsig_presence(&response).unwrap());
+                        assert!(
+                            !tsig::parse_tsig_presence(&response).unwrap(),
+                            "{transport}: tsig_required={tsig_required}, prerequisite={prerequisite}, owner={owner}, additional_tsig={additional_tsig}"
+                        );
                     }
                 }
             }
         }
 
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial,
+            "tsig_required={tsig_required}; malformed updates must leave the zone unchanged"
+        );
         assert_eq!(
             dns::fetch_exported_record_sets(&app, zone_name).await,
-            records
+            records,
+            "tsig_required={tsig_required}; malformed updates must leave the zone unchanged"
         );
     }
 }
@@ -339,8 +364,8 @@ async fn nsupdate_rejects_managed_dnssec_changes_without_mutating_zone() {
     question
         .push((&dns::parse_name(zone_name).unwrap(), Rtype::AXFR))
         .unwrap();
-    let response = dns::exchange_request(question.additional(), Some(&key), |message| {
-        dns::exchange_tcp(app.dns_port(), message)
+    let response = dns::exchange_request(question.additional(), Some(&key), |query_data| {
+        dns::exchange_tcp(app.dns_port(), query_data)
     })
     .unwrap();
     let records = response
@@ -378,7 +403,9 @@ async fn nsupdate_rejects_managed_dnssec_changes_without_mutating_zone() {
                 Some(&key)
             )
             .unwrap(),
-            Rcode::NOERROR
+            Rcode::NOERROR,
+            "managed type={}",
+            record.rtype()
         );
 
         for operation in [
@@ -415,7 +442,11 @@ async fn nsupdate_rejects_managed_dnssec_changes_without_mutating_zone() {
                 }
                 .unwrap();
 
-                assert_eq!(rcode, Rcode::REFUSED);
+                assert_eq!(
+                    rcode,
+                    Rcode::REFUSED,
+                    "tcp={tcp}, changes={changes:?}; managed DNSSEC data must reject the whole update"
+                );
             }
         }
     }
@@ -480,8 +511,8 @@ async fn nsupdate_caa_values_keep_their_wire_bytes() {
             }],
         )
         .unwrap();
-        let response = dns::exchange_request(request, Some(&key), |message| {
-            dns::exchange_udp(app.dns_port(), message)
+        let response = dns::exchange_request(request, Some(&key), |query_data| {
+            dns::exchange_udp(app.dns_port(), query_data)
         })
         .unwrap();
 
@@ -525,8 +556,12 @@ async fn nsupdate_caa_values_keep_their_wire_bytes() {
         )
         .unwrap();
 
-        assert_eq!(rcode, Rcode::NOERROR);
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial + 1);
+        assert_eq!(rcode, Rcode::NOERROR, "CAA value index={index}");
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial + 1,
+            "CAA value index={index}"
+        );
     }
 
     assert!(
@@ -585,12 +620,27 @@ async fn nsupdate_naptr_flags_reject_the_whole_update() {
         assert_eq!(rcode, expected, "flags {flags:?}");
 
         if expected == Rcode::REFUSED {
-            assert_eq!(app.list_records(zone_name).await, before);
-            assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+            assert_eq!(
+                app.list_records(zone_name).await,
+                before,
+                "NAPTR flags={flags:?}"
+            );
+            assert_eq!(
+                app.read_zone_serial(zone_name).await,
+                base_serial,
+                "NAPTR flags={flags:?}"
+            );
         } else {
-            assert_eq!(app.read_zone_serial(zone_name).await, base_serial + 1);
+            assert_eq!(
+                app.read_zone_serial(zone_name).await,
+                base_serial + 1,
+                "NAPTR flags={flags:?}"
+            );
             let exported = dns::fetch_exported_record_sets(&app, zone_name).await;
-            assert!(exported[&(format!("naptr.{zone_name}."), Rtype::NAPTR)].contains(&rdata));
+            assert!(
+                exported[&(format!("naptr.{zone_name}."), Rtype::NAPTR)].contains(&rdata),
+                "NAPTR flags={flags:?}"
+            );
         }
     }
 }
@@ -651,29 +701,64 @@ async fn nsupdate_returns_notauth_for_unserved_zone_classes_over_udp() {
                         Ok(())
                     })
                     .unwrap();
-                let response = dns::exchange_request(request, key, |message| {
-                    dns::exchange_udp(app.dns_port(), message)
+                let response = dns::exchange_request(request, key, |query_data| {
+                    dns::exchange_udp(app.dns_port(), query_data)
                 })
                 .unwrap();
 
                 assert_eq!(response.header().rcode(), Rcode::NOTAUTH, "class {class}");
-                assert_eq!(response.header().opcode(), Opcode::UPDATE);
+                assert_eq!(
+                    response.header().opcode(),
+                    Opcode::UPDATE,
+                    "class={class}, signed={}, prerequisites={prerequisites:?}, updates={updates:?}",
+                    key.is_some()
+                );
                 let question = response.sole_question().unwrap();
 
-                assert_eq!(question.qname().to_string(), zone_name);
-                assert_eq!(question.qtype(), Rtype::SOA);
+                assert_eq!(
+                    question.qname().to_string(),
+                    zone_name,
+                    "class={class}, signed={}, prerequisites={prerequisites:?}, updates={updates:?}",
+                    key.is_some()
+                );
+                assert_eq!(
+                    question.qtype(),
+                    Rtype::SOA,
+                    "class={class}, signed={}, prerequisites={prerequisites:?}, updates={updates:?}",
+                    key.is_some()
+                );
                 assert_eq!(question.qclass(), class);
                 assert_eq!(
                     response.opt().unwrap().rcode(response.header()),
-                    OptRcode::NOTAUTH
+                    OptRcode::NOTAUTH,
+                    "class={class}, signed={}, prerequisites={prerequisites:?}, updates={updates:?}",
+                    key.is_some()
                 );
-                assert_eq!(response.header_counts().ancount(), 0);
-                assert_eq!(response.header_counts().nscount(), 0);
+                assert_eq!(
+                    response.header_counts().ancount(),
+                    0,
+                    "class={class}, signed={}, prerequisites={prerequisites:?}, updates={updates:?}",
+                    key.is_some()
+                );
+                assert_eq!(
+                    response.header_counts().nscount(),
+                    0,
+                    "class={class}, signed={}, prerequisites={prerequisites:?}, updates={updates:?}",
+                    key.is_some()
+                );
             }
         }
 
-        assert_eq!(app.list_records(zone_name).await, before);
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+        assert_eq!(
+            app.list_records(zone_name).await,
+            before,
+            "unserved class={class}; updates must leave the zone unchanged"
+        );
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial,
+            "unserved class={class}; updates must leave the zone unchanged"
+        );
     }
 
     assert_eq!(
@@ -708,17 +793,29 @@ async fn nsupdate_signs_zone_class_refusals_over_tcp() {
         (Class::from_int(65280), Rcode::NOTAUTH),
     ] {
         let request = nsupdate::build_update(172, zone_name, class, &[], &updates).unwrap();
-        let response = dns::exchange_request(request, Some(&key), |message| {
-            dns::exchange_tcp(app.dns_port(), message)
+        let response = dns::exchange_request(request, Some(&key), |query_data| {
+            dns::exchange_tcp(app.dns_port(), query_data)
         })
         .unwrap();
 
-        assert_eq!(response.header().id(), 172);
-        assert_eq!(response.header().opcode(), Opcode::UPDATE);
+        assert_eq!(response.header().id(), 172, "zone class={class}");
+        assert_eq!(
+            response.header().opcode(),
+            Opcode::UPDATE,
+            "zone class={class}"
+        );
         assert_eq!(response.header().rcode(), expected, "class {class}");
         assert_eq!(response.sole_question().unwrap().qclass(), class);
-        assert_eq!(app.list_records(zone_name).await, before);
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+        assert_eq!(
+            app.list_records(zone_name).await,
+            before,
+            "zone class={class}"
+        );
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial,
+            "zone class={class}"
+        );
     }
 }
 
@@ -730,7 +827,10 @@ async fn nsupdate_adds_and_deletes_records() {
 
     app.create_zone_cli(&zone_name, "3600").await;
 
-    for send_update in [nsupdate::send_update_udp, nsupdate::send_update_tcp] {
+    for (transport, send_update) in ["UDP", "TCP"]
+        .into_iter()
+        .zip([nsupdate::send_update_udp, nsupdate::send_update_tcp])
+    {
         let owner = format!("www.{zone_name}.");
         let rcode = send_update(
             app.dns_port(),
@@ -745,7 +845,7 @@ async fn nsupdate_adds_and_deletes_records() {
         )
         .unwrap();
 
-        assert_eq!(rcode, Rcode::NOERROR);
+        assert_eq!(rcode, Rcode::NOERROR, "{transport}");
 
         let records = app.list_records(&zone_name).await;
 
@@ -772,8 +872,12 @@ async fn nsupdate_adds_and_deletes_records() {
         )
         .unwrap();
 
-        assert_eq!(rcode, Rcode::NOERROR);
-        assert_eq!(app.list_records(&zone_name).await.len(), records.len());
+        assert_eq!(rcode, Rcode::NOERROR, "{transport}");
+        assert_eq!(
+            app.list_records(&zone_name).await.len(),
+            records.len(),
+            "{transport}"
+        );
 
         let rcode = send_update(
             app.dns_port(),
@@ -787,7 +891,7 @@ async fn nsupdate_adds_and_deletes_records() {
         )
         .unwrap();
 
-        assert_eq!(rcode, Rcode::NOERROR);
+        assert_eq!(rcode, Rcode::NOERROR, "{transport}");
 
         assert!(
             !app.list_records(&zone_name)
@@ -930,7 +1034,7 @@ async fn nsupdate_value_prerequisite_requires_every_record_of_the_name_and_type(
         )
         .unwrap();
 
-        assert_eq!(rcode, Rcode::NOERROR);
+        assert_eq!(rcode, Rcode::NOERROR, "address prerequisite fixture={addr}");
     }
 
     let before = app.list_records(&zone_name).await.len();
@@ -1044,6 +1148,7 @@ async fn nsupdate_prerequisite_accepts_zone_soa() {
         (served_soa(base_serial), Rcode::NOERROR),
         (served_soa(base_serial + 1), Rcode::NXRRSET),
     ] {
+        let context = format!("SOA={soa:?}");
         let rcode = nsupdate::send_update_udp(
             app.dns_port(),
             zone_name,
@@ -1056,7 +1161,7 @@ async fn nsupdate_prerequisite_accepts_zone_soa() {
         )
         .unwrap();
 
-        assert_eq!(rcode, expected);
+        assert_eq!(rcode, expected, "{context}");
     }
 }
 
@@ -1235,7 +1340,7 @@ async fn nsupdate_signs_prescan_errors_over_tcp() {
 
     let missing_zone_name = app.zone_name("missing-prescan.example");
 
-    for (target, owner, rtype, expected) in [
+    for (target_zone_name, owner, rtype, expected) in [
         (
             zone_name,
             "outside.example.net.".to_string(),
@@ -1258,18 +1363,27 @@ async fn nsupdate_signs_prescan_errors_over_tcp() {
     ] {
         let updates = [
             UpdateRecord::AddA {
-                name: format!("must-not-exist.{target}."),
+                name: format!("must-not-exist.{target_zone_name}."),
                 ttl: 300,
                 addr: "192.0.2.125".to_string(),
             },
             UpdateRecord::DeleteRecordSet { name: owner, rtype },
         ];
         let rcode =
-            nsupdate::send_update_tcp(app.dns_port(), target, &[], &updates, Some(&key)).unwrap();
+            nsupdate::send_update_tcp(app.dns_port(), target_zone_name, &[], &updates, Some(&key))
+                .unwrap();
 
         assert_eq!(rcode, expected, "{updates:?}");
-        assert_eq!(app.list_records(zone_name).await, before);
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+        assert_eq!(
+            app.list_records(zone_name).await,
+            before,
+            "target zone={target_zone_name}, updates={updates:?}; prescan errors must leave the served zone unchanged"
+        );
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial,
+            "target zone={target_zone_name}, updates={updates:?}; prescan errors must leave the served zone unchanged"
+        );
     }
 
     // A correctly formed SOA delete remains a successful no-op, under TSIG too.
@@ -1429,8 +1543,16 @@ async fn nsupdate_create_grant_preserves_existing_records() {
             .unwrap();
 
         assert_eq!(rcode, Rcode::REFUSED, "{updates:?}");
-        assert_eq!(app.list_records(&zone_name).await, before);
-        assert_eq!(app.read_zone_serial(&zone_name).await, base_serial);
+        assert_eq!(
+            app.list_records(&zone_name).await,
+            before,
+            "updates={updates:?}; a create-only grant cannot replace existing records"
+        );
+        assert_eq!(
+            app.read_zone_serial(&zone_name).await,
+            base_serial,
+            "updates={updates:?}; a create-only grant cannot replace existing records"
+        );
     }
 
     app.run_cli_success(
@@ -1741,7 +1863,8 @@ async fn nsupdate_evaluates_prerequisites_in_wire_order() {
         assert_eq!(
             nsupdate::send_update_udp(app.dns_port(), zone_name, &prerequisites, &update, None)
                 .unwrap(),
-            expected
+            expected,
+            "prerequisites={prerequisites:?}; the first failure in wire order decides the response"
         );
     }
 }
@@ -1935,7 +2058,7 @@ async fn nsupdate_moves_every_record_of_a_name_and_type_to_the_added_ttl() {
         )
         .unwrap();
 
-        assert_eq!(rcode, Rcode::NOERROR);
+        assert_eq!(rcode, Rcode::NOERROR, "ttl={ttl}, addr={addr}");
     }
 
     // The third add repeated an rdata with yet another TTL: the set follows.
@@ -1997,8 +2120,8 @@ async fn nsupdate_signs_parse_errors_with_request_key() {
             .unwrap();
     }
 
-    let response = dns::exchange_request(question.additional(), Some(&key), |message| {
-        dns::exchange_udp(app.dns_port(), message)
+    let response = dns::exchange_request(question.additional(), Some(&key), |query_data| {
+        dns::exchange_udp(app.dns_port(), query_data)
     })
     .unwrap();
 
@@ -2027,8 +2150,8 @@ async fn nsupdate_signs_badvers_with_request_key() {
             Ok(())
         })
         .unwrap();
-    let response = dns::exchange_request(request, Some(&key), |message| {
-        dns::exchange_udp(app.dns_port(), message)
+    let response = dns::exchange_request(request, Some(&key), |query_data| {
+        dns::exchange_udp(app.dns_port(), query_data)
     })
     .unwrap();
 
@@ -2064,25 +2187,34 @@ async fn nsupdate_response_preserves_edns_dnssec_ok() {
                         Ok(())
                     })
                     .unwrap();
-                let response = dns::exchange_request(request, Some(&key), |message| {
+                let response = dns::exchange_request(request, Some(&key), |query_data| {
                     if tcp {
-                        dns::exchange_tcp(app.dns_port(), message)
+                        dns::exchange_tcp(app.dns_port(), query_data)
                     } else {
-                        dns::exchange_udp(app.dns_port(), message)
+                        dns::exchange_udp(app.dns_port(), query_data)
                     }
                 })
                 .unwrap();
                 let opt = response.opt().unwrap();
 
-                assert_eq!(opt.dnssec_ok(), dnssec_ok);
-                assert_eq!(opt.version(), 0);
+                assert_eq!(
+                    opt.dnssec_ok(),
+                    dnssec_ok,
+                    "dnssec_ok={dnssec_ok}, version={version}, tcp={tcp}"
+                );
+                assert_eq!(
+                    opt.version(),
+                    0,
+                    "dnssec_ok={dnssec_ok}, version={version}, tcp={tcp}"
+                );
                 assert_eq!(
                     opt.rcode(response.header()),
                     if version == 0 {
                         OptRcode::NOERROR
                     } else {
                         OptRcode::BADVERS
-                    }
+                    },
+                    "dnssec_ok={dnssec_ok}, version={version}, tcp={tcp}"
                 );
             }
         }
@@ -2116,19 +2248,38 @@ async fn badtime_update_responses_preserve_edns_and_verify() {
             17,
         )
         .unwrap();
-        let request = request.finish();
+        let query_data = request.finish();
 
-        for response in [
-            dns::exchange_udp(app.dns_port(), &request).unwrap(),
-            dns::exchange_tcp(app.dns_port(), &request).unwrap(),
-        ] {
+        for (transport, response) in ["UDP", "TCP"].into_iter().zip([
+            dns::exchange_udp(app.dns_port(), &query_data).unwrap(),
+            dns::exchange_tcp(app.dns_port(), &query_data).unwrap(),
+        ]) {
             let response = Message::from_octets(response).unwrap();
 
-            assert_eq!(response.header().id(), 8945);
-            assert!(response.header().qr());
-            assert_eq!(response.header().opcode(), Opcode::UPDATE);
-            assert_eq!(response.header().rcode(), Rcode::NOTAUTH);
-            assert_eq!(response.opt().unwrap().dnssec_ok(), dnssec_ok);
+            assert_eq!(
+                response.header().id(),
+                8945,
+                "{transport}: dnssec_ok={dnssec_ok}; BADTIME replies retain the request's signed metadata"
+            );
+            assert!(
+                response.header().qr(),
+                "{transport}: dnssec_ok={dnssec_ok}; BADTIME replies retain the request's signed metadata"
+            );
+            assert_eq!(
+                response.header().opcode(),
+                Opcode::UPDATE,
+                "{transport}: dnssec_ok={dnssec_ok}; BADTIME replies retain the request's signed metadata"
+            );
+            assert_eq!(
+                response.header().rcode(),
+                Rcode::NOTAUTH,
+                "{transport}: dnssec_ok={dnssec_ok}; BADTIME replies retain the request's signed metadata"
+            );
+            assert_eq!(
+                response.opt().unwrap().dnssec_ok(),
+                dnssec_ok,
+                "{transport}: dnssec_ok={dnssec_ok}; BADTIME replies retain the request's signed metadata"
+            );
             let tsig = response
                 .additional()
                 .unwrap()
@@ -2137,11 +2288,27 @@ async fn badtime_update_responses_preserve_edns_and_verify() {
                 .unwrap()
                 .unwrap();
 
-            assert_eq!(tsig.data().error(), TsigRcode::BADTIME);
-            assert_eq!(tsig.data().time_signed(), signed_at);
-            assert_eq!(tsig.data().fudge(), 17);
-            assert_eq!(tsig.data().other().len(), 6);
-            tsig::verify_response_mac(&request, &response, &key).unwrap();
+            assert_eq!(
+                tsig.data().error(),
+                TsigRcode::BADTIME,
+                "{transport}: dnssec_ok={dnssec_ok}; BADTIME replies retain the request's signed metadata"
+            );
+            assert_eq!(
+                tsig.data().time_signed(),
+                signed_at,
+                "{transport}: dnssec_ok={dnssec_ok}; BADTIME replies retain the request's signed metadata"
+            );
+            assert_eq!(
+                tsig.data().fudge(),
+                17,
+                "{transport}: dnssec_ok={dnssec_ok}; BADTIME replies retain the request's signed metadata"
+            );
+            assert_eq!(
+                tsig.data().other().len(),
+                6,
+                "{transport}: dnssec_ok={dnssec_ok}; BADTIME replies retain the request's signed metadata"
+            );
+            tsig::verify_response_mac(&query_data, &response, &key).unwrap();
         }
     }
 }
@@ -2177,23 +2344,38 @@ async fn truncated_updates_follow_tsig_validation_order() {
             17,
         )
         .unwrap();
-        let mut request = request.finish();
+        let mut query_data = request.finish();
 
         if corrupt {
-            let mac_end = request.len() - 7;
-            request[mac_end] ^= 1;
+            let mac_end = query_data.len() - 7;
+            query_data[mac_end] ^= 1;
         }
 
-        for response in [
-            dns::exchange_udp(app.dns_port(), &request).unwrap(),
-            dns::exchange_tcp(app.dns_port(), &request).unwrap(),
-        ] {
+        for (transport, response) in ["UDP", "TCP"].into_iter().zip([
+            dns::exchange_udp(app.dns_port(), &query_data).unwrap(),
+            dns::exchange_tcp(app.dns_port(), &query_data).unwrap(),
+        ]) {
             let response = Message::from_octets(response).unwrap();
 
-            assert_eq!(response.header().id(), 8945);
-            assert_eq!(response.header().opcode(), Opcode::UPDATE);
-            assert_eq!(response.header().rcode(), Rcode::NOTAUTH);
-            assert!(response.opt().unwrap().dnssec_ok());
+            assert_eq!(
+                response.header().id(),
+                8945,
+                "{transport}: age={age}, corrupt={corrupt}; authenticate before checking time and MAC length"
+            );
+            assert_eq!(
+                response.header().opcode(),
+                Opcode::UPDATE,
+                "{transport}: age={age}, corrupt={corrupt}; authenticate before checking time and MAC length"
+            );
+            assert_eq!(
+                response.header().rcode(),
+                Rcode::NOTAUTH,
+                "{transport}: age={age}, corrupt={corrupt}; authenticate before checking time and MAC length"
+            );
+            assert!(
+                response.opt().unwrap().dnssec_ok(),
+                "{transport}: age={age}, corrupt={corrupt}; authenticate before checking time and MAC length"
+            );
             let tsig = response
                 .additional()
                 .unwrap()
@@ -2202,13 +2384,24 @@ async fn truncated_updates_follow_tsig_validation_order() {
                 .unwrap()
                 .unwrap();
 
-            assert_eq!(tsig.data().error(), expected);
+            assert_eq!(
+                tsig.data().error(),
+                expected,
+                "{transport}: age={age}, corrupt={corrupt}; authenticate before checking time and MAC length"
+            );
 
             if corrupt {
-                assert!(tsig.data().mac().is_empty());
+                assert!(
+                    tsig.data().mac().is_empty(),
+                    "{transport}: age={age}, corrupt={corrupt}; authenticate before checking time and MAC length"
+                );
             } else {
-                assert_eq!(tsig.data().mac().len(), 32);
-                tsig::verify_response_mac(&request, &response, &key).unwrap();
+                assert_eq!(
+                    tsig.data().mac().len(),
+                    32,
+                    "{transport}: age={age}, corrupt={corrupt}; authenticate before checking time and MAC length"
+                );
+                tsig::verify_response_mac(&query_data, &response, &key).unwrap();
             }
 
             assert_eq!(
@@ -2217,7 +2410,8 @@ async fn truncated_updates_follow_tsig_validation_order() {
                     6
                 } else {
                     0
-                }
+                },
+                "{transport}: age={age}, corrupt={corrupt}; authenticate before checking time and MAC length"
             );
         }
     }
@@ -2400,8 +2594,16 @@ async fn dnssec_prerequisites_see_derived_records() {
             .unwrap();
 
             assert_eq!(rcode, expected, "{record}");
-            assert_eq!(app.list_records(zone_name).await, before);
-            assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+            assert_eq!(
+                app.list_records(zone_name).await,
+                before,
+                "derived record={record}; read-only prerequisites must leave the zone unchanged"
+            );
+            assert_eq!(
+                app.read_zone_serial(zone_name).await,
+                base_serial,
+                "derived record={record}; read-only prerequisites must leave the zone unchanged"
+            );
         }
     }
 }
@@ -2476,14 +2678,20 @@ async fn dnssec_prerequisites_compare_every_served_record_of_a_name_and_type() {
             );
         }
 
-        let denial_type = if denial == "nsec" {
+        let denial_rtype = if denial == "nsec" {
             Rtype::NSEC
         } else {
             Rtype::NSEC3
         };
 
-        assert!(sets.keys().any(|(_, rtype)| *rtype == denial_type));
-        assert!(sets[&(apex.clone(), Rtype::DNSKEY)].len() > 1);
+        assert!(
+            sets.keys().any(|(_, rtype)| *rtype == denial_rtype),
+            "denial={denial}"
+        );
+        assert!(
+            sets[&(apex.clone(), Rtype::DNSKEY)].len() > 1,
+            "denial={denial}"
+        );
 
         let base_serial = app.read_zone_serial(zone_name).await;
 
@@ -2545,12 +2753,24 @@ async fn dnssec_prerequisites_compare_every_served_record_of_a_name_and_type() {
                 nsupdate::send_update_udp(app.dns_port(), zone_name, &prerequisites, &[], None)
                     .unwrap();
 
-            assert_eq!(rcode, Rcode::NXRRSET);
+            assert_eq!(
+                rcode,
+                Rcode::NXRRSET,
+                "denial={denial}, prerequisites={prerequisites:?}"
+            );
         }
 
         // Read-only checks must not advance the signed view.
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
-        assert_eq!(dns::fetch_exported_record_sets(&app, zone_name).await, sets);
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial,
+            "denial={denial}"
+        );
+        assert_eq!(
+            dns::fetch_exported_record_sets(&app, zone_name).await,
+            sets,
+            "denial={denial}"
+        );
 
         // Re-signing must make the old RRSIG prerequisite fail.
         let signatures: Vec<_> = sets[&(apex.clone(), Rtype::RRSIG)]
@@ -2575,14 +2795,19 @@ async fn dnssec_prerequisites_compare_every_served_record_of_a_name_and_type() {
         )
         .unwrap();
 
-        assert_eq!(rcode, Rcode::NOERROR);
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial + 1);
+        assert_eq!(rcode, Rcode::NOERROR, "denial={denial}");
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial + 1,
+            "denial={denial}"
+        );
 
         let after = dns::fetch_exported_record_sets(&app, zone_name).await;
 
         assert_ne!(
             after[&(apex.clone(), Rtype::RRSIG)],
-            sets[&(apex.clone(), Rtype::RRSIG)]
+            sets[&(apex.clone(), Rtype::RRSIG)],
+            "denial={denial}"
         );
 
         let rcode = nsupdate::send_update_udp(
@@ -2594,11 +2819,16 @@ async fn dnssec_prerequisites_compare_every_served_record_of_a_name_and_type() {
         )
         .unwrap();
 
-        assert_eq!(rcode, Rcode::NXRRSET);
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial + 1);
+        assert_eq!(rcode, Rcode::NXRRSET, "denial={denial}");
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial + 1,
+            "denial={denial}"
+        );
         assert_eq!(
             dns::fetch_exported_record_sets(&app, zone_name).await,
-            after
+            after,
+            "denial={denial}"
         );
     }
 }
@@ -2692,7 +2922,7 @@ async fn dnssec_prerequisites_require_read_grants_and_sign_errors() {
             nsupdate::send_update_tcp(app.dns_port(), zone_name, &[prerequisite], &[], Some(&key))
                 .unwrap();
 
-        assert_eq!(rcode, expected);
+        assert_eq!(rcode, expected, "prerequisite type={rtype}");
     }
 
     assert_eq!(dns::fetch_exported_record_sets(&app, zone_name).await, sets);
@@ -2740,14 +2970,16 @@ async fn update_preserves_binary_values_and_names() {
                 Some(&key)
             )
             .unwrap(),
-            Rcode::NOERROR
+            Rcode::NOERROR,
+            "binary fixture label={label}, type={rtype}"
         );
 
         let exported = dns::fetch_exported_record_sets(&app, zone_name).await;
 
         assert_eq!(
             exported[&(export_owner.clone(), rtype)].as_slice(),
-            slice::from_ref(&rdata)
+            slice::from_ref(&rdata),
+            "binary fixture label={label}, type={rtype}"
         );
         assert_eq!(
             nsupdate::send_update_udp(
@@ -2766,12 +2998,14 @@ async fn update_preserves_binary_values_and_names() {
                 Some(&key)
             )
             .unwrap(),
-            Rcode::NOERROR
+            Rcode::NOERROR,
+            "binary fixture label={label}, type={rtype}"
         );
         assert!(
             !dns::fetch_exported_record_sets(&app, zone_name)
                 .await
-                .contains_key(&(export_owner, rtype))
+                .contains_key(&(export_owner, rtype)),
+            "binary fixture label={label}, type={rtype}"
         );
     }
 }
@@ -2833,8 +3067,16 @@ async fn soa_addition_ignores_ineffective_updates() {
         .unwrap();
 
         assert_eq!(rcode, Rcode::NOERROR, "serial {serial}");
-        assert_eq!(read_zone_metadata(&app, zone_name).await, before);
-        assert_eq!(app.list_records(zone_name).await, records);
+        assert_eq!(
+            read_zone_metadata(&app, zone_name).await,
+            before,
+            "serial={serial}; an ineffective SOA addition must leave the zone unchanged"
+        );
+        assert_eq!(
+            app.list_records(zone_name).await,
+            records,
+            "serial={serial}; an ineffective SOA addition must leave the zone unchanged"
+        );
     }
 }
 
@@ -2906,7 +3148,11 @@ async fn soa_replacement_versions_the_whole_update_once() {
             .await;
 
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["version"]["mname"], format!("{mname}.{zone_name}"));
+        assert_eq!(
+            body["version"]["mname"],
+            format!("{mname}.{zone_name}"),
+            "version={version}"
+        );
         assert_eq!(
             body["records"]
                 .as_array()
@@ -2914,7 +3160,8 @@ async fn soa_replacement_versions_the_whole_update_once() {
                 .iter()
                 .filter(|record| record["type"] == "A")
                 .count(),
-            count
+            count,
+            "version={version}"
         );
     }
 
@@ -3102,10 +3349,19 @@ async fn soa_replacement_rejects_invalid_changes_atomically() {
 
         assert_eq!(
             nsupdate::send_update_udp(app.dns_port(), zone_name, &[], &updates, None).unwrap(),
-            Rcode::REFUSED
+            Rcode::REFUSED,
+            "updates={updates:?}; an invalid SOA must roll back the entire message"
         );
-        assert_eq!(read_zone_metadata(&app, zone_name).await, before);
-        assert_eq!(app.list_records(zone_name).await, records);
+        assert_eq!(
+            read_zone_metadata(&app, zone_name).await,
+            before,
+            "updates={updates:?}; an invalid SOA must roll back the entire message"
+        );
+        assert_eq!(
+            app.list_records(zone_name).await,
+            records,
+            "updates={updates:?}; an invalid SOA must roll back the entire message"
+        );
     }
 
     let prerequisites = [PrerequisiteRecord::NameInUse {
@@ -3179,9 +3435,14 @@ async fn soa_noop_accepts_maximum_serial() {
                 None
             )
             .unwrap(),
-            Rcode::NOERROR
+            Rcode::NOERROR,
+            "SOA serial={serial}"
         );
-        assert_eq!(app.read_zone_serial(zone_name).await, i64::from(i32::MAX));
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            i64::from(i32::MAX),
+            "SOA serial={serial}"
+        );
     }
 }
 
@@ -3310,8 +3571,8 @@ async fn ixfr_replays_soa_replacement() {
         .unwrap(),
         Rcode::NOERROR
     );
-    let query = dns::build_ixfr_query(zone_name, base_serial).finish();
-    let response = dns::exchange_tcp(app.dns_port(), &query).unwrap();
+    let query_data = dns::build_ixfr_query(zone_name, base_serial).finish();
+    let response = dns::exchange_tcp(app.dns_port(), &query_data).unwrap();
     let response = Message::from_octets(response).unwrap();
 
     assert_eq!(response.header().rcode(), Rcode::NOERROR);
@@ -3329,10 +3590,14 @@ async fn ixfr_replays_soa_replacement() {
         (4, 600, &new_rdata),
     ] {
         let record = answers[index].to_record::<Soa<_>>().unwrap().unwrap();
-        assert_eq!(record.ttl(), Ttl::from_secs(ttl));
+        assert_eq!(
+            record.ttl(),
+            Ttl::from_secs(ttl),
+            "IXFR answer index={index}"
+        );
         let mut rdata = Vec::new();
         record.data().compose_rdata(&mut rdata).unwrap();
-        assert_eq!(&rdata, expected);
+        assert_eq!(&rdata, expected, "IXFR answer index={index}");
     }
 
     assert_eq!(answers[3].rtype(), Rtype::A);
@@ -3378,7 +3643,8 @@ async fn soa_serial_reuse_refreshes_the_transfer_cache() {
         assert_eq!(
             nsupdate::send_update_udp(app.dns_port(), zone_name, &[], &updates, Some(&key))
                 .unwrap(),
-            Rcode::NOERROR
+            Rcode::NOERROR,
+            "serial reuse step={index}, serial={serial}"
         );
     }
 
@@ -3462,15 +3728,23 @@ async fn nsupdate_rejects_unsupported_types_and_invalid_wks_atomically() {
             },
         ];
 
-        for rcode in [
+        for (transport, rcode) in ["UDP", "TCP"].into_iter().zip([
             nsupdate::send_update_udp(app.dns_port(), zone_name, &[], &updates, None).unwrap(),
             nsupdate::send_update_tcp(app.dns_port(), zone_name, &[], &updates, None).unwrap(),
-        ] {
-            assert_eq!(rcode, expected);
+        ]) {
+            assert_eq!(rcode, expected, "{transport}: unsupported type={rtype}");
         }
 
-        assert_eq!(app.list_records(zone_name).await, before);
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+        assert_eq!(
+            app.list_records(zone_name).await,
+            before,
+            "unsupported type={rtype}; prescan failure must leave the zone unchanged"
+        );
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial,
+            "unsupported type={rtype}; prescan failure must leave the zone unchanged"
+        );
     }
 }
 
@@ -3504,8 +3778,12 @@ async fn nsupdate_replaces_wks_by_address_and_protocol() {
         )
         .unwrap();
 
-        assert_eq!(rcode, Rcode::NOERROR);
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial + 1);
+        assert_eq!(rcode, Rcode::NOERROR, "WKS fixture={rdata:?}");
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial + 1,
+            "WKS fixture={rdata:?}"
+        );
     }
 
     let base_serial = app.read_zone_serial(zone_name).await;
@@ -3555,7 +3833,7 @@ async fn nsupdate_answers_pipelined_requests_after_write_half_close() {
         .unwrap();
 
     for id in [81, 82] {
-        let request = nsupdate::build_update(
+        let query_data = nsupdate::build_update(
             id,
             zone_name,
             Class::IN,
@@ -3568,7 +3846,7 @@ async fn nsupdate_answers_pipelined_requests_after_write_half_close() {
         )
         .unwrap()
         .finish();
-        dns::write_frame(&mut stream, &request).unwrap();
+        dns::write_frame(&mut stream, &query_data).unwrap();
     }
 
     stream.shutdown(Shutdown::Write).unwrap();
@@ -3578,7 +3856,12 @@ async fn nsupdate_answers_pipelined_requests_after_write_half_close() {
         let response = dns::read_frame(&mut stream).unwrap().unwrap();
         let response = Message::from_octets(response).unwrap();
 
-        assert_eq!(response.header().rcode(), Rcode::NOERROR);
+        assert_eq!(
+            response.header().rcode(),
+            Rcode::NOERROR,
+            "pipelined response id={}",
+            response.header().id()
+        );
         ids.push(response.header().id());
     }
 
@@ -3629,7 +3912,9 @@ async fn soa_replacement_preserves_mailbox_domain_octets() {
 
         assert_eq!(
             nsupdate::send_update_udp(app.dns_port(), &zone_name, &[], &updates, key).unwrap(),
-            Rcode::NOERROR
+            Rcode::NOERROR,
+            "signed={}; mailbox domain octets must survive the SOA replacement",
+            key.is_some()
         );
         serial += 1;
         let soa = Soa::new(
@@ -3649,9 +3934,16 @@ async fn soa_replacement_preserves_mailbox_domain_octets() {
 
         assert_eq!(
             nsupdate::send_update_tcp(app.dns_port(), &zone_name, &[], &updates, key).unwrap(),
-            Rcode::NOERROR
+            Rcode::NOERROR,
+            "signed={}; mailbox domain octets must survive the SOA replacement",
+            key.is_some()
         );
-        assert_eq!(app.read_zone_serial(&zone_name).await, i64::from(serial));
+        assert_eq!(
+            app.read_zone_serial(&zone_name).await,
+            i64::from(serial),
+            "signed={}; mailbox domain octets must survive the SOA replacement",
+            key.is_some()
+        );
     }
 
     let (status, body) = app
@@ -3897,22 +4189,44 @@ async fn questionless_updates_use_readable_edns_for_tsig_errors() {
             )
             .unwrap();
             request.push((&owner, Class::ANY, Ttl::ZERO, tsig)).unwrap();
-            let request = request.finish();
+            let query_data = request.finish();
 
-            for response in [
-                dns::exchange_udp(app.dns_port(), &request).unwrap(),
-                dns::exchange_tcp(app.dns_port(), &request).unwrap(),
-                dns::exchange_tls(app.dns_tls_port(), &request, dns::dot_client(&app)).unwrap(),
-            ] {
+            for (transport, response) in ["UDP", "TCP", "TLS"].into_iter().zip([
+                dns::exchange_udp(app.dns_port(), &query_data).unwrap(),
+                dns::exchange_tcp(app.dns_port(), &query_data).unwrap(),
+                dns::exchange_tls(app.dns_tls_port(), &query_data, dns::dot_client(&app)).unwrap(),
+            ]) {
                 let response = Message::from_octets(response).unwrap();
 
-                assert!(response.as_slice().len() > 512);
-                assert!(response.as_slice().len() <= 1232);
-                assert_eq!(response.header().id(), 8945);
+                assert!(
+                    response.as_slice().len() > 512,
+                    "{transport}: opcode={opcode}, advertised={advertised}; readable EDNS carries the TSIG error above the 512-byte fallback"
+                );
+                assert!(
+                    response.as_slice().len() <= 1232,
+                    "{transport}: opcode={opcode}, advertised={advertised}; readable EDNS carries the TSIG error above the 512-byte fallback"
+                );
+                assert_eq!(
+                    response.header().id(),
+                    8945,
+                    "{transport}: opcode={opcode}, advertised={advertised}; readable EDNS carries the TSIG error above the 512-byte fallback"
+                );
                 assert_eq!(response.header().opcode(), opcode);
-                assert_eq!(response.header().rcode(), Rcode::NOTAUTH);
-                assert_eq!(response.header_counts().qdcount(), 0);
-                assert_eq!(response.opt().unwrap().udp_payload_size(), 1232);
+                assert_eq!(
+                    response.header().rcode(),
+                    Rcode::NOTAUTH,
+                    "{transport}: opcode={opcode}, advertised={advertised}; readable EDNS carries the TSIG error above the 512-byte fallback"
+                );
+                assert_eq!(
+                    response.header_counts().qdcount(),
+                    0,
+                    "{transport}: opcode={opcode}, advertised={advertised}; readable EDNS carries the TSIG error above the 512-byte fallback"
+                );
+                assert_eq!(
+                    response.opt().unwrap().udp_payload_size(),
+                    1232,
+                    "{transport}: opcode={opcode}, advertised={advertised}; readable EDNS carries the TSIG error above the 512-byte fallback"
+                );
                 let tsig = response
                     .additional()
                     .unwrap()
@@ -3921,8 +4235,15 @@ async fn questionless_updates_use_readable_edns_for_tsig_errors() {
                     .unwrap()
                     .unwrap();
 
-                assert_eq!(tsig.data().error(), TsigRcode::BADKEY);
-                assert!(tsig.data().mac().is_empty());
+                assert_eq!(
+                    tsig.data().error(),
+                    TsigRcode::BADKEY,
+                    "{transport}: opcode={opcode}, advertised={advertised}; readable EDNS carries the TSIG error above the 512-byte fallback"
+                );
+                assert!(
+                    tsig.data().mac().is_empty(),
+                    "{transport}: opcode={opcode}, advertised={advertised}; readable EDNS carries the TSIG error above the 512-byte fallback"
+                );
             }
         }
     }

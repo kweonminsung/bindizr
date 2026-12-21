@@ -16,7 +16,7 @@ fn normalize_pattern_defaults_to_match_any() {
 /// Verify that `normalize_pattern` rejects invalid patterns.
 #[test]
 fn normalize_pattern_rejects_invalid_patterns() {
-    // The last three are refused by name decoding, not re-checked here.
+    // Core parsing rejects malformed names and unsupported wildcard shapes.
     let long_label = "x".repeat(64);
 
     for invalid in ["*.", "a*b", "*.a*", "bad name", "a..b", "*.**", &long_label] {
@@ -62,7 +62,7 @@ fn normalize_pattern_rejects_escaped_wildcard_labels() {
         assert_eq!(
             error.code(),
             ErrorCode::InvalidInput,
-            "{pattern} was accepted"
+            "pattern={pattern:?}, error={error:?}"
         );
     }
 
@@ -150,10 +150,15 @@ fn pattern_domain_preserves_invalid_stored_name_error() {
         let error = pattern_domain(pattern, &zone_name).unwrap_err();
         let source = std::error::Error::source(&error).unwrap();
 
-        assert_eq!(error.code(), ErrorCode::Internal);
+        assert_eq!(
+            error.code(),
+            ErrorCode::Internal,
+            "pattern={pattern:?}, expected={expected:?}, error={error:?}"
+        );
         assert_eq!(
             source.downcast_ref::<ParsePatternOwnerError>(),
-            Some(&expected)
+            Some(&expected),
+            "pattern={pattern:?}, expected={expected:?}, error={error:?}"
         );
     }
 }

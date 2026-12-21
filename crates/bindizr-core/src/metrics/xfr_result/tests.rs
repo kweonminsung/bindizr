@@ -1,5 +1,4 @@
 use super::*;
-use crate::metrics;
 
 /// Verify that canonical spellings remain stable in the Prometheus exposition.
 #[test]
@@ -13,7 +12,7 @@ fn xfr_result_spells_itself_once() {
     let mut expected = spellings.map(str::to_string).to_vec();
     expected.sort();
     assert_eq!(
-        metrics::tests::metric_labels("bindizr_xfr_total", "result"),
+        crate::metrics::tests::metric_labels("bindizr_xfr_total", "result"),
         expected
     );
 }

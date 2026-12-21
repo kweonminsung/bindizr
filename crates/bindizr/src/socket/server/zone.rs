@@ -33,6 +33,7 @@ pub(crate) async fn list_zones(
     filter: &ZoneFilter,
 ) -> Result<DaemonResponse<PaginatedResponse<ZoneResponse>>, ServiceError> {
     let response = zone::list_by_filter(cx, &Caller::socket(), filter).await?;
+
     Ok(DaemonResponse {
         message: "Zones retrieved successfully".to_string(),
         data: response,
@@ -93,6 +94,7 @@ pub(crate) async fn import_zone(
         request,
     )
     .await?;
+
     let message = if response.was_rejected() {
         format!(
             "Import validation failed with {} error(s); nothing applied",
@@ -116,6 +118,7 @@ pub(crate) async fn import_zones(
     request: &ImportZonesRequest,
 ) -> Result<DaemonResponse<ImportZonesResponse>, ServiceError> {
     let response = zone::import_many(cx, &Caller::socket(), request).await?;
+
     let summary = &response.summary;
     let message = format!(
         "{} of {} zone(s) {}; {} rejected, {} failed",
@@ -142,16 +145,19 @@ pub(crate) async fn export_zone(
     zone_name: &str,
     view: ZoneView,
 ) -> Result<DaemonResponse<ExportZoneFileResponse>, ServiceError> {
-    let zone_file = zone::export(
+    let response = zone::export(
         cx,
         &Caller::socket(),
         &zone::normalize_name(zone_name)?,
         view,
     )
     .await?;
+
     Ok(DaemonResponse {
         message: "Zone exported successfully".to_string(),
-        data: ExportZoneFileResponse { zone_file },
+        data: ExportZoneFileResponse {
+            zone_file: response,
+        },
     })
 }
 
@@ -192,6 +198,7 @@ pub(crate) async fn get_zone_version(
         serial,
     )
     .await?;
+
     Ok(DaemonResponse {
         message: format!("Version '{serial}' retrieved successfully"),
         data: response,
@@ -242,6 +249,7 @@ pub(crate) async fn rollback_zone(
         run,
     )
     .await?;
+
     let message = if response.dry_run {
         format!(
             "Dry run: rollback to serial {} would add {} and delete {} record(s); nothing applied",
@@ -267,6 +275,7 @@ pub(crate) async fn get_zone_status(
 ) -> Result<DaemonResponse<ZoneStatusResponse>, ServiceError> {
     let response =
         zone::get_status(cx, &Caller::socket(), &zone::normalize_name(zone_name)?).await?;
+
     let in_sync = response
         .secondaries
         .iter()

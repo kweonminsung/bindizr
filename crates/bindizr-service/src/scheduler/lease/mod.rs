@@ -9,6 +9,7 @@ use bindizr_db::system::JobState;
 use bindizr_db::{Db, LockLevel};
 use tokio::sync::{Mutex, MutexGuard};
 use tokio::time;
+use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::ServiceError;
@@ -18,9 +19,9 @@ use crate::{Transaction, transaction};
 pub(crate) async fn find_state_tx(
     tx: &mut Transaction<'_>,
     name: &str,
-    lock: LockLevel,
+    lock_level: LockLevel,
 ) -> Result<Option<(JobState, i64)>, DatabaseError> {
-    let Some(state) = bindizr_db::system::get_by_name_tx(tx, name, lock).await? else {
+    let Some(state) = bindizr_db::system::get_by_name_tx(tx, name, lock_level).await? else {
         return Ok(None);
     };
     Ok(Some((state, bindizr_db::system::now_tx(tx).await?)))
@@ -32,7 +33,7 @@ fn expires_at(now: i64, duration: Duration) -> i64 {
 }
 
 /// Identify one replica's ownership of one scheduled run.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Lease {
     name: &'static str,
     state: JobState,
@@ -315,8 +316,8 @@ pub(crate) async fn run_leased<T>(
 ) -> Result<Option<T>, ServiceError> {
     let renew = async {
         let heartbeat = run.lease.duration / 3;
-        let mut ticks = time::interval_at(time::Instant::now() + heartbeat, heartbeat);
-        ticks.set_missed_tick_behavior(time::MissedTickBehavior::Skip);
+        let mut ticks = time::interval_at(Instant::now() + heartbeat, heartbeat);
+        ticks.set_missed_tick_behavior(MissedTickBehavior::Skip);
         loop {
             ticks.tick().await;
             if run.renew(db).await? == LeaseRenewal::Lost {

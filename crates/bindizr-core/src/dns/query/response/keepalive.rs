@@ -15,7 +15,7 @@ pub fn extract_tcp_keepalive_timeout(
     let message = Message::from_octets(response)
         .map_err(|error| ParseResponseError::Malformed(Box::new(error)))?;
 
-    if Edns::from_message(&message) == Edns::Malformed {
+    if Edns::from(&message) == Edns::Malformed {
         return Err(ParseResponseError::MalformedEdns);
     }
 

@@ -70,7 +70,7 @@ pub fn build_response(
         let mut additional = answer.additional();
 
         if readable {
-            Edns::from_message(&message).push_response_opt(
+            Edns::from(&message).push_response_opt(
                 &mut additional,
                 rcode,
                 if minimal {

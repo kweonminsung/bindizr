@@ -1,7 +1,7 @@
 """Map a system key to its adapter instance."""
 from __future__ import annotations
 
-from importlib import import_module
+import importlib
 
 
 _CLASS = {
@@ -32,6 +32,6 @@ def is_bindizr(key: str) -> bool:
 def build_adapter(key: str, config: dict, project: str, **kwargs):
     """Construct the adapter for a benchmark system and project."""
     class_name = _CLASS[key]
-    module = import_module(f"systems.{key}.adapter")
+    module = importlib.import_module(f"systems.{key}.adapter")
     cls = getattr(module, class_name)
     return cls(config, project, **kwargs)

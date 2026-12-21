@@ -18,7 +18,7 @@ use crate::nsupdate::prerequisite::Prerequisite;
 pub(crate) fn decode_updates(
     records: &[UpdateRecord],
     zone_name: &ZoneName,
-    message: &[u8],
+    query_data: &[u8],
 ) -> Result<Vec<UpdateOperation>, NsupdateError> {
     let checked: Vec<_> = records
         .iter()
@@ -32,7 +32,7 @@ pub(crate) fn decode_updates(
 
     checked
         .into_iter()
-        .filter_map(|(record, owner)| decode_update(record, owner, message).transpose())
+        .filter_map(|(record, owner)| decode_update(record, owner, query_data).transpose())
         .collect()
 }
 
@@ -52,7 +52,7 @@ fn validate_supported_type(rtype: Rtype) -> Result<(), NsupdateError> {
 pub(crate) fn decode_prerequisite(
     record: &UpdateRecord,
     zone_name: &ZoneName,
-    message: &[u8],
+    query_data: &[u8],
 ) -> Result<Prerequisite, NsupdateError> {
     if record.ttl.as_secs() != 0 {
         return Err(NsupdateError::FormErr {
@@ -103,7 +103,7 @@ pub(crate) fn decode_prerequisite(
             Ok(Prerequisite::RecordValueMatches {
                 name: owner,
                 record_type: record.record_type,
-                rdata: record.to_rdata(message)?,
+                rdata: record.to_rdata(query_data)?,
             })
         }
         other => Err(NsupdateError::FormErr {
@@ -117,12 +117,12 @@ pub(crate) fn decode_prerequisite(
 fn decode_update(
     record: &UpdateRecord,
     owner: OwnerName,
-    message: &[u8],
+    query_data: &[u8],
 ) -> Result<Option<UpdateOperation>, NsupdateError> {
     if DnssecRecordType::try_from(record.record_type).is_ok() {
         // Malformed RDATA must remain FORMERR, ahead of policy refusal.
         if record.class != Class::ANY {
-            record.to_rdata(message)?;
+            record.to_rdata(query_data)?;
         }
         return Err(NsupdateError::ManagedType {
             rtype: record.record_type,
@@ -138,11 +138,11 @@ fn decode_update(
                 return Ok(Some(UpdateOperation::ReplaceSoa {
                     name: owner,
                     ttl,
-                    value: record.to_soa_value(message)?,
+                    value: record.to_soa_value(query_data)?,
                 }));
             }
 
-            let (record_type, value, priority) = record.to_record_value(message)?;
+            let (record_type, value, priority) = record.to_record_value(query_data)?;
 
             Ok(Some(UpdateOperation::Record(RecordOperation::AddRecord {
                 name: owner,
@@ -157,9 +157,9 @@ fn decode_update(
                 Rtype::ANY => None,
                 Rtype::SOA => return Ok(None),
                 // The prescan refused every other type, so this is its error.
-                other => Some(
-                    RecordType::try_from(other)
-                        .map_err(|_| NsupdateError::UnsupportedType { rtype: other })?,
+                rtype => Some(
+                    RecordType::try_from(rtype)
+                        .map_err(|_| NsupdateError::UnsupportedType { rtype })?,
                 ),
             };
             Ok(Some(UpdateOperation::Record(
@@ -175,7 +175,7 @@ fn decode_update(
                 return Ok(None);
             }
 
-            let (record_type, value, priority) = record.to_record_value(message)?;
+            let (record_type, value, priority) = record.to_record_value(query_data)?;
 
             Ok(Some(UpdateOperation::Record(
                 RecordOperation::DeleteRecord {

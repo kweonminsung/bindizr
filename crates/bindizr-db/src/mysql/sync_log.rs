@@ -271,7 +271,7 @@ pub(crate) async fn count_by_filter(
     .build_query_scalar::<i64>()
     .fetch_one(pool)
     .await?;
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// Count ongoing synchronization incidents.

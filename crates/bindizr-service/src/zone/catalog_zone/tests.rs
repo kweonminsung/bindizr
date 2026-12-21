@@ -14,11 +14,11 @@ use crate::types::CreateZoneRequest;
 use crate::{transaction, zone};
 
 /// Create a catalog member through the zone service.
-async fn create_member(cx: &Context, name: &str, serial: u32) -> ZoneName {
+async fn create_member(cx: &Context, zone_name: &str, serial: u32) -> ZoneName {
     let request = CreateZoneRequest {
-        name: name.to_string(),
-        mname: format!("ns.{name}"),
-        rname: format!("hostmaster@{name}"),
+        name: zone_name.to_string(),
+        mname: format!("ns.{zone_name}"),
+        rname: format!("hostmaster@{zone_name}"),
         default_ttl: None,
         serial: Some(serial.into()),
         refresh: None,
@@ -31,7 +31,7 @@ async fn create_member(cx: &Context, name: &str, serial: u32) -> ZoneName {
         dry_run: false,
     };
     zone::create(cx, &Caller::socket(), &request).await.unwrap();
-    ZoneName::parse(name).unwrap()
+    ZoneName::parse(zone_name).unwrap()
 }
 
 /// Verify that the second refresh reads newly committed membership only
@@ -58,11 +58,15 @@ async fn overlapping_first_catalog_refreshes_read_members_under_lock() {
         mpsc::channel(1).0,
         watch::channel(0).0,
     ));
-    let first_member = create_member(&cx, "first.example", 42).await;
+    let first_member_zone_name = create_member(&cx, "first.example", 42).await;
     let mut first_tx = cx.db().begin().await.unwrap();
-    let (first_catalog, first_members) = refresh_catalog_tx(&mut first_tx, &cx).await.unwrap();
-    assert_eq!(first_catalog.serial, Serial::from(42));
-    assert_eq!(first_members, slice::from_ref(&first_member));
+    let (first_catalog_zone, first_member_zone_names) =
+        refresh_catalog_tx(&mut first_tx, &cx).await.unwrap();
+    assert_eq!(first_catalog_zone.serial, Serial::from(42));
+    assert_eq!(
+        first_member_zone_names,
+        slice::from_ref(&first_member_zone_name)
+    );
 
     let (started, ready) = oneshot::channel();
     let mut next_refresh = tokio::spawn({
@@ -82,34 +86,41 @@ async fn overlapping_first_catalog_refreshes_read_members_under_lock() {
             .await
             .is_err()
     );
-    let next_member = create_member(&cx, "next.example", 99).await;
+    let next_member_zone_name = create_member(&cx, "next.example", 99).await;
     first_tx.commit().await.unwrap();
-    let (next_catalog, next_members) = time::timeout(Duration::from_secs(5), next_refresh)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(next_catalog.serial, Serial::from(43));
-    assert_eq!(next_members, [first_member, next_member]);
+    let (next_catalog_zone, next_member_zone_names) =
+        time::timeout(Duration::from_secs(5), next_refresh)
+            .await
+            .unwrap()
+            .unwrap();
+    assert_eq!(next_catalog_zone.serial, Serial::from(43));
+    assert_eq!(
+        next_member_zone_names,
+        [first_member_zone_name, next_member_zone_name]
+    );
 }
 
 /// Verify that the catalog digest changes when members change and is
 /// indifferent to their order.
 #[test]
 fn catalog_digest_changes_only_with_membership() {
-    let zone_names = |names: &[&str]| {
-        names
+    let parse_zone_names = |zone_names: &[&str]| {
+        zone_names
             .iter()
-            .map(|name| ZoneName::parse(name).unwrap())
+            .map(|zone_name| ZoneName::parse(zone_name).unwrap())
             .collect::<Vec<_>>()
     };
 
-    let original = catalog_digest(&zone_names(&["example.com", "test.com"]));
+    let original = catalog_digest(&parse_zone_names(&["example.com", "test.com"]));
 
-    assert_ne!(original, catalog_digest(&zone_names(&["example.com"])));
+    assert_ne!(
+        original,
+        catalog_digest(&parse_zone_names(&["example.com"]))
+    );
 
     // Order is not membership, so it must not read as a change.
     assert_eq!(
         original,
-        catalog_digest(&zone_names(&["test.com", "example.com"]))
+        catalog_digest(&parse_zone_names(&["test.com", "example.com"]))
     );
 }

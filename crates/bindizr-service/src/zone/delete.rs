@@ -50,7 +50,7 @@ pub async fn delete(
             &mut tx,
             ActivityOperation::ZoneDelete,
             ActivityResult::Changed,
-            zone::activity_target(&zone.name),
+            zone::build_activity_target(&zone.name),
             Some(format!(
                 "records_deleted {records}, versions_deleted {versions}"
             )),

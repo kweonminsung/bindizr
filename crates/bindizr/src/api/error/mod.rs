@@ -1,4 +1,4 @@
-use std::{error, fmt};
+use std::fmt;
 
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
@@ -66,7 +66,7 @@ pub(crate) enum ApiError {
     Rejected {
         error: ServiceError,
         #[source]
-        source: Box<dyn error::Error + Send + Sync + 'static>,
+        source: Box<dyn std::error::Error + Send + Sync + 'static>,
     },
 }
 
@@ -74,7 +74,7 @@ impl ApiError {
     /// Retain a transport rejection underneath its mapped response error.
     pub(crate) fn with_source(
         error: ServiceError,
-        source: impl error::Error + Send + Sync + 'static,
+        source: impl std::error::Error + Send + Sync + 'static,
     ) -> Self {
         Self::Rejected {
             error,

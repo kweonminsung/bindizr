@@ -153,5 +153,5 @@ pub(crate) async fn count_all(pool: &Pool<Postgres>) -> Result<u64, DatabaseErro
         .fetch_one(&mut *connection)
         .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }

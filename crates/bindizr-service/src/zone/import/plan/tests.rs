@@ -6,7 +6,7 @@ use chrono::Utc;
 
 use super::*;
 
-/// Build the test zone or its DNS name.
+/// Build the test zone used by record fixtures.
 fn zone() -> Zone {
     Zone {
         id: ZoneId::from(1),

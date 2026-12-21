@@ -17,7 +17,7 @@ use crate::api::error::ApiError;
 use crate::api::extract::{JsonBody, MAX_UPLOAD_BODY_BYTES, RequestCaller};
 
 /// Build ExternalDNS routes, registered only when `api.external_dns_enabled` is set.
-pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+pub(crate) fn build_router() -> OpenApiRouter<Arc<Context>> {
     OpenApiRouter::default()
         .routes(routes!(list_external_dns_domains))
         .routes(routes!(list_external_dns_records))
@@ -37,7 +37,7 @@ pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
         path = "/external-dns/domains",
         tag = "ExternalDNS",
         summary = "List the names ExternalDNS may manage",
-        description = "Returns every existing zone name when authentication is disabled. Otherwise, includes zones or subtrees covered by a grant containing all three actions: `record:read`, `record:create`, and `record:delete`. Entries are deduplicated. Each entry includes its descendants, so record-type and exact-name restrictions still need to be enforced when changes are applied.",
+        description = "Returns every existing zone name when authentication is disabled. Otherwise, includes zones or subtrees where the role's grants together permit `record:read`, `record:create`, and `record:delete` for at least one common supported record type (A, AAAA, CNAME, or TXT). Entries are deduplicated. Each entry includes its descendants, so record-type and exact-name restrictions still need to be enforced when changes are applied.",
         responses(
             (status = 200, description = "Manageable names", body = ListExternalDnsDomainsResponse),
             (status = 401, description = "Unauthorized", body = ErrorResponse),
@@ -48,8 +48,8 @@ pub(crate) async fn list_external_dns_domains(
     State(cx): State<Arc<Context>>,
     RequestCaller(caller): RequestCaller,
 ) -> Result<Response, ApiError> {
-    let domains = external_dns::list_managed_domains(&cx, &caller).await?;
-    let response = ListExternalDnsDomainsResponse { domains };
+    let response = external_dns::list_managed_domains(&cx, &caller).await?;
+    let response = ListExternalDnsDomainsResponse { domains: response };
     Ok((StatusCode::OK, Json(response)).into_response())
 }
 
@@ -70,8 +70,8 @@ pub(crate) async fn list_external_dns_records(
     State(cx): State<Arc<Context>>,
     RequestCaller(caller): RequestCaller,
 ) -> Result<Response, ApiError> {
-    let records = external_dns::list_records(&cx, &caller).await?;
-    let response = ListExternalDnsRecordsResponse { records };
+    let response = external_dns::list_records(&cx, &caller).await?;
+    let response = ListExternalDnsRecordsResponse { records: response };
     Ok((StatusCode::OK, Json(response)).into_response())
 }
 

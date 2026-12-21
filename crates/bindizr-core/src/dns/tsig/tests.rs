@@ -54,22 +54,25 @@ fn tsig_response_verification_rejects_invalid_class_and_ttl() {
     let fields = parser.pos();
 
     for (offset, bytes) in [(fields + 2, vec![0, 1]), (fields + 4, vec![0, 0, 0, 1])] {
-        let mut modified = response.clone();
-        modified[offset..offset + bytes.len()].copy_from_slice(&bytes);
-        let error = verify_response(&verifier, &modified).unwrap_err();
+        let mut modified_response = response.clone();
+        modified_response[offset..offset + bytes.len()].copy_from_slice(&bytes);
+        let error = verify_response(&verifier, &modified_response).unwrap_err();
         assert!(!error.is_authenticated());
     }
 
-    let mut other = response;
-    let end = other.len();
+    let mut other_data_response = response;
+    let end = other_data_response.len();
     let rdlen_offset = fields + 8;
-    let rdlen = u16::from_be_bytes([other[rdlen_offset], other[rdlen_offset + 1]]);
-    other[rdlen_offset..rdlen_offset + 2].copy_from_slice(&(rdlen + 1).to_be_bytes());
-    other[end - 2..].copy_from_slice(&1u16.to_be_bytes());
-    other.push(0x7f);
+    let rdlen = u16::from_be_bytes([
+        other_data_response[rdlen_offset],
+        other_data_response[rdlen_offset + 1],
+    ]);
+    other_data_response[rdlen_offset..rdlen_offset + 2].copy_from_slice(&(rdlen + 1).to_be_bytes());
+    other_data_response[end - 2..].copy_from_slice(&1u16.to_be_bytes());
+    other_data_response.push(0x7f);
 
     assert!(
-        !verify_response(&verifier, &other)
+        !verify_response(&verifier, &other_data_response)
             .unwrap_err()
             .is_authenticated()
     );
@@ -127,22 +130,22 @@ fn verify_tsig_authenticates_original_other_data() {
                 other,
             );
             let signer = verify_tsig(&query_data, key.clone()).unwrap();
-            let message = Message::from_octets(query_data.as_slice()).unwrap();
+            let query = Message::from_octets(query_data.as_slice()).unwrap();
             let mut response = MessageBuilder::new_vec()
-                .start_answer(&message, Rcode::NOERROR)
+                .start_answer(&query, Rcode::NOERROR)
                 .unwrap()
                 .additional();
             TransferSigner::from(signer)
                 .sign_response(&mut response, Time48::now())
                 .unwrap();
             assert_response_mac(&query_data, &response.finish(), algorithm);
-            let mut tampered = query_data;
-            *tampered.last_mut().unwrap() ^= 1;
-            let error = verify_tsig(&tampered, key.clone()).unwrap_err();
+            let mut tampered_query_data = query_data;
+            *tampered_query_data.last_mut().unwrap() ^= 1;
+            let error = verify_tsig(&tampered_query_data, key.clone()).unwrap_err();
 
             assert_eq!(
                 extract_response_tsig(&build_failed_response(
-                    &tampered,
+                    &tampered_query_data,
                     error,
                     ResponseLimit::STREAM
                 ))
@@ -151,22 +154,26 @@ fn verify_tsig_authenticates_original_other_data() {
             );
         }
 
-        let mut appended = build_signed_update(algorithm, now_secs());
-        let message = Message::from_octets(appended.as_slice()).unwrap();
-        let mut parser = Parser::from_ref(appended.as_slice());
-        parser.seek(message.additional().unwrap().pos()).unwrap();
+        let mut appended_query_data = build_signed_update(algorithm, now_secs());
+        let query = Message::from_octets(appended_query_data.as_slice()).unwrap();
+        let mut parser = Parser::from_ref(appended_query_data.as_slice());
+        parser.seek(query.additional().unwrap().pos()).unwrap();
         ParsedName::skip(&mut parser).unwrap();
         let rdlen_offset = parser.pos() + 8;
-        let rdlen = u16::from_be_bytes([appended[rdlen_offset], appended[rdlen_offset + 1]]);
-        appended[rdlen_offset..rdlen_offset + 2].copy_from_slice(&(rdlen + 1).to_be_bytes());
-        let end = appended.len();
-        appended[end - 2..].copy_from_slice(&1u16.to_be_bytes());
-        appended.push(0x7f);
-        let error = verify_tsig(&appended, key).unwrap_err();
+        let rdlen = u16::from_be_bytes([
+            appended_query_data[rdlen_offset],
+            appended_query_data[rdlen_offset + 1],
+        ]);
+        appended_query_data[rdlen_offset..rdlen_offset + 2]
+            .copy_from_slice(&(rdlen + 1).to_be_bytes());
+        let end = appended_query_data.len();
+        appended_query_data[end - 2..].copy_from_slice(&1u16.to_be_bytes());
+        appended_query_data.push(0x7f);
+        let error = verify_tsig(&appended_query_data, key).unwrap_err();
 
         assert_eq!(
             extract_response_tsig(&build_failed_response(
-                &appended,
+                &appended_query_data,
                 error,
                 ResponseLimit::STREAM
             ))
@@ -236,8 +243,8 @@ fn tsig_errors_fit_long_compressed_queries_and_retain_authentication_status() {
         let _client =
             ClientTransaction::request_with_fudge(key.clone(), &mut additional, time, 300).unwrap();
         let query_data = additional.finish().into_target();
-        let request_message = Message::from_octets(query_data.as_slice()).unwrap();
-        let request_tsig = request_message
+        let query = Message::from_octets(query_data.as_slice()).unwrap();
+        let request_tsig = query
             .additional()
             .unwrap()
             .limit_to::<Tsig<_, _>>()
@@ -248,15 +255,15 @@ fn tsig_errors_fit_long_compressed_queries_and_retain_authentication_status() {
             key: key.clone(),
             request_mac: request_tsig.data().mac().to_vec(),
         };
-        let unknown = build_failed_response(
+        let unknown_key_response = build_failed_response(
             &query_data,
             reject_unknown_key(&query_data),
             ResponseLimit::STREAM,
         );
 
-        assert!(unknown.len() <= 512);
+        assert!(unknown_key_response.len() <= 512);
         assert!(
-            !verify_response(&verifier, &unknown)
+            !verify_response(&verifier, &unknown_key_response)
                 .unwrap_err()
                 .is_authenticated()
         );
@@ -275,21 +282,21 @@ fn tsig_errors_fit_long_compressed_queries_and_retain_authentication_status() {
                 verify_response(&verifier, &response),
                 Err(VerifyResponseError::ServerBadTime(_))
             ));
-            let mut forged = response;
-            let index = forged.len() - 13;
-            forged[index] ^= 1;
+            let mut forged_response = response;
+            let index = forged_response.len() - 13;
+            forged_response[index] ^= 1;
 
             assert!(
-                !verify_response(&verifier, &forged)
+                !verify_response(&verifier, &forged_response)
                     .unwrap_err()
                     .is_authenticated()
             );
         } else {
-            let mut forged = query_data;
-            forged[2] ^= 1;
+            let mut forged_query_data = query_data;
+            forged_query_data[2] ^= 1;
             let response = build_failed_response(
-                &forged,
-                verify_tsig(&forged, key.clone()).unwrap_err(),
+                &forged_query_data,
+                verify_tsig(&forged_query_data, key.clone()).unwrap_err(),
                 ResponseLimit::STREAM,
             );
 
@@ -410,14 +417,14 @@ fn tsig_errors_with_distinct_long_names_fit_udp() {
                             let query_data = additional.finish();
 
                             assert_eq!(query_data.len(), request_len);
-                            let full = build_failed_response(
+                            let full_response = build_failed_response(
                                 &query_data,
                                 verify_tsig(&query_data, key.clone()).unwrap_err(),
                                 ResponseLimit::STREAM,
                             );
 
                             assert_eq!(
-                                Message::from_octets(full.as_slice())
+                                Message::from_octets(full_response.as_slice())
                                     .unwrap()
                                     .header_counts()
                                     .qdcount(),
@@ -443,7 +450,7 @@ fn tsig_errors_with_distinct_long_names_fit_udp() {
                             assert!(!message.header().tc());
                             assert_eq!(
                                 message.header_counts().qdcount(),
-                                u16::from(full.len() <= limit)
+                                u16::from(full_response.len() <= limit)
                             );
                             assert_eq!(
                                 message.opt().map(|opt| opt.dnssec_ok()),
@@ -491,17 +498,17 @@ fn tsig_errors_with_distinct_long_names_fit_udp() {
                                     .unwrap_err()
                                     .is_authenticated()
                             );
-                            let mut forged = response;
-                            let index = forged.len()
+                            let mut forged_response = response;
+                            let index = forged_response.len()
                                 - if stale {
                                     13
                                 } else {
                                     7
                                 };
-                            forged[index] ^= 1;
+                            forged_response[index] ^= 1;
 
                             assert!(
-                                !verify_response(&verifier, &forged)
+                                !verify_response(&verifier, &forged_response)
                                     .unwrap_err()
                                     .is_authenticated()
                             );
@@ -571,10 +578,10 @@ fn build_signed_update_with_tsig_fields(
     rcode: TsigRcode,
     other: &[u8],
 ) -> Vec<u8> {
-    let base = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
+    let unsigned_query_data = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
     let key_name = encode_name("update-key");
     let algorithm_name = encode_name(algorithm.as_str());
-    let mut digest = base.clone();
+    let mut digest = unsigned_query_data.clone();
     digest.extend_from_slice(&key_name);
     digest.extend_from_slice(&Class::ANY.to_int().to_be_bytes());
     digest.extend_from_slice(&0u32.to_be_bytes());
@@ -590,20 +597,20 @@ fn build_signed_update_with_tsig_fields(
     rdata.extend_from_slice(&300u16.to_be_bytes());
     rdata.extend_from_slice(&(mac.len() as u16).to_be_bytes());
     rdata.extend_from_slice(&mac);
-    rdata.extend_from_slice(&base[..2]);
+    rdata.extend_from_slice(&unsigned_query_data[..2]);
     rdata.extend_from_slice(&rcode.to_int().to_be_bytes());
     rdata.extend_from_slice(&(other.len() as u16).to_be_bytes());
     rdata.extend_from_slice(other);
-    let mut message = base;
-    message[10..12].copy_from_slice(&1u16.to_be_bytes());
-    message.extend_from_slice(&key_name);
-    message.extend_from_slice(&Rtype::TSIG.to_int().to_be_bytes());
-    message.extend_from_slice(&Class::ANY.to_int().to_be_bytes());
-    message.extend_from_slice(&0u32.to_be_bytes());
-    message.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
-    message.extend_from_slice(&rdata);
+    let mut query_data = unsigned_query_data;
+    query_data[10..12].copy_from_slice(&1u16.to_be_bytes());
+    query_data.extend_from_slice(&key_name);
+    query_data.extend_from_slice(&Rtype::TSIG.to_int().to_be_bytes());
+    query_data.extend_from_slice(&Class::ANY.to_int().to_be_bytes());
+    query_data.extend_from_slice(&0u32.to_be_bytes());
+    query_data.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+    query_data.extend_from_slice(&rdata);
 
-    message
+    query_data
 }
 
 /// Extract the response status and TSIG fields.
@@ -639,8 +646,8 @@ fn build_failed_response(query_data: &[u8], error: TsigError, limit: ResponseLim
 
 /// Check the response MAC against the request and actual wire fields.
 pub(crate) fn assert_response_mac(query_data: &[u8], response: &[u8], algorithm: TsigAlgorithm) {
-    let request = Message::from_octets(query_data).unwrap();
-    let request_tsig = request
+    let query = Message::from_octets(query_data).unwrap();
+    let request_tsig = query
         .additional()
         .unwrap()
         .limit_to::<Tsig<_, _>>()
@@ -665,9 +672,10 @@ pub(crate) fn assert_response_mac(query_data: &[u8], response: &[u8], algorithm:
         .unwrap()
         .unwrap();
     let data = tsig.data();
-    let mut unsigned = response[..tsig_start].to_vec();
-    unsigned[..2].copy_from_slice(&data.original_id().to_be_bytes());
-    unsigned[10..12].copy_from_slice(&(message.header_counts().arcount() - 1).to_be_bytes());
+    let mut unsigned_response = response[..tsig_start].to_vec();
+    unsigned_response[..2].copy_from_slice(&data.original_id().to_be_bytes());
+    unsigned_response[10..12]
+        .copy_from_slice(&(message.header_counts().arcount() - 1).to_be_bytes());
 
     // RFC 8945, Section 4.3: sign the wire Other Data, including its six-byte time.
     let request_mac = request_tsig.data().mac();
@@ -676,7 +684,7 @@ pub(crate) fn assert_response_mac(query_data: &[u8], response: &[u8], algorithm:
         .to_be_bytes()
         .to_vec();
     digest.extend_from_slice(request_mac);
-    digest.extend_from_slice(&unsigned);
+    digest.extend_from_slice(&unsigned_response);
     tsig.owner().compose_canonical(&mut digest).unwrap();
     digest.extend_from_slice(&Class::ANY.to_int().to_be_bytes());
     digest.extend_from_slice(&0u32.to_be_bytes());
@@ -1057,12 +1065,12 @@ fn truncated_requests_follow_validation_order() {
                         }
                     }
 
-                    let unknown_key = build_failed_response(
+                    let unknown_key_response = build_failed_response(
                         &query_data,
                         reject_unknown_key(&query_data),
                         ResponseLimit::STREAM,
                     );
-                    let (_, tsig_rcode, _, mac, _) = extract_response_tsig(&unknown_key);
+                    let (_, tsig_rcode, _, mac, _) = extract_response_tsig(&unknown_key_response);
 
                     assert_eq!(tsig_rcode, TsigRcode::BADKEY);
                     assert!(mac.is_empty());
@@ -1154,30 +1162,37 @@ fn reserved_tsig_size_covers_maximum_key_name() {
 /// Verify that malformed TSIG requests are not treated as unsigned.
 #[test]
 fn tsig_parser_rejects_unparseable_signature() {
-    let signed = build_signed_update(TsigAlgorithm::HmacSha256, now_secs());
+    let signed_query_data = build_signed_update(TsigAlgorithm::HmacSha256, now_secs());
 
     assert!(matches!(
-        request_signature(&signed),
+        request_signature(&signed_query_data),
         RequestSignature::Key(RequestTsig { name, fudge: 300 }) if name == "update-key"
     ));
 
     // Malformed TSIG must not fall through to address-based authorization.
-    let mut empty_rdata = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
-    empty_rdata[10..12].copy_from_slice(&1u16.to_be_bytes()); // ARCOUNT
-    empty_rdata.extend_from_slice(&encode_name("update-key"));
-    empty_rdata.extend_from_slice(&Rtype::TSIG.to_int().to_be_bytes());
-    empty_rdata.extend_from_slice(&Class::ANY.to_int().to_be_bytes());
-    empty_rdata.extend_from_slice(&0u32.to_be_bytes()); // TTL
-    empty_rdata.extend_from_slice(&0u16.to_be_bytes()); // RDLENGTH
+    let mut empty_rdata_query_data =
+        parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
+    empty_rdata_query_data[10..12].copy_from_slice(&1u16.to_be_bytes()); // ARCOUNT
+    empty_rdata_query_data.extend_from_slice(&encode_name("update-key"));
+    empty_rdata_query_data.extend_from_slice(&Rtype::TSIG.to_int().to_be_bytes());
+    empty_rdata_query_data.extend_from_slice(&Class::ANY.to_int().to_be_bytes());
+    empty_rdata_query_data.extend_from_slice(&0u32.to_be_bytes()); // TTL
+    empty_rdata_query_data.extend_from_slice(&0u16.to_be_bytes()); // RDLENGTH
 
-    assert_eq!(request_signature(&empty_rdata), RequestSignature::Malformed);
+    assert_eq!(
+        request_signature(&empty_rdata_query_data),
+        RequestSignature::Malformed
+    );
 
     // An overrun prevents establishing whether more records follow.
-    let mut overrun = empty_rdata.clone();
-    let rdlength_at = overrun.len() - 2;
-    overrun[rdlength_at..].copy_from_slice(&8u16.to_be_bytes());
+    let mut overrun_query_data = empty_rdata_query_data.clone();
+    let rdlength_at = overrun_query_data.len() - 2;
+    overrun_query_data[rdlength_at..].copy_from_slice(&8u16.to_be_bytes());
 
-    assert_eq!(request_signature(&overrun), RequestSignature::Malformed);
+    assert_eq!(
+        request_signature(&overrun_query_data),
+        RequestSignature::Malformed
+    );
 
     assert_eq!(
         request_signature(&parser::tests::build_minimal_update_with_ztype(
@@ -1194,51 +1209,57 @@ fn build_update_with_mac_len(mac_len: usize) -> Vec<u8> {
     let algorithm_name = encode_name(TsigAlgorithm::HmacSha256.as_str());
     let mac = vec![0; mac_len];
 
-    let mut message = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
-    message[10..12].copy_from_slice(&1u16.to_be_bytes()); // ARCOUNT
-    message.extend_from_slice(&key_name);
-    message.extend_from_slice(&Rtype::TSIG.to_int().to_be_bytes());
-    message.extend_from_slice(&Class::ANY.to_int().to_be_bytes());
-    message.extend_from_slice(&0u32.to_be_bytes()); // TTL
+    let mut query_data = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
+    query_data[10..12].copy_from_slice(&1u16.to_be_bytes()); // ARCOUNT
+    query_data.extend_from_slice(&key_name);
+    query_data.extend_from_slice(&Rtype::TSIG.to_int().to_be_bytes());
+    query_data.extend_from_slice(&Class::ANY.to_int().to_be_bytes());
+    query_data.extend_from_slice(&0u32.to_be_bytes()); // TTL
     let rdlen = algorithm_name.len() + 6 + 2 + 2 + mac.len() + 2 + 2 + 2;
-    message.extend_from_slice(&(rdlen as u16).to_be_bytes());
-    message.extend_from_slice(&algorithm_name);
-    message.extend_from_slice(&encode_u48(now_secs()));
-    message.extend_from_slice(&300u16.to_be_bytes());
-    message.extend_from_slice(&(mac.len() as u16).to_be_bytes());
-    message.extend_from_slice(&mac);
-    message.extend_from_slice(&[0x12, 0x34]); // original ID
-    message.extend_from_slice(&0u16.to_be_bytes()); // error
-    message.extend_from_slice(&0u16.to_be_bytes()); // other len
+    query_data.extend_from_slice(&(rdlen as u16).to_be_bytes());
+    query_data.extend_from_slice(&algorithm_name);
+    query_data.extend_from_slice(&encode_u48(now_secs()));
+    query_data.extend_from_slice(&300u16.to_be_bytes());
+    query_data.extend_from_slice(&(mac.len() as u16).to_be_bytes());
+    query_data.extend_from_slice(&mac);
+    query_data.extend_from_slice(&[0x12, 0x34]); // original ID
+    query_data.extend_from_slice(&0u16.to_be_bytes()); // error
+    query_data.extend_from_slice(&0u16.to_be_bytes()); // other len
 
-    message
+    query_data
 }
 
 /// Verify that malformed TSIG placement and MAC lengths are rejected while valid
 /// truncation is admitted (RFC 8945, Sections 5.2 and 5.2.2.1).
 #[test]
 fn tsig_parser_rejects_invalid_section_5_2_envelopes() {
-    let signed = build_signed_update(TsigAlgorithm::HmacSha256, now_secs());
+    let signed_query_data = build_signed_update(TsigAlgorithm::HmacSha256, now_secs());
 
     // An A record after the TSIG: the TSIG is no longer the last record.
-    let mut not_last = signed.clone();
-    not_last[10..12].copy_from_slice(&2u16.to_be_bytes());
-    not_last.extend_from_slice(&encode_name("host.example.com"));
-    not_last.extend_from_slice(&Rtype::A.to_int().to_be_bytes());
-    not_last.extend_from_slice(&Class::IN.to_int().to_be_bytes());
-    not_last.extend_from_slice(&0u32.to_be_bytes());
-    not_last.extend_from_slice(&4u16.to_be_bytes());
-    not_last.extend_from_slice(&[192, 0, 2, 1]);
+    let mut nonfinal_tsig_query_data = signed_query_data.clone();
+    nonfinal_tsig_query_data[10..12].copy_from_slice(&2u16.to_be_bytes());
+    nonfinal_tsig_query_data.extend_from_slice(&encode_name("host.example.com"));
+    nonfinal_tsig_query_data.extend_from_slice(&Rtype::A.to_int().to_be_bytes());
+    nonfinal_tsig_query_data.extend_from_slice(&Class::IN.to_int().to_be_bytes());
+    nonfinal_tsig_query_data.extend_from_slice(&0u32.to_be_bytes());
+    nonfinal_tsig_query_data.extend_from_slice(&4u16.to_be_bytes());
+    nonfinal_tsig_query_data.extend_from_slice(&[192, 0, 2, 1]);
 
-    assert_eq!(request_signature(&not_last), RequestSignature::Malformed);
+    assert_eq!(
+        request_signature(&nonfinal_tsig_query_data),
+        RequestSignature::Malformed
+    );
 
     // The TSIG record twice over.
     let base_len = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int()).len();
-    let mut doubled = signed;
-    doubled[10..12].copy_from_slice(&2u16.to_be_bytes());
-    doubled.extend_from_within(base_len..);
+    let mut duplicate_tsig_query_data = signed_query_data;
+    duplicate_tsig_query_data[10..12].copy_from_slice(&2u16.to_be_bytes());
+    duplicate_tsig_query_data.extend_from_within(base_len..);
 
-    assert_eq!(request_signature(&doubled), RequestSignature::Malformed);
+    assert_eq!(
+        request_signature(&duplicate_tsig_query_data),
+        RequestSignature::Malformed
+    );
 
     // SHA-256 allows 16..=32 bytes structurally; key validation may still
     // reject 16-byte truncation with BADTRUNC.
@@ -1261,17 +1282,23 @@ fn tsig_envelope_rejects_wrong_class_ttl_and_sections() {
     let class = start + encode_name("update-key").len() + 2;
 
     for offset in [class + 1, class + 5] {
-        let mut malformed = query_data.clone();
-        malformed[offset] = 1;
-        assert_eq!(request_signature(&malformed), RequestSignature::Malformed);
+        let mut malformed_query_data = query_data.clone();
+        malformed_query_data[offset] = 1;
+        assert_eq!(
+            request_signature(&malformed_query_data),
+            RequestSignature::Malformed
+        );
     }
 
     for count in [6, 8] {
-        let mut malformed = query_data.clone();
-        malformed[count..count + 2].copy_from_slice(&1u16.to_be_bytes());
-        malformed[10..12].fill(0);
+        let mut malformed_query_data = query_data.clone();
+        malformed_query_data[count..count + 2].copy_from_slice(&1u16.to_be_bytes());
+        malformed_query_data[10..12].fill(0);
 
-        assert_eq!(request_signature(&malformed), RequestSignature::Malformed);
+        assert_eq!(
+            request_signature(&malformed_query_data),
+            RequestSignature::Malformed
+        );
     }
 }
 
@@ -1279,8 +1306,6 @@ fn tsig_envelope_rejects_wrong_class_ttl_and_sections() {
 /// only naming the RCODE it was for.
 #[test]
 fn build_error_response_keeps_the_cause_of_a_failure() {
-    use std::error::Error;
-
     let builder = MessageBuilder::new_vec();
     let mut question = builder.question();
     question
@@ -1302,5 +1327,5 @@ fn build_error_response_keeps_the_cause_of_a_failure() {
         matches!(error, BuildErrorResponseError::Build { .. }),
         "{error:?}"
     );
-    assert!(error.source().is_some(), "{error:?}");
+    assert!(std::error::Error::source(&error).is_some(), "{error:?}");
 }

@@ -14,6 +14,7 @@ pub(crate) async fn create_secondary(
     request: &CreateSecondaryRequest,
 ) -> Result<DaemonResponse<SingleSecondaryResponse>, ServiceError> {
     let response = secondary::create(cx, &Caller::socket(), request).await?;
+
     Ok(DaemonResponse {
         message: "Secondary registered successfully".to_string(),
         data: SingleSecondaryResponse {
@@ -28,6 +29,7 @@ pub(crate) async fn list_secondaries(
     page: PageRequest,
 ) -> Result<DaemonResponse<PaginatedResponse<SecondaryResponse>>, ServiceError> {
     let response = secondary::list(cx, &Caller::socket(), page).await?;
+
     Ok(DaemonResponse {
         message: "Secondaries retrieved successfully".to_string(),
         data: response,
@@ -40,6 +42,7 @@ pub(crate) async fn get_secondary(
     name: &str,
 ) -> Result<DaemonResponse<SingleSecondaryResponse>, ServiceError> {
     let response = secondary::get_by_name(cx, &Caller::socket(), name).await?;
+
     Ok(DaemonResponse {
         message: "Secondary retrieved successfully".to_string(),
         data: SingleSecondaryResponse {
@@ -55,6 +58,7 @@ pub(crate) async fn update_secondary(
     request: &UpdateSecondaryRequest,
 ) -> Result<DaemonResponse<SingleSecondaryResponse>, ServiceError> {
     let response = secondary::update(cx, &Caller::socket(), name, request).await?;
+
     Ok(DaemonResponse {
         message: "Secondary updated successfully".to_string(),
         data: SingleSecondaryResponse {
@@ -79,6 +83,7 @@ pub(crate) async fn check_secondary(
     name: &str,
 ) -> Result<DaemonResponse<CheckSecondaryResponse>, ServiceError> {
     let response = secondary::check(cx, &Caller::socket(), name).await?;
+
     let message = if response.is_healthy() {
         format!("Secondary '{name}' passed the check")
     } else {

@@ -196,7 +196,7 @@ impl From<Days> for u32 {
 impl From<Days> for i32 {
     /// Convert to the row form; the range invariant makes it exact.
     fn from(days: Days) -> Self {
-        days.0 as Self
+        Self::try_from(days.0).expect("day count fits i32 by construction")
     }
 }
 
@@ -255,7 +255,7 @@ pub struct ParseDnssecKeyLayoutError {
 }
 
 /// How a zone divides DNSSEC signing responsibilities among keys.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum DnssecKeyLayout {
     /// One combined signing key.

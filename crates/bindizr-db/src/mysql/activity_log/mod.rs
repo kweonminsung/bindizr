@@ -26,7 +26,7 @@ pub(crate) async fn create_many_tx(
     // Bound each statement to 6000 parameters.
     const CHUNK: usize = 500;
 
-    for chunk in logs.chunks(CHUNK) {
+    for chunk_logs in logs.chunks(CHUNK) {
         let mut builder = QueryBuilder::<MySql>::new(
             r#"
             INSERT INTO activity_log (
@@ -35,12 +35,12 @@ pub(crate) async fn create_many_tx(
             )
             "#,
         );
-        builder.push_values(chunk, |mut row, _| {
+        builder.push_values(chunk_logs, |mut row, _| {
             row.push("?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?");
         });
 
         let mut query = sqlx::query(builder.sql());
-        for log in chunk {
+        for log in chunk_logs {
             let (actor_kind, actor_name) = log.actor.as_ref().map(ChangeActor::as_columns).unzip();
             query = query
                 .bind(log.operation.as_str())
@@ -95,7 +95,8 @@ pub(crate) async fn count_by_filter(
     filter: &ActivityLogFilter,
 ) -> Result<u64, DatabaseError> {
     let mut query = query_with_filters("SELECT COUNT(*) FROM activity_log WHERE TRUE", filter)?;
-    Ok(query.build_query_scalar::<i64>().fetch_one(pool).await? as u64)
+    let count = query.build_query_scalar::<i64>().fetch_one(pool).await?;
+    sql::decode_count(count)
 }
 
 /// Build a listing or count query with the same activity filters.

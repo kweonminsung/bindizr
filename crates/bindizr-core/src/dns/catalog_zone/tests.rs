@@ -16,10 +16,11 @@ fn extract_member_zones_requires_apex_ns() {
     ] {
         let mut records = vec![version.clone()];
         records.extend(extra);
-        assert!(matches!(
+        assert_eq!(
             extract_member_zones(&records, &catalog_zone_name),
-            Err(ExtractMemberZonesError::MissingApexNs)
-        ));
+            Err(ExtractMemberZonesError::MissingApexNs),
+            "records={records:?}"
+        );
     }
 
     for owner in [
@@ -38,7 +39,8 @@ fn extract_member_zones_requires_apex_ns() {
         assert!(
             extract_member_zones(&records, &catalog_zone_name)
                 .unwrap()
-                .is_empty()
+                .is_empty(),
+            "owner={owner}"
         );
     }
 }
@@ -55,7 +57,7 @@ fn name_record(owner: &str, rtype: Rtype, target: &str) -> TransferRecord {
 
 /// Build the catalog's version TXT record with the given character-string.
 fn version_record(catalog_zone_name: &str, version: &[u8]) -> TransferRecord {
-    let mut rdata = vec![version.len() as u8];
+    let mut rdata = vec![u8::try_from(version.len()).unwrap()];
     rdata.extend_from_slice(version);
 
     TransferRecord {
@@ -84,10 +86,10 @@ fn extract_member_zones_reads_ptr_members_under_zones_label() {
         name_record("stray.catalog.example.", Rtype::PTR, "stray.example."),
     ];
 
-    let members = extract_member_zones(&records, &catalog_zone_name).unwrap();
+    let member_zone_names = extract_member_zones(&records, &catalog_zone_name).unwrap();
 
     assert_eq!(
-        members,
+        member_zone_names,
         vec![
             ZoneName::parse("zone-a.example").unwrap(),
             ZoneName::parse("zone-b.example").unwrap(),
@@ -183,10 +185,7 @@ fn extract_member_zones_rejects_missing_or_foreign_version_and_foreign_owner() {
 
     let missing = extract_member_zones(slice::from_ref(&member), &catalog_zone_name);
 
-    assert!(matches!(
-        missing,
-        Err(ExtractMemberZonesError::MissingVersion)
-    ));
+    assert_eq!(missing, Err(ExtractMemberZonesError::MissingVersion));
 
     let two_versions = extract_member_zones(
         &[
@@ -266,7 +265,7 @@ fn zone_name_to_member_id_preserves_identity_across_case_changes() {
 fn zone_name_to_member_id_fits_label_limit_for_longest_zone_name() {
     // RFC 9432, Section 4.1: the id is one label, so the longest zone
     // name must still fit under the 63-byte label cap.
-    let long = [
+    let long_zone_name = [
         "a".repeat(63),
         "b".repeat(63),
         "c".repeat(63),
@@ -274,8 +273,8 @@ fn zone_name_to_member_id_fits_label_limit_for_longest_zone_name() {
     ]
     .join(".");
 
-    assert_eq!(long.len(), 253);
-    assert!(zone_name_to_member_id(&ZoneName::parse(&long).unwrap()).len() <= 63);
+    assert_eq!(long_zone_name.len(), 253);
+    assert!(zone_name_to_member_id(&ZoneName::parse(&long_zone_name).unwrap()).len() <= 63);
 }
 
 /// Verify that `zone_name_to_member_id` distinguishes dot from dash.

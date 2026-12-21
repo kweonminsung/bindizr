@@ -3,8 +3,10 @@
 use domain::base::iana::Class;
 use domain::base::{Record, Ttl, UnknownRecordData};
 use domain::rdata::{A, Cname, Mx, Srv, Txt};
+use domain::tsig::Algorithm;
 
 use super::*;
+use crate::common::dns::tsig::SigningKey;
 
 /// Verify that `extract_dns_records` renders values in harness comparison format.
 #[test]
@@ -176,9 +178,17 @@ fn extract_dns_records_decodes_wks_service_bitmaps() {
         let records =
             extract_dns_records(&Message::from_octets(build_wks_response(rdata)).unwrap()).unwrap();
 
-        assert_eq!(records.len(), 1);
-        assert_eq!(records[0].record_type, Rtype::WKS.to_int());
-        assert_eq!(records[0].value, Some(json!(expected)));
+        assert_eq!(records.len(), 1, "expected={expected}: {records:?}");
+        assert_eq!(
+            records[0].record_type,
+            Rtype::WKS.to_int(),
+            "expected={expected}: {records:?}"
+        );
+        assert_eq!(
+            records[0].value,
+            Some(json!(expected)),
+            "expected={expected}: {records:?}"
+        );
     }
 }
 
@@ -206,4 +216,28 @@ fn extract_dns_records_treats_nxdomain_as_no_records() {
     let records = extract_dns_records(&Message::from_octets(builder.finish()).unwrap()).unwrap();
 
     assert!(records.is_empty());
+}
+
+/// Verify that direct, alternate and nested signing-key Debug output redacts the secret.
+#[test]
+fn signing_key_redacts_secret_in_direct_and_nested_debug() {
+    let key = SigningKey {
+        name: "debug-key".to_string(),
+        secret: "dummy-tsig-secret-for-debug".to_string(),
+        algorithm: Algorithm::Sha256,
+    };
+
+    for (label, output) in [
+        ("direct", format!("{key:?}")),
+        ("alternate", format!("{key:#?}")),
+        ("nested", format!("{:?}", Some(&key))),
+        ("nested alternate", format!("{:#?}", Some(&key))),
+    ] {
+        assert!(output.contains("debug-key"), "{label}: {output}");
+        assert!(output.contains("[REDACTED]"), "{label}: {output}");
+        assert!(
+            !output.contains("dummy-tsig-secret-for-debug"),
+            "{label}: {output}"
+        );
+    }
 }

@@ -196,7 +196,7 @@ pub(crate) struct AdapterConfig {
 impl AdapterConfig {
     /// Validate CLI options and build the adapter configuration.
     pub(crate) fn load(cli: Cli) -> Result<Self, LoadAdapterConfigError> {
-        let bindizr_url = cli.bindizr_url.as_str().parse()?;
+        let bindizr_url = cli.bindizr_url.as_str().parse::<BindizrUrl>()?;
 
         let token = match &cli.token_file {
             Some(path) => Some(

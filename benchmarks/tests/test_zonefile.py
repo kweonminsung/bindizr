@@ -20,6 +20,6 @@ class ZoneFileTests(TestCase):
         """Verify that MX and CNAME targets remain absolute and MX priority is retained."""
         for value in ("mail.example", "mail.example."):
             self.assertEqual(zonefile.build_record_data(
-                {"type": "MX", "value": value, "priority": 20}), "20 mail.example.")
+                {"type": "MX", "value": value, "priority": 20}), "20 mail.example.", f"value={value!r}")
             self.assertEqual(zonefile.build_record_data(
-                {"type": "CNAME", "value": value}), "mail.example.")
+                {"type": "CNAME", "value": value}), "mail.example.", f"value={value!r}")

@@ -4,6 +4,7 @@ use std::os::unix::ffi::OsStringExt;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
+use serde_json::Value;
 use tokio::time;
 
 use crate::common;
@@ -156,16 +157,19 @@ fn doctor_reports_config_path_and_override_failures() {
             command.env(name, &invalid);
         }
         let output = command.output().expect("failed to run bindizr CLI");
-        let report: serde_json::Value =
+        let report: Value =
             serde_json::from_slice(&output.stdout).expect("doctor did not return JSON");
         let first = &report["checks"][0];
         let message = first["message"]
             .as_str()
             .expect("the config check has no message");
 
-        assert!(!output.status.success());
-        assert_eq!(first["status"], "failed");
-        assert!(message.contains(expected), "{message}");
-        assert!(!message.contains("private-value"), "{message}");
+        assert!(!output.status.success(), "expected={expected}: {report}");
+        assert_eq!(first["status"], "failed", "expected={expected}: {report}");
+        assert!(message.contains(expected), "expected={expected}: {message}");
+        assert!(
+            !message.contains("private-value"),
+            "expected={expected}: diagnostic leaked private config material: {message}"
+        );
     }
 }

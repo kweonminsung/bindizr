@@ -59,22 +59,33 @@ async fn dnssec_disable_rejects_invalid_parent_responses_without_changes() {
 
             let (status, body) = app.send_request(method, &path, None).await;
 
-            assert_eq!(status, StatusCode::CONFLICT, "{rcode}/{class}: {body}");
-            assert_eq!(body["code"], "DNSSEC_DS_UNVERIFIED", "{body}");
+            assert_eq!(
+                status,
+                StatusCode::CONFLICT,
+                "{rcode}/{class} {path}: {body}"
+            );
+            assert_eq!(
+                body["code"], "DNSSEC_DS_UNVERIFIED",
+                "{rcode}/{class} {path}: {body}"
+            );
         }
 
         let (_, after) = app
             .send_request(Method::GET, &format!("/zones/{zone_name}/dnssec"), None)
             .await;
 
-        assert_eq!(after, before);
-        assert_eq!(app.read_zone_serial(zone_name).await, base_serial);
+        assert_eq!(after, before, "{rcode}/{class}");
+        assert_eq!(
+            app.read_zone_serial(zone_name).await,
+            base_serial,
+            "{rcode}/{class}"
+        );
 
         let (_, versions_after) = app
             .send_request(Method::GET, &format!("/zones/{zone_name}/versions"), None)
             .await;
 
-        assert_eq!(versions_after, versions_before);
+        assert_eq!(versions_after, versions_before, "{rcode}/{class}");
     }
 
     // A matching digest still belongs to its record class.
@@ -656,7 +667,7 @@ async fn dnssec_rollover_advance_accepts_the_sha1_ds_a_parent_computed_itself() 
     .unwrap();
 
     // Serve a parent-computed SHA-1 DS, which status never renders.
-    let new_ds = DsRecord::sha1_from_status(&body, zone_name, new_key_tag, 60);
+    let new_ds = DsRecord::from_status_with_sha1(&body, zone_name, new_key_tag, 60);
     parent.set_ds(vec![old_ds, new_ds]);
 
     let (status, body) = app

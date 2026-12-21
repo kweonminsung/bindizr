@@ -20,7 +20,7 @@ pub(crate) enum ValidateEndpointError {
 }
 
 /// Why a plan could not become a bindizr change set.
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub(crate) enum ConvertChangesError {
     #[error("updateOld and updateNew must pair up ({old} vs {new} endpoints)")]
     UnpairedUpdates { old: usize, new: usize },

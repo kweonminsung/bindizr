@@ -17,10 +17,10 @@ pub(crate) async fn create_many_tx(
     const CHUNK: usize = 400;
     const ROW: &str = "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
-    for chunk in changes.chunks(CHUNK) {
+    for chunk_changes in changes.chunks(CHUNK) {
         let mut sql = "INSERT INTO zone_record_changes (zone_id, serial, operation, record_name, record_type, record_value, record_rdata, record_ttl, record_priority, derived, created_at) VALUES ".to_string();
 
-        for i in 0..chunk.len() {
+        for i in 0..chunk_changes.len() {
             if i > 0 {
                 sql.push(',');
             }
@@ -30,7 +30,7 @@ pub(crate) async fn create_many_tx(
         let now = Utc::now();
         let mut query = sqlx::query(AssertSqlSafe(sql));
 
-        for change in chunk {
+        for change in chunk_changes {
             query = query
                 .bind(change.zone_id)
                 .bind(change.serial)
@@ -76,7 +76,7 @@ pub(crate) async fn count_between_serials_tx(
     .fetch_one(&mut **tx)
     .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// List record changes in `(from_serial, to_serial]` consistently with

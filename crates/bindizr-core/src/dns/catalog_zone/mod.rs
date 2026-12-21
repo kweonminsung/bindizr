@@ -97,7 +97,7 @@ pub fn extract_member_zones(
     let mut version = None;
     let mut apex_ns = false;
     let mut member_nodes: HashMap<Vec<u8>, ZoneName> = HashMap::new();
-    let mut listed: HashSet<&ZoneName> = HashSet::new();
+    let mut listed_zone_names: HashSet<&ZoneName> = HashSet::new();
 
     for record in records {
         let owner = OwnerName::parse_absolute_in_zone(&record.name, catalog_zone_name).map_err(
@@ -118,15 +118,15 @@ pub fn extract_member_zones(
                 version = Some(record.rdata.as_bytes());
             }
             Rtype::PTR if labels.len() == 2 && labels[1] == MEMBER_SUBTREE.as_bytes() => {
-                let target = WireName::from_octets(record.rdata.as_bytes().to_vec())
+                let zone_name = WireName::from_octets(record.rdata.as_bytes().to_vec())
                     .map_err(|source| ExtractMemberZonesError::MemberRdata {
                         name: record.name.clone(),
                         source,
                     })?
                     .to_string();
-                let member_zone_name = ZoneName::parse(&target).map_err(|source| {
+                let member_zone_name = ZoneName::parse(&zone_name).map_err(|source| {
                     ExtractMemberZonesError::MemberName {
-                        name: target,
+                        name: zone_name,
                         source,
                     }
                 })?;
@@ -166,7 +166,7 @@ pub fn extract_member_zones(
     let mut member_zone_names: Vec<ZoneName> = member_nodes.into_values().collect();
 
     for member_zone_name in &member_zone_names {
-        if !listed.insert(member_zone_name) {
+        if !listed_zone_names.insert(member_zone_name) {
             return Err(ExtractMemberZonesError::MemberRepeated {
                 name: member_zone_name.to_string(),
             });

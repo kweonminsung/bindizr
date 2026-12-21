@@ -7,21 +7,21 @@ use super::*;
 
 /// Exchange datagrams through connected clients, which accept replies only
 /// from the address and port they queried.
-async fn exchange(bind_ip: IpAddr, destinations: &[IpAddr]) {
+async fn exchange(bind_ip: IpAddr, destination_ips: &[IpAddr]) {
     let socket = net::UdpSocket::bind((bind_ip, 0)).await.unwrap();
     let port = socket.local_addr().unwrap().port();
     let socket = Arc::new(UdpSocket::new(socket).unwrap());
     let mut clients = Vec::new();
 
-    for (index, destination) in destinations.iter().enumerate() {
-        let client_ip = if destination.is_ipv4() {
+    for (index, destination_ip) in destination_ips.iter().enumerate() {
+        let client_ip = if destination_ip.is_ipv4() {
             IpAddr::V4(Ipv4Addr::LOCALHOST)
         } else {
             IpAddr::V6(Ipv6Addr::LOCALHOST)
         };
 
         let client = net::UdpSocket::bind((client_ip, 0)).await.unwrap();
-        client.connect((*destination, port)).await.unwrap();
+        client.connect((*destination_ip, port)).await.unwrap();
         client.send(&[u8::try_from(index).unwrap()]).await.unwrap();
 
         clients.push(client);
@@ -29,7 +29,7 @@ async fn exchange(bind_ip: IpAddr, destinations: &[IpAddr]) {
 
     let mut received = Vec::new();
 
-    for _ in destinations {
+    for _ in destination_ips {
         let mut buffer = [0; 128];
 
         let (len, target) = time::timeout(Duration::from_secs(2), socket.recv_from(&mut buffer))
@@ -39,10 +39,15 @@ async fn exchange(bind_ip: IpAddr, destinations: &[IpAddr]) {
 
         let index = usize::from(buffer[0]);
 
-        assert_eq!(target.local_ip.to_canonical(), destinations[index]);
+        assert_eq!(
+            target.local_ip.to_canonical(),
+            destination_ips[index],
+            "index={index}, target={target:?}"
+        );
         assert_eq!(
             target.client_addr.ip(),
-            clients[index].local_addr().unwrap().ip()
+            clients[index].local_addr().unwrap().ip(),
+            "index={index}, target={target:?}"
         );
         received.push((target, buffer[..len].to_vec()));
     }
@@ -73,7 +78,11 @@ async fn exchange(bind_ip: IpAddr, destinations: &[IpAddr]) {
             .unwrap()
             .unwrap();
 
-        assert_eq!(peer, SocketAddr::new(destinations[index], port));
+        assert_eq!(
+            peer,
+            SocketAddr::new(destination_ips[index], port),
+            "index={index}"
+        );
         assert_eq!(&buffer[..len], &[u8::try_from(index).unwrap()]);
     }
 }
@@ -113,15 +122,15 @@ async fn udp_preserves_both_address_families_when_bound_to_ipv6_wildcard() {
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn udp_preserves_destination_across_interleaved_requests() {
-    let destinations = [
+    let destination_ips = [
         Ipv4Addr::new(127, 0, 0, 2).into(),
         Ipv4Addr::LOCALHOST.into(),
         Ipv4Addr::new(127, 0, 0, 3).into(),
         Ipv4Addr::new(127, 0, 0, 2).into(),
     ];
 
-    exchange(Ipv4Addr::UNSPECIFIED.into(), &destinations).await;
-    exchange(Ipv6Addr::UNSPECIFIED.into(), &destinations).await;
+    exchange(Ipv4Addr::UNSPECIFIED.into(), &destination_ips).await;
+    exchange(Ipv6Addr::UNSPECIFIED.into(), &destination_ips).await;
 }
 
 /// Verify that a truncated datagram is rejected before it can be parsed or answered.
@@ -190,10 +199,10 @@ async fn udp_send_enforces_the_response_budget() {
             .unwrap(),
         512
     );
-    let mut response = [0; 1024];
+    let mut buffer = [0; 1024];
 
     assert_eq!(
-        time::timeout(Duration::from_secs(1), client.recv(&mut response))
+        time::timeout(Duration::from_secs(1), client.recv(&mut buffer))
             .await
             .unwrap()
             .unwrap(),

@@ -32,12 +32,12 @@ use crate::types::{RecordResponse, RecordValue};
 use crate::zone;
 
 /// Identify the record with the same relative owner and type used by grants.
-pub(crate) fn activity_target(zone_name: &ZoneName, record: &Record) -> ActivityTarget {
+pub(crate) fn build_activity_target(zone_name: &ZoneName, record: &Record) -> ActivityTarget {
     ActivityTarget {
-        record_id: record.id.written().map(i32::from),
+        record_id: record.id.written(),
         record_name: Some(record.name.to_string()),
         record_type: Some(record.record_type.to_string()),
-        ..zone::activity_target(zone_name)
+        ..zone::build_activity_target(zone_name)
     }
 }
 

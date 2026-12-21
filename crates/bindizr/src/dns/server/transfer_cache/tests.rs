@@ -11,10 +11,10 @@ use super::*;
 const MAX_RECORDS: usize = 500_000;
 
 /// Build cached zone content with the requested record count.
-fn zone_content(records: usize) -> CachedTransferContent {
-    let records = (0..records)
+fn build_zone_content(record_count: usize) -> CachedTransferContent {
+    let records = (0..record_count)
         .map(|i| Record {
-            id: RecordId::from(i as i32),
+            id: RecordId::from(i32::try_from(i).unwrap()),
             name: OwnerName::from_row("www").unwrap(),
             record_type: RecordType::A,
             value: "192.0.2.1".to_string(),
@@ -35,15 +35,15 @@ fn zone_content(records: usize) -> CachedTransferContent {
 #[test]
 fn disabling_transfer_cache_clears_entries_and_prevents_stores() {
     let mut entries = Entries::default();
-    entries.store(ZoneId::from(1), zone_content(0), 2);
-    entries.store(ZoneId::from(2), zone_content(1), 2);
+    entries.store(ZoneId::from(1), build_zone_content(0), 2);
+    entries.store(ZoneId::from(2), build_zone_content(1), 2);
 
     assert_eq!(entries.reconcile_budget(0), 2);
     assert!(entries.zones.is_empty());
     assert_eq!(entries.records, 0);
 
-    entries.store(ZoneId::from(1), zone_content(0), 0);
-    entries.store(ZoneId::from(2), zone_content(1), 0);
+    entries.store(ZoneId::from(1), build_zone_content(0), 0);
+    entries.store(ZoneId::from(2), build_zone_content(1), 0);
     assert!(entries.zones.is_empty());
     assert_eq!(entries.records, 0);
 }
@@ -52,7 +52,11 @@ fn disabling_transfer_cache_clears_entries_and_prevents_stores() {
 #[test]
 fn transfer_cache_serves_oversized_zone_without_caching() {
     let mut entries = Entries::default();
-    entries.store(ZoneId::from(1), zone_content(MAX_RECORDS + 1), MAX_RECORDS);
+    entries.store(
+        ZoneId::from(1),
+        build_zone_content(MAX_RECORDS + 1),
+        MAX_RECORDS,
+    );
 
     assert!(
         entries
@@ -66,12 +70,16 @@ fn transfer_cache_serves_oversized_zone_without_caching() {
 #[test]
 fn transfer_cache_releases_entry_when_zone_exceeds_budget() {
     let mut entries = Entries::default();
-    entries.store(ZoneId::from(1), zone_content(MAX_RECORDS / 2), MAX_RECORDS);
+    entries.store(
+        ZoneId::from(1),
+        build_zone_content(MAX_RECORDS / 2),
+        MAX_RECORDS,
+    );
     entries.store(
         ZoneId::from(1),
         CachedTransferContent {
             version_id: ZoneVersionId::from(2),
-            ..zone_content(MAX_RECORDS + 1)
+            ..build_zone_content(MAX_RECORDS + 1)
         },
         MAX_RECORDS,
     );
@@ -97,12 +105,12 @@ fn transfer_cache_evicts_previous_zone_to_fit_new_zone() {
     // A cap on zones would have held both, at 120% of the budget.
     entries.store(
         ZoneId::from(1),
-        zone_content(MAX_RECORDS * 3 / 5),
+        build_zone_content(MAX_RECORDS * 3 / 5),
         MAX_RECORDS,
     );
     entries.store(
         ZoneId::from(2),
-        zone_content(MAX_RECORDS * 3 / 5),
+        build_zone_content(MAX_RECORDS * 3 / 5),
         MAX_RECORDS,
     );
 
@@ -125,12 +133,12 @@ fn transfer_cache_evicts_least_recently_used_zone() {
     let mut entries = Entries::default();
     entries.store(
         ZoneId::from(1),
-        zone_content(MAX_RECORDS * 2 / 5),
+        build_zone_content(MAX_RECORDS * 2 / 5),
         MAX_RECORDS,
     );
     entries.store(
         ZoneId::from(2),
-        zone_content(MAX_RECORDS * 2 / 5),
+        build_zone_content(MAX_RECORDS * 2 / 5),
         MAX_RECORDS,
     );
 
@@ -141,7 +149,11 @@ fn transfer_cache_evicts_least_recently_used_zone() {
     );
 
     // Fits only after one of the two is evicted, and zone 1 was just read.
-    entries.store(ZoneId::from(3), zone_content(MAX_RECORDS / 2), MAX_RECORDS);
+    entries.store(
+        ZoneId::from(3),
+        build_zone_content(MAX_RECORDS / 2),
+        MAX_RECORDS,
+    );
 
     assert!(
         entries
@@ -164,7 +176,7 @@ fn transfer_cache_evicts_least_recently_used_zone() {
 #[test]
 fn transfer_cache_replaces_records_when_zone_is_restored() {
     let mut entries = Entries::default();
-    let content = zone_content(4);
+    let content = build_zone_content(4);
     let records = content.record_count();
 
     entries.store(ZoneId::from(1), content.clone(), MAX_RECORDS);
@@ -194,8 +206,8 @@ fn transfer_cache_replaces_records_when_zone_is_restored() {
 #[test]
 fn transfer_cache_evicts_existing_zones_when_budget_is_lowered() {
     let mut entries = Entries::default();
-    entries.store(ZoneId::from(1), zone_content(3), 10);
-    entries.store(ZoneId::from(2), zone_content(3), 10);
+    entries.store(ZoneId::from(1), build_zone_content(3), 10);
+    entries.store(ZoneId::from(2), build_zone_content(3), 10);
 
     assert_eq!(entries.records, 6);
 

@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import abc
 import asyncio
-from dataclasses import dataclass
+import dataclasses
 
 # Attempts per record in the default import_records before it is counted as failed.
 BULK_ATTEMPTS = 4
 
 
-@dataclass
+@dataclasses.dataclass
 class Endpoint:
     host: str
     port: int
@@ -46,12 +46,10 @@ class DnsAdapter(abc.ABC):
     @abc.abstractmethod
     async def create_zone(self, zone_name: str) -> None:
         """Create the zone used by the benchmark."""
-        ...
 
     @abc.abstractmethod
     async def delete_zone(self, zone_name: str) -> None:
         """Remove the benchmark zone and its records."""
-        ...
 
     @abc.abstractmethod
     async def create_record(self, zone_name: str, record: dict) -> str:
@@ -64,12 +62,10 @@ class DnsAdapter(abc.ABC):
     @abc.abstractmethod
     async def update_record(self, zone_name: str, handle: str, record: dict) -> bool:
         """Replace the record identified by the handle with the supplied value."""
-        ...
 
     @abc.abstractmethod
     async def delete_record(self, zone_name: str, handle: str) -> bool:
         """Delete the record identified by the handle."""
-        ...
 
     async def import_records(self, zone_name: str, records: list[dict]) -> None:
         """Create records concurrently, retry transient failures, and count unrecovered bulk errors.

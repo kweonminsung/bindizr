@@ -4,7 +4,11 @@ use super::*;
 #[test]
 fn next_skips_zero_when_wrapping() {
     for (serial, next) in [(0, 1), (1, 2), (u32::MAX - 1, u32::MAX), (u32::MAX, 1)] {
-        assert_eq!(Serial::from(serial).next(), Serial::from(next));
+        assert_eq!(
+            Serial::from(serial).next(),
+            Serial::from(next),
+            "serial={serial}"
+        );
     }
 }
 
@@ -23,7 +27,8 @@ fn is_newer_than_follows_rfc1982_arithmetic() {
     ] {
         assert_eq!(
             Serial::from(candidate).is_newer_than(Serial::from(current)),
-            newer
+            newer,
+            "candidate={candidate}, current={current}"
         );
     }
 }
@@ -35,7 +40,8 @@ fn distance_from_counts_forward_across_the_wrap() {
     for (serial, other, distance) in [(12, 10, 2), (1, u32::MAX, 2), (10, 12, u32::MAX - 1)] {
         assert_eq!(
             Serial::from(serial).distance_from(Serial::from(other)),
-            distance
+            distance,
+            "serial={serial}, other={other}"
         );
     }
 }

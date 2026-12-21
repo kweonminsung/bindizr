@@ -2,8 +2,8 @@ use bindizr_core::dns::address::DEFAULT_DNS_PORT;
 
 use super::*;
 
-/// Parse address targets as the service stores them.
-fn targets(values: &[&str]) -> Vec<AddressTarget> {
+/// Convert address text into the targets the service stores.
+fn to_addresses(values: &[&str]) -> Vec<AddressTarget> {
     values
         .iter()
         .map(|value| AddressTarget::parse(value, DEFAULT_DNS_PORT))
@@ -13,7 +13,7 @@ fn targets(values: &[&str]) -> Vec<AddressTarget> {
 /// Verify that either IP family matches regardless of port, without resolving earlier hostnames.
 #[tokio::test]
 async fn acl_matches_literal_addresses_without_resolving_hostnames() {
-    let addresses = targets(&[
+    let addresses = to_addresses(&[
         "no-such-host.invalid:53",
         "192.0.2.10:5353",
         "[2001:db8::10]:853",
@@ -22,7 +22,8 @@ async fn acl_matches_literal_addresses_without_resolving_hostnames() {
 
     for ip in ["192.0.2.10", "2001:db8::10"] {
         assert!(
-            matches_client_address(&cache, addresses.iter(), ip.parse::<IpAddr>().unwrap()).await
+            matches_client_address(&cache, addresses.iter(), ip.parse::<IpAddr>().unwrap()).await,
+            "ip={ip}"
         );
     }
 
@@ -34,14 +35,14 @@ async fn acl_matches_literal_addresses_without_resolving_hostnames() {
 async fn acl_rejects_unconfigured_addresses() {
     let cache = AddressCache::new();
     let client_ip = "192.0.2.11".parse::<IpAddr>().unwrap();
-    assert!(!matches_client_address(&cache, targets(&[]).iter(), client_ip).await);
-    assert!(!matches_client_address(&cache, targets(&["192.0.2.10"]).iter(), client_ip).await);
+    assert!(!matches_client_address(&cache, to_addresses(&[]).iter(), client_ip).await);
+    assert!(!matches_client_address(&cache, to_addresses(&["192.0.2.10"]).iter(), client_ip).await);
 }
 
 /// Verify that successful and failed resolutions are reused under the canonical hostname key.
 #[tokio::test]
 async fn hostname_entries_reuse_cached_resolutions() {
-    let addresses = targets(&["Missing.Example.", "Bind9.Example."]);
+    let addresses = to_addresses(&["Missing.Example.", "Bind9.Example."]);
     let cache = AddressCache::new();
     let client_ip = "192.0.2.10".parse::<IpAddr>().unwrap();
     cache
@@ -77,18 +78,15 @@ async fn hostname_entries_reuse_cached_resolutions() {
 fn acl_cache_applies_resolution_lifetime_on_create_and_refresh() {
     let now = Instant::now();
     let key = "bind9.example:53".to_string();
-    let addr = "192.0.2.10".parse().unwrap();
+    let ip = "192.0.2.10".parse::<IpAddr>().unwrap();
 
-    for (addrs, ttl) in [
-        (vec![addr], RESOLVED_TTL),
-        (Vec::new(), RESOLVE_FAILURE_TTL),
-    ] {
+    for (ips, ttl) in [(vec![ip], RESOLVED_TTL), (Vec::new(), RESOLVE_FAILURE_TTL)] {
         assert_eq!(
-            AddressExpiry.expire_after_create(&key, &addrs, now),
+            AddressExpiry.expire_after_create(&key, &ips, now),
             Some(ttl)
         );
         assert_eq!(
-            AddressExpiry.expire_after_update(&key, &addrs, now, Some(Duration::ZERO)),
+            AddressExpiry.expire_after_update(&key, &ips, now, Some(Duration::ZERO)),
             Some(ttl)
         );
     }

@@ -8,9 +8,9 @@ from __future__ import annotations
 import asyncio
 import time
 
-from datasets.gen_dataset import generate
+from datasets import gen_dataset
 from lib import dig
-from lib.resources import load_sampler
+from lib import resources
 
 # Sampled around the measured phase below, not by the orchestrator.
 SELF_SAMPLES = True
@@ -27,7 +27,7 @@ async def run(adapter, config, context) -> list:
     rows = []
 
     for size in config["sizes"]:
-        sampler = load_sampler(adapter, config)
+        sampler = resources.load_sampler(adapter, config)
         with sampler:
             await adapter.delete_zone(zone_name)
 
@@ -63,7 +63,7 @@ async def run(adapter, config, context) -> list:
 
             create_secs = time.monotonic() - started
 
-            records = generate(size, config["seed"], zone_name)
+            records = gen_dataset.generate(size, config["seed"], zone_name)
             started = time.monotonic()
 
             await adapter.import_records(zone_name, records)
@@ -76,15 +76,15 @@ async def run(adapter, config, context) -> list:
             # commit+NOTIFY, not after the transfer lands), so poll until the count
             # covers the set before timing the export; scale the bound with size.
             deadline = time.monotonic() + max(120, size / 500)
-            prev = -1
+            previous_count = -1
             propagated = False
 
             while time.monotonic() < deadline:
                 count = await dig.count_axfr_records(zone_name, endpoint.host, endpoint.port)
-                if count is not None and count >= size and count == prev:
+                if count is not None and count >= size and count == previous_count:
                     propagated = True
                     break
-                prev = count
+                previous_count = count
                 await asyncio.sleep(1.0)
 
             # A timed-out poll means the secondary never received the full zone;

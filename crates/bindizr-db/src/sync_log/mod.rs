@@ -27,7 +27,7 @@ pub struct SyncLogFilter {
 }
 
 /// One probe result with its tracking state at the time of insertion.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NewSyncLog<'a> {
     pub zone_id: ZoneId,
     pub secondary_id: SecondaryId,
@@ -40,7 +40,7 @@ pub struct NewSyncLog<'a> {
 }
 
 /// The latest tracked abnormal check and the incident it belongs to, if confirmed.
-#[derive(Debug, FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq, FromRow)]
 pub struct ActiveObservation {
     pub id: SyncLogId,
     pub incident_id: Option<SyncLogId>,

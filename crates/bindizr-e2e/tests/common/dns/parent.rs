@@ -49,7 +49,7 @@ impl DsRecord {
     }
 
     /// Compute a parent's SHA-1 DS from the status DNSKEY; status does not render SHA-1.
-    pub(crate) fn sha1_from_status(
+    pub(crate) fn from_status_with_sha1(
         dnssec: &Value,
         zone_name: &str,
         key_tag: u16,

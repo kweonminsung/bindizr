@@ -29,7 +29,7 @@ fn naptr_flags_reject_non_alphanumeric_characters() {
             assert_eq!(
                 wire.validate(),
                 Err(ParseRecordValueError::NaptrFlags),
-                "wire flags {flags:?} were accepted"
+                "wire flags {flags:?}, replacement={replacement:?} were accepted"
             );
         }
     }

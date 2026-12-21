@@ -60,12 +60,12 @@ async def query_load(server: str, port: int, names: list[str], qtype: int,
 
                 seq = next(counter)
                 name = names[seq % name_count]
-                packet = build_query(seq, name, qtype)
+                query_data = build_query(seq, name, qtype)
                 started = clock()
                 ok = False
 
                 try:
-                    await loop.sock_sendall(sock, packet)
+                    await loop.sock_sendall(sock, query_data)
 
                     # Discard replies to earlier queries: one timed-out query
                     # would otherwise leave every later read off by one, since
@@ -73,7 +73,7 @@ async def query_load(server: str, port: int, names: list[str], qtype: int,
                     while True:
                         response = await asyncio.wait_for(
                             loop.sock_recv(sock, 512), timeout=2.0)
-                        if response[:2] == packet[:2]:
+                        if response[:2] == query_data[:2]:
                             break
 
                     ok = _ancount(response) > 0

@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{MySql, Pool, Transaction};
 
 use crate::error::DatabaseError;
+use crate::sql;
 
 /// Insert a DNSSEC key in the current transaction.
 pub(crate) async fn create_tx(
@@ -33,7 +34,7 @@ pub(crate) async fn create_tx(
     .execute(&mut **tx)
     .await?;
 
-    key.id = DnssecKeyId::from(result.last_insert_id() as i32);
+    key.id = DnssecKeyId::from(sql::decode_insert_id(result.last_insert_id())?);
     key.created_at = now;
 
     Ok(key)
@@ -96,7 +97,7 @@ pub(crate) async fn count_by_state(
         .fetch_one(&mut *connection)
         .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// Update a key's lifecycle state and transition deadlines in the current transaction.

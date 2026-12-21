@@ -53,47 +53,6 @@ impl Edns {
         )
     }
 
-    /// Read the request's OPT metadata, retaining flags even for unsupported versions.
-    pub(crate) fn from_message(message: &Message<&[u8]>) -> Self {
-        // RFC 6891, Section 6.1.1: OPT belongs only in Additional, once per message.
-        for section in [message.answer(), message.authority()] {
-            let Ok(section) = section else {
-                return Self::Malformed;
-            };
-
-            for record in section {
-                if !record.is_ok_and(|record| record.rtype() != Rtype::OPT) {
-                    return Self::Malformed;
-                }
-            }
-        }
-
-        let Ok(additional) = message.additional() else {
-            return Self::Malformed;
-        };
-        let mut opts = additional.limit_to::<Opt<_>>();
-        let first = match opts.next() {
-            Some(Err(_)) => return Self::Malformed,
-            Some(Ok(record)) => {
-                if !record.owner().is_root() {
-                    return Self::Malformed;
-                }
-                OptRecord::from(record)
-            }
-            None => return Self::Absent,
-        };
-
-        if opts.next().is_some() {
-            return Self::Malformed;
-        }
-
-        Self::Present {
-            udp_payload_size: first.udp_payload_size(),
-            version: first.version(),
-            dnssec_ok: first.dnssec_ok(),
-        }
-    }
-
     /// Return FORMERR or BADVERS for unacceptable EDNS (RFC 6891, Sections 6.1.1 and 6.1.3).
     pub fn format_error(self) -> Option<OptRcode> {
         match self {
@@ -133,6 +92,49 @@ impl Edns {
                 Ok(())
             })
             .expect("one OPT record fits an unlimited message");
+    }
+}
+
+impl From<&Message<&[u8]>> for Edns {
+    /// Read the request's OPT metadata, retaining flags even for unsupported versions.
+    fn from(message: &Message<&[u8]>) -> Self {
+        // RFC 6891, Section 6.1.1: OPT belongs only in Additional, once per message.
+        for section in [message.answer(), message.authority()] {
+            let Ok(section) = section else {
+                return Self::Malformed;
+            };
+
+            for record in section {
+                if !record.is_ok_and(|record| record.rtype() != Rtype::OPT) {
+                    return Self::Malformed;
+                }
+            }
+        }
+
+        let Ok(additional) = message.additional() else {
+            return Self::Malformed;
+        };
+        let mut opts = additional.limit_to::<Opt<_>>();
+        let first = match opts.next() {
+            Some(Err(_)) => return Self::Malformed,
+            Some(Ok(record)) => {
+                if !record.owner().is_root() {
+                    return Self::Malformed;
+                }
+                OptRecord::from(record)
+            }
+            None => return Self::Absent,
+        };
+
+        if opts.next().is_some() {
+            return Self::Malformed;
+        }
+
+        Self::Present {
+            udp_payload_size: first.udp_payload_size(),
+            version: first.version(),
+            dnssec_ok: first.dnssec_ok(),
+        }
     }
 }
 
@@ -262,7 +264,7 @@ impl ParsedQuery {
         let query_id = message.header().id();
         let opcode = message.header().opcode();
         let rd = message.header().rd();
-        let edns = Edns::from_message(&message);
+        let edns = Edns::from(&message);
 
         let question = message
             .first_question()

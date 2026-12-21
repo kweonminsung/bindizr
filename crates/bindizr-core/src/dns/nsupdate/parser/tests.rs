@@ -5,15 +5,15 @@ use crate::model::record::RecordType;
 /// Verify that compressed SOA names and unsigned fields decode without crossing RDLENGTH.
 #[test]
 fn soa_update_decodes_compression_and_checks_rdata_length() {
-    let mut message = build_minimal_update_with_ztype(6);
-    let start = message.len();
-    message.extend_from_slice(&[3, b'n', b's', b'1', 0xc0, 12]);
-    message.extend_from_slice(&[
+    let mut query_data = build_minimal_update_with_ztype(6);
+    let start = query_data.len();
+    query_data.extend_from_slice(&[3, b'n', b's', b'1', 0xc0, 12]);
+    query_data.extend_from_slice(&[
         11, b'h', b'o', b's', b't', b'.', b'm', b'a', b's', b't', b'e', b'r', 0xc0, 12,
     ]);
 
     for field in [u32::MAX, 7200, 3600, 604_800, 86400] {
-        message.extend_from_slice(&field.to_be_bytes());
+        query_data.extend_from_slice(&field.to_be_bytes());
     }
 
     let mut record = UpdateRecord {
@@ -21,10 +21,10 @@ fn soa_update_decodes_compression_and_checks_rdata_length() {
         record_type: Rtype::SOA,
         class: Class::IN,
         ttl: Ttl::from_secs(300),
-        rdata: message[start..].to_vec(),
+        rdata: query_data[start..].to_vec(),
         rdata_start: start,
     };
-    let soa = record.to_soa_value(&message).unwrap();
+    let soa = record.to_soa_value(&query_data).unwrap();
 
     assert_eq!(soa.mname, "ns1.example.com.");
     assert_eq!(soa.rname, r"host\046master.example.com.");
@@ -35,20 +35,23 @@ fn soa_update_decodes_compression_and_checks_rdata_length() {
 
     for length in 0..length {
         record.rdata.truncate(length);
-        assert!(record.to_soa_value(&message).is_err());
-        record.rdata = message[start..].to_vec();
+        assert!(
+            record.to_soa_value(&query_data).is_err(),
+            "rdata_len={length}"
+        );
+        record.rdata = query_data[start..].to_vec();
     }
 
     record.rdata.push(0);
-    message.push(0);
+    query_data.push(0);
 
-    assert!(record.to_soa_value(&message).is_err());
+    assert!(record.to_soa_value(&query_data).is_err());
 }
 
 /// Build a minimal UPDATE message with the requested zone type.
 pub(crate) fn build_minimal_update_with_ztype(ztype: u16) -> Vec<u8> {
-    let mut message = Vec::new();
-    message.extend_from_slice(&[
+    let mut query_data = Vec::new();
+    query_data.extend_from_slice(&[
         0x12, 0x34, // ID
         0x28, 0x00, // Opcode UPDATE
         0x00, 0x01, // ZOCOUNT
@@ -57,20 +60,20 @@ pub(crate) fn build_minimal_update_with_ztype(ztype: u16) -> Vec<u8> {
         0x00, 0x00, // ADCOUNT
         0x07, b'e', b'x', b'a', b'm', b'p', b'l', b'e', 0x03, b'c', b'o', b'm', 0x00,
     ]);
-    message.extend_from_slice(&ztype.to_be_bytes());
-    message.extend_from_slice(&1u16.to_be_bytes());
+    query_data.extend_from_slice(&ztype.to_be_bytes());
+    query_data.extend_from_slice(&1u16.to_be_bytes());
 
-    message
+    query_data
 }
 
 /// Set the additional-record count in a test DNS header.
-fn set_arcount(message: &mut [u8], arcount: u16) {
-    message[10..12].copy_from_slice(&arcount.to_be_bytes());
+fn set_arcount(query_data: &mut [u8], arcount: u16) {
+    query_data[10..12].copy_from_slice(&arcount.to_be_bytes());
 }
 
 /// Append an EDNS OPT record to the test message.
-fn append_opt_record(message: &mut Vec<u8>) {
-    message.extend_from_slice(&[
+fn append_opt_record(query_data: &mut Vec<u8>) {
+    query_data.extend_from_slice(&[
         0x00, // Root owner name
         0x00, 0x29, // TYPE OPT
         0x04, 0xd0, // UDP payload size
@@ -80,12 +83,12 @@ fn append_opt_record(message: &mut Vec<u8>) {
 }
 
 /// Append a TSIG fixture with the default key name.
-fn append_tsig_record(message: &mut Vec<u8>) {
-    append_tsig_record_with_owner(message, &[0x03, b'k', b'e', b'y', 0x00]);
+fn append_tsig_record(query_data: &mut Vec<u8>) {
+    append_tsig_record_with_owner(query_data, &[0x03, b'k', b'e', b'y', 0x00]);
 }
 
 /// Append a TSIG fixture with the supplied owner name.
-fn append_tsig_record_with_owner(message: &mut Vec<u8>, owner: &[u8]) {
+fn append_tsig_record_with_owner(query_data: &mut Vec<u8>, owner: &[u8]) {
     let mut rdata = Vec::new();
     rdata.extend_from_slice(&[
         0x0b, b'h', b'm', b'a', b'c', b'-', b's', b'h', b'a', b'2', b'5', b'6', 0x00, 0x00, 0x00,
@@ -100,14 +103,14 @@ fn append_tsig_record_with_owner(message: &mut Vec<u8>, owner: &[u8]) {
         0x00, 0x00, // Other len
     ]);
 
-    message.extend_from_slice(owner);
-    message.extend_from_slice(&[
+    query_data.extend_from_slice(owner);
+    query_data.extend_from_slice(&[
         0x00, 0xfa, // TYPE TSIG
         0x00, 0xff, // CLASS ANY
         0x00, 0x00, 0x00, 0x00, // TTL
     ]);
-    message.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
-    message.extend_from_slice(&rdata);
+    query_data.extend_from_slice(&u16::try_from(rdata.len()).unwrap().to_be_bytes());
+    query_data.extend_from_slice(&rdata);
 }
 
 /// Verify that TSIG is accepted only at the end of Additional (RFC 8945, Section 5.2),
@@ -128,7 +131,8 @@ fn parse_update_request_rejects_tsig_in_prerequisite_and_update_sections() {
 
                 assert_eq!(
                     UpdateRequest::parse(&query_data),
-                    Err(ParseUpdateError::InvalidTsig)
+                    Err(ParseUpdateError::InvalidTsig),
+                    "section_offset={count_offset}, owner={owner:?}, additional_tsig={additional_tsig}"
                 );
             }
         }
@@ -144,7 +148,8 @@ fn parse_update_request_rejects_non_soa_zone_type() {
         query_data[class_start..].copy_from_slice(&class.to_int().to_be_bytes());
         assert_eq!(
             UpdateRequest::parse(&query_data),
-            Err(ParseUpdateError::InvalidZoneSection)
+            Err(ParseUpdateError::InvalidZoneSection),
+            "class={class}"
         );
     }
 }
@@ -167,14 +172,15 @@ fn parse_update_request_preserves_zone_class() {
         query_data[class_start..].copy_from_slice(&class.to_int().to_be_bytes());
         let request = UpdateRequest::parse(&query_data).unwrap();
 
-        assert_eq!(request.zone_name, "example.com.");
+        assert_eq!(request.zone_name, "example.com.", "class={class}");
         assert_eq!(request.zone_class, class);
 
         for count in [0u16, 2] {
             query_data[4..6].copy_from_slice(&count.to_be_bytes());
             assert_eq!(
                 UpdateRequest::parse(&query_data),
-                Err(ParseUpdateError::InvalidHeader)
+                Err(ParseUpdateError::InvalidHeader),
+                "class={class}, zone_count={count}"
             );
         }
     }
@@ -187,11 +193,15 @@ fn parse_update_request_rejects_truncated_zone_class() {
 
     for missing in [1, 2] {
         let error = UpdateRequest::parse(&query_data[..query_data.len() - missing]).unwrap_err();
-        assert!(matches!(error, ParseUpdateError::TruncatedZoneSection(_)));
+        assert!(
+            matches!(error, ParseUpdateError::TruncatedZoneSection(_)),
+            "missing_class_octets={missing}"
+        );
         assert!(
             std::error::Error::source(&error)
                 .unwrap()
-                .is::<ShortInput>()
+                .is::<ShortInput>(),
+            "missing_class_octets={missing}"
         );
     }
 }
@@ -316,13 +326,13 @@ fn variable_length_rdata_stops_before_the_next_record() {
     ] {
         let mut record = update_record(rtype, Class::IN, 300, rdata.clone());
         let expected = record.to_record_value(&rdata).unwrap();
-        let mut message = vec![0; 12];
-        record.rdata_start = message.len();
-        message.extend_from_slice(&rdata);
-        message.extend_from_slice(b"following record or TSIG");
+        let mut query_data = vec![0; 12];
+        record.rdata_start = query_data.len();
+        query_data.extend_from_slice(&rdata);
+        query_data.extend_from_slice(b"following record or TSIG");
 
         assert_eq!(
-            record.to_record_value(&message).unwrap(),
+            record.to_record_value(&query_data).unwrap(),
             expected,
             "{rtype}"
         );
@@ -332,12 +342,12 @@ fn variable_length_rdata_stops_before_the_next_record() {
 /// Verify that `to_record_value` follows compression pointer in name RDATA.
 #[test]
 fn to_record_value_follows_compression_pointer_in_name_rdata() {
-    let mut message = vec![
+    let mut query_data = vec![
         3, b'w', b'w', b'w', 0, 7, b'e', b'x', b'a', b'm', b'p', b'l', b'e', 3, b'c', b'o', b'm', 0,
     ];
-    let rdata_start = message.len();
+    let rdata_start = query_data.len();
     let pointer = [0xc0, 5]; // Points at the "example.com." bytes above
-    message.extend_from_slice(&pointer);
+    query_data.extend_from_slice(&pointer);
 
     let record = UpdateRecord {
         name: "www.example.com.".to_string(),
@@ -348,7 +358,7 @@ fn to_record_value_follows_compression_pointer_in_name_rdata() {
         rdata_start,
     };
 
-    let (record_type, value, priority) = record.to_record_value(&message).unwrap();
+    let (record_type, value, priority) = record.to_record_value(&query_data).unwrap();
 
     assert_eq!(record_type, RecordType::Cname);
     assert_eq!(value, "example.com.");
@@ -366,20 +376,24 @@ fn to_record_value_rejects_non_backward_compression_pointers() {
         0xc0, 0x00, // Pointer to itself
     ];
 
-    for message in [&forward[..], &self_referential[..]] {
-        let record = update_record(Rtype::CNAME, Class::IN, 300, message[..2].to_vec());
-        let error = record.to_record_value(message).unwrap_err();
-        assert!(matches!(
-            error,
-            ParseUpdateError::MalformedRdata {
-                record_type: "CNAME",
-                ..
-            }
-        ));
+    for query_data in [&forward[..], &self_referential[..]] {
+        let record = update_record(Rtype::CNAME, Class::IN, 300, query_data[..2].to_vec());
+        let error = record.to_record_value(query_data).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                ParseUpdateError::MalformedRdata {
+                    record_type: "CNAME",
+                    ..
+                }
+            ),
+            "query_data={query_data:?}: {error}"
+        );
         assert!(
             std::error::Error::source(&error)
                 .unwrap()
-                .is::<ParseError>()
+                .is::<ParseError>(),
+            "query_data={query_data:?}: {error}"
         );
     }
 }
@@ -387,10 +401,10 @@ fn to_record_value_rejects_non_backward_compression_pointers() {
 /// Verify that `to_record_value` rejects name RDATA with trailing bytes.
 #[test]
 fn to_record_value_rejects_name_rdata_with_trailing_bytes() {
-    let message = [1, b'a', 0, 0];
-    let record = update_record(Rtype::CNAME, Class::IN, 300, message.to_vec());
+    let query_data = [1, b'a', 0, 0];
+    let record = update_record(Rtype::CNAME, Class::IN, 300, query_data.to_vec());
     assert_eq!(
-        record.to_record_value(&message),
+        record.to_record_value(&query_data),
         Err(ParseUpdateError::Rdata {
             record_type: "CNAME",
         })
@@ -514,7 +528,8 @@ fn update_shapes_distinguish_data_from_query_and_meta_types() {
             } else {
                 assert_eq!(
                     result,
-                    Err(ValidateUpdateShapeError::RecordType { record_type: rtype })
+                    Err(ValidateUpdateShapeError::RecordType { record_type: rtype }),
+                    "class={class}, rtype={rtype}"
                 );
             }
         }
@@ -594,6 +609,9 @@ fn parse_update_request_reads_the_opt_record() {
 fn to_record_value_rejects_unsupported_ordinary_types() {
     for rtype in [Rtype::HINFO, Rtype::from_int(65280)] {
         let record = update_record(rtype, Class::IN, 300, vec![0, 0]);
-        assert!(record.to_record_value(&record.rdata).is_err());
+        assert!(
+            record.to_record_value(&record.rdata).is_err(),
+            "rtype={rtype}"
+        );
     }
 }

@@ -18,7 +18,7 @@ use crate::api::params::NameParams;
 use crate::api::query::DEFAULT_PAGE_LIMIT;
 
 /// Build the DNSSEC policy API routes.
-pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+pub(crate) fn build_router() -> OpenApiRouter<Arc<Context>> {
     OpenApiRouter::default()
         .routes(routes!(list_dnssec_policies, create_dnssec_policy))
         .routes(routes!(

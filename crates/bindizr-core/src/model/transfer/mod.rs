@@ -85,11 +85,11 @@ impl TryFrom<Rtype> for TransferKind {
     type Error = ParseTransferError;
 
     /// Convert a wire question type to a supported transfer kind.
-    fn try_from(value: Rtype) -> Result<Self, Self::Error> {
-        match value {
+    fn try_from(qtype: Rtype) -> Result<Self, Self::Error> {
+        match qtype {
             Rtype::AXFR => Ok(Self::Axfr),
             Rtype::IXFR => Ok(Self::Ixfr),
-            _ => Err(ParseTransferError::QueryType { value }),
+            _ => Err(ParseTransferError::QueryType { value: qtype }),
         }
     }
 }

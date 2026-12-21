@@ -106,7 +106,7 @@ file_path = "/var/lib/bindizr/bindizr.db"
 # max_days = 365              # Days kept; older versions are pruned by the scheduler pass (0 = forever)
 
 # The logs read with `bindizr log <subject>` and GET /logs/<subject>; [logging] below is Bindizr's own output
-[activity_log]                   # Committed DNS and management operations and their published outcomes
+[activity_log]                   # Committed DNS and management changes and recorded operation results
 # max_days = 365              # Days kept (0 = forever)
 
 [access_log]                  # The API requests and nsupdates answered, denied, or failed

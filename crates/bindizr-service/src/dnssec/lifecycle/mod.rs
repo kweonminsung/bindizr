@@ -149,7 +149,7 @@ pub async fn enable(
         activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecEnable,
-            zone::activity_target(&signed.zone.name),
+            zone::build_activity_target(&signed.zone.name),
             caller.change_origin(),
         )
         .await?;
@@ -242,7 +242,7 @@ pub async fn update_settings(
             &mut tx,
             ActivityOperation::DnssecUpdate,
             activity::update_result(detail.as_deref()),
-            zone::activity_target(&zone.name),
+            zone::build_activity_target(&zone.name),
             detail,
             caller.change_origin(),
         )
@@ -330,7 +330,7 @@ pub async fn disable(
         activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecDisable,
-            zone::activity_target(&signed.zone.name),
+            zone::build_activity_target(&signed.zone.name),
             caller.change_origin(),
         )
         .await?;
@@ -383,7 +383,7 @@ pub async fn sign(
             activity::save_tx(
                 &mut tx,
                 ActivityOperation::DnssecSign,
-                zone::activity_target(&signed.zone.name),
+                zone::build_activity_target(&signed.zone.name),
                 caller.change_origin(),
             )
             .await?;

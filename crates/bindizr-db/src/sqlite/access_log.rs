@@ -119,7 +119,7 @@ pub(crate) async fn count_by_filter(
     .fetch_one(&mut *connection)
     .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// Prune the rows made before `cutoff`, returning how many.

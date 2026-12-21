@@ -37,21 +37,27 @@ impl Prerequisite {
     /// Return the checked owner.
     pub(crate) fn name(&self) -> &OwnerName {
         match self {
-            Self::NameExists { name }
-            | Self::NameAbsent { name }
-            | Self::RecordSetExists { name, .. }
-            | Self::RecordSetAbsent { name, .. }
-            | Self::RecordValueMatches { name, .. } => name,
+            Self::NameExists { name: owner }
+            | Self::NameAbsent { name: owner }
+            | Self::RecordSetExists { name: owner, .. }
+            | Self::RecordSetAbsent { name: owner, .. }
+            | Self::RecordValueMatches { name: owner, .. } => owner,
         }
     }
 
     /// Return the wire type; `None` denotes a name-only prerequisite.
-    pub(crate) fn record_type(&self) -> Option<Rtype> {
+    pub(crate) fn rtype(&self) -> Option<Rtype> {
         match self {
             Self::NameExists { .. } | Self::NameAbsent { .. } => None,
-            Self::RecordSetExists { record_type, .. }
-            | Self::RecordSetAbsent { record_type, .. }
-            | Self::RecordValueMatches { record_type, .. } => Some(*record_type),
+            Self::RecordSetExists {
+                record_type: rtype, ..
+            }
+            | Self::RecordSetAbsent {
+                record_type: rtype, ..
+            }
+            | Self::RecordValueMatches {
+                record_type: rtype, ..
+            } => Some(*rtype),
         }
     }
 }

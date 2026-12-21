@@ -84,9 +84,9 @@ impl From<AccessLogEntry> for AccessLog {
     }
 }
 
-/// Create the queue between the front ends and the writer; the context holds
+/// Build the queue between the front ends and the writer; the context holds
 /// the sender, and `spawn` takes the receiver.
-pub fn channel() -> (Sender<AccessLogEntry>, Receiver<AccessLogEntry>) {
+pub fn build_channel() -> (Sender<AccessLogEntry>, Receiver<AccessLogEntry>) {
     mpsc::channel(QUEUE_CAPACITY)
 }
 

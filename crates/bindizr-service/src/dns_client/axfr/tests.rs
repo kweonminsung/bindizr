@@ -29,7 +29,7 @@ async fn fetch_zone_honors_keepalive_timeouts() {
             let mut idle_closed = Some(idle_closed);
 
             for transfer in 0..2 {
-                let query = if transfer == 0 {
+                let query_data = if transfer == 0 {
                     dns_client::read_tcp_message(&mut stream).await.unwrap()
                 } else if idle != 0 {
                     assert!(
@@ -39,7 +39,8 @@ async fn fetch_zone_honors_keepalive_timeouts() {
                         )
                         .await
                         .unwrap()
-                        .is_err()
+                        .is_err(),
+                        "timeout={timeout:?}, final_timeout={final_timeout:?}, idle={idle}"
                     );
                     idle_closed.take().unwrap().send(()).unwrap();
 
@@ -48,10 +49,10 @@ async fn fetch_zone_honors_keepalive_timeouts() {
                     dns_client::read_tcp_message(&mut stream).await.unwrap()
                 } else {
                     tokio::select! {
-                        query = dns_client::read_tcp_message(&mut stream) => match query {
-                            Ok(query) => {
+                        query_data = dns_client::read_tcp_message(&mut stream) => match query_data {
+                            Ok(query_data) => {
                                 reused = true;
-                                query
+                                query_data
                             },
                             Err(_) => {
                                 let (next, _) = listener.accept().await.unwrap();
@@ -85,13 +86,15 @@ async fn fetch_zone_honors_keepalive_timeouts() {
                 .unwrap();
 
                 for keepalive in [timeout, final_timeout] {
-                    let mut response = query[..question_end].to_vec();
+                    let mut response = query_data[..question_end].to_vec();
                     response[2..4].copy_from_slice(&0x8400u16.to_be_bytes());
                     response[6..8].copy_from_slice(&1u16.to_be_bytes());
                     response[10..12].copy_from_slice(&1u16.to_be_bytes());
                     response.extend_from_slice(&name::encode_name("example.com.").unwrap());
                     response.extend_from_slice(&[0, 6, 0, 1, 0, 0, 1, 44]);
-                    response.extend_from_slice(&(soa.as_bytes().len() as u16).to_be_bytes());
+                    response.extend_from_slice(
+                        &u16::try_from(soa.as_bytes().len()).unwrap().to_be_bytes(),
+                    );
                     response.extend_from_slice(soa.as_bytes());
                     response.extend_from_slice(&[0, 0, 41, 4, 208, 0, 0, 0, 0]);
                     response.extend_from_slice(
@@ -127,7 +130,8 @@ async fn fetch_zone_honors_keepalive_timeouts() {
                 .await
                 .unwrap()
                 .len(),
-            1
+            1,
+            "timeout={timeout:?}, final_timeout={final_timeout:?}, idle={idle}"
         );
 
         if idle != 0 {
@@ -140,7 +144,8 @@ async fn fetch_zone_honors_keepalive_timeouts() {
                 .await
                 .unwrap()
                 .len(),
-            1
+            1,
+            "timeout={timeout:?}, final_timeout={final_timeout:?}, idle={idle}"
         );
 
         let reused = time::timeout(Duration::from_secs(5), server)
@@ -168,7 +173,7 @@ async fn fetch_transfer(
 
     let server = tokio::spawn(async move {
         let (mut stream, _) = listener.accept().await.unwrap();
-        let query = dns_client::read_tcp_message(&mut stream).await.unwrap();
+        let query_data = dns_client::read_tcp_message(&mut stream).await.unwrap();
 
         // The query carries an OPT; the reply copies its question alone:
         // the header, the name, then QTYPE and QCLASS.
@@ -176,9 +181,9 @@ async fn fetch_transfer(
 
         for (index, rdata) in [opening, closing].iter().enumerate() {
             let mut response = if index == 0 {
-                query[..question_end].to_vec()
+                query_data[..question_end].to_vec()
             } else {
-                let mut header = query[..12].to_vec();
+                let mut header = query_data[..12].to_vec();
                 header[4..6].copy_from_slice(&0u16.to_be_bytes());
                 header
             };
@@ -251,8 +256,11 @@ async fn fetch_zone_accepts_case_varied_closing_soa_and_preserves_rdata() {
             .await
             .unwrap();
 
-        assert_eq!(records.len(), 1);
-        assert_eq!(records[0].rdata, opening_rdata);
+        assert_eq!(records.len(), 1, "mname={mname}, rname={rname}");
+        assert_eq!(
+            records[0].rdata, opening_rdata,
+            "mname={mname}, rname={rname}"
+        );
     }
 }
 

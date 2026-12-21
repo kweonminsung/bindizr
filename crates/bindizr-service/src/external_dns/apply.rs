@@ -13,8 +13,9 @@ use bindizr_db::LockLevel;
 
 use crate::authorization::{Caller, RecordAccess};
 use crate::error::ServiceError;
+use crate::external_dns::change_set;
 use crate::external_dns::change_set::{RecordSetOperation, ZoneChangeSet, ZoneOperations};
-use crate::external_dns::{change_set, policy};
+use crate::external_dns::policy::ZoneIndex;
 use crate::types::{ApplyExternalDnsChangesRequest, ApplyExternalDnsChangesResponse};
 use crate::{Context, activity, dnssec, notify, record, serial, time, transaction, zone};
 
@@ -45,7 +46,7 @@ pub async fn apply_changes(
         // Resolve authoritative zones from committed state inside the tx;
         // the residual race with concurrent zone creation is accepted.
         let zones = bindizr_db::zone::list_all_tx(&mut tx).await?;
-        let zone_index = policy::ZoneIndex::new(&zones);
+        let zone_index = ZoneIndex::new(&zones);
 
         // Only to learn the lock targets, from all zones so a hidden subzone
         // still shadows a granted parent; nothing is decided on these rows.
@@ -67,7 +68,7 @@ pub async fn apply_changes(
         }
 
         let caller = &caller.reauthenticate_tx(&mut tx).await?;
-        let locked_zone_index = policy::ZoneIndex::new(&locked_zones);
+        let locked_zone_index = ZoneIndex::new(&locked_zones);
 
         // Refuse missing and hidden zones alike, in request order and before any
         // grant check; the locked zones hold each name's most-specific match.
@@ -108,7 +109,7 @@ pub async fn apply_changes(
             entry.push(write.relative_name, operation)?;
         }
 
-        let mut changed_zones = Vec::new();
+        let mut changed_zone_names = Vec::new();
         let mut activities = Vec::new();
         let mut added = 0u64;
         let mut deleted = 0u64;
@@ -151,7 +152,7 @@ pub async fn apply_changes(
             let new_serial = serial::generate_serial(Some(zone.serial));
 
             record::delete_with_changes_tx(&mut tx, new_serial, &change_set.deletes).await?;
-            let created =
+            let created_records =
                 record::create_with_changes_tx(&mut tx, new_serial, &change_set.creates).await?;
             dnssec::sign_zone_tx(&mut tx, zone, new_serial).await?;
 
@@ -161,52 +162,54 @@ pub async fn apply_changes(
             activities.extend(change_set.deletes.iter().map(|record| {
                 (
                     ActivityOperation::RecordDelete,
-                    record::activity_target(&zone.name, record),
+                    record::build_activity_target(&zone.name, record),
                 )
             }));
-            activities.extend(created.iter().map(|record| {
+            activities.extend(created_records.iter().map(|record| {
                 (
                     ActivityOperation::RecordCreate,
-                    record::activity_target(&zone.name, record),
+                    record::build_activity_target(&zone.name, record),
                 )
             }));
             activities.push((
                 ActivityOperation::ExternalDnsApply,
-                zone::activity_target(&zone.name),
+                zone::build_activity_target(&zone.name),
             ));
 
             deleted += change_set.deletes.len() as u64;
             added += change_set.creates.len() as u64;
-            changed_zones.push(zone.name.clone());
+            changed_zone_names.push(zone.name.clone());
         }
 
         // Publish only after all affected zones have been written and versioned.
         activity::save_operations_tx(&mut tx, activities, caller.change_origin()).await?;
 
-        Ok((changed_zones, added, deleted))
+        Ok((changed_zone_names, added, deleted))
     }
     .await;
 
-    let (changed_zones, added, deleted) =
+    let (changed_zone_names, added, deleted) =
         transaction::finish_tx(tx, apply_result, "failed to apply ExternalDNS changes").await?;
 
     // Every affected zone must commit before any secondary is asked to transfer.
-    cx.metrics().track_serial_bumps(changed_zones.len() as u64);
+    cx.metrics()
+        .track_serial_bumps(changed_zone_names.len() as u64);
 
-    for zone_name in &changed_zones {
+    for zone_name in &changed_zone_names {
         notify::send_after_commit(cx, zone_name).await;
     }
 
-    let changed_zones: Vec<String> = changed_zones.iter().map(ToString::to_string).collect();
+    let changed_zone_names: Vec<String> =
+        changed_zone_names.iter().map(ToString::to_string).collect();
     log::info!(
         "event=external_dns_apply zones={} ops={requested_operations} added={added} deleted={deleted} noop={} ms={:.1}",
-        changed_zones.join(","),
-        changed_zones.is_empty(),
+        changed_zone_names.join(","),
+        changed_zone_names.is_empty(),
         time::elapsed_ms(started)
     );
 
     Ok(ApplyExternalDnsChangesResponse {
-        changed_zones,
+        changed_zones: changed_zone_names,
         added,
         deleted,
     })

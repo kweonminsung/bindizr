@@ -51,7 +51,7 @@ impl QueryMetadata {
                 None
             },
             edns: if readable {
-                Edns::from_message(message)
+                Edns::from(message)
             } else {
                 Edns::Absent
             },

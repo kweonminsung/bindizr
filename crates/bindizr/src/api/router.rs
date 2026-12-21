@@ -17,6 +17,7 @@ use utoipa_axum::routes;
 use crate::api::error::ApiError;
 use crate::api::extract::DEFAULT_BODY_BYTES;
 use crate::api::middleware::{access_log, auth};
+use crate::api::openapi::ApiDoc;
 use crate::api::{
     dnssec, dnssec_policy, external_dns, health, logs, metrics, notify, openapi, permission,
     record, role, secondary, token, tsig_key, zone,
@@ -24,26 +25,26 @@ use crate::api::{
 
 /// Build the full axum router with auth, CORS, and the optional route groups,
 /// every handler reading the daemon's state through `State`.
-pub(crate) fn routes(cx: Arc<Context>) -> Router {
+pub(crate) fn build_router(cx: Arc<Context>) -> Router {
     let config = cx.config();
     let api_config = &config.api;
 
-    let mut api_router = OpenApiRouter::with_openapi(openapi::ApiDoc::openapi())
-        .merge(zone::routes())
-        .merge(record::routes())
-        .merge(notify::routes())
-        .merge(secondary::routes())
-        .merge(tsig_key::routes())
-        .merge(token::routes())
-        .merge(role::routes())
-        .merge(permission::routes())
-        .merge(dnssec::routes())
-        .merge(dnssec_policy::routes())
-        .merge(logs::routes())
+    let mut api_router = OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .merge(zone::build_router())
+        .merge(record::build_router())
+        .merge(notify::build_router())
+        .merge(secondary::build_router())
+        .merge(tsig_key::build_router())
+        .merge(token::build_router())
+        .merge(role::build_router())
+        .merge(permission::build_router())
+        .merge(dnssec::build_router())
+        .merge(dnssec_policy::build_router())
+        .merge(logs::build_router())
         .route("/", routing::get(handle_home));
 
     // The document includes ExternalDNS even when these endpoints return 404.
-    let external_dns = external_dns::routes();
+    let external_dns = external_dns::build_router();
     if api_config.external_dns_enabled {
         api_router = api_router.merge(external_dns);
     } else {

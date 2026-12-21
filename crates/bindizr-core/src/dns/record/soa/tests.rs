@@ -66,7 +66,10 @@ fn to_email_rejects_invalid_input() {
         r"bad\999.example.com.",
         r"bad\255.example.com.",
     ] {
-        assert!(SoaMailbox::from_encoded(mailbox).to_email().is_err());
+        assert!(
+            SoaMailbox::from_encoded(mailbox).to_email().is_err(),
+            "mailbox={mailbox:?}"
+        );
     }
 }
 

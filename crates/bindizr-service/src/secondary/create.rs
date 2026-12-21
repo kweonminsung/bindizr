@@ -39,10 +39,10 @@ pub async fn create(
             "secondary with name '{name}' already exists"
         )));
     }
-    if let Some(other) = bindizr_db::secondary::get_by_address(cx.db(), &address).await? {
+    if let Some(other_secondary) = bindizr_db::secondary::get_by_address(cx.db(), &address).await? {
         return Err(ServiceError::secondary_conflict(format!(
             "secondary with address '{address}' already exists (name '{}')",
-            other.name
+            other_secondary.name
         )));
     }
 
@@ -84,7 +84,7 @@ pub async fn create(
             &mut tx,
             ActivityOperation::SecondaryCreate,
             ActivityResult::Changed,
-            activity::named_target(&secondary.name),
+            activity::build_named_target(&secondary.name),
             Some(format!(
                 "address {}, notify_tsig_key_name {}",
                 secondary.address,

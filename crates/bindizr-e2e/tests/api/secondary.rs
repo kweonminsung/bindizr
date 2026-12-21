@@ -60,10 +60,12 @@ async fn secondary_supports_create_read_update_and_delete() {
     let (status, body) = app.send_request(Method::GET, "/secondaries", None).await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    let listed = body["items"].as_array().unwrap();
+    let secondaries = body["items"].as_array().unwrap();
 
     assert!(
-        listed.iter().any(|secondary| secondary["name"] == name),
+        secondaries
+            .iter()
+            .any(|secondary| secondary["name"] == name),
         "{body}"
     );
 
@@ -153,7 +155,10 @@ async fn secondary_rejects_a_bad_name_or_address() {
             StatusCode::BAD_REQUEST,
             "{name:?} {address:?}: {body}"
         );
-        assert_eq!(body["code"], "INVALID_INPUT");
+        assert_eq!(
+            body["code"], "INVALID_INPUT",
+            "{name:?} {address:?}: {body}"
+        );
     }
 }
 

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import random
 
-ZONE = "bench.example."
+ZONE_NAME = "bench.example."
 
 
 def _generate_ipv4(rng: random.Random) -> str:
@@ -20,7 +20,7 @@ def _generate_ipv6(rng: random.Random) -> str:
     return "2001:db8::" + ":".join(f"{rng.randint(0, 0xffff):x}" for _ in range(3))
 
 
-def generate(count: int, seed: int, zone_name: str = ZONE) -> list[dict]:
+def generate(count: int, seed: int, zone_name: str = ZONE_NAME) -> list[dict]:
     """Generate a reproducible list of benchmark records."""
     rng = random.Random(seed)
     records = []
@@ -51,16 +51,16 @@ if __name__ == "__main__":
     import argparse
     import json
 
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--count", type=int, default=1000)
-    ap.add_argument("--seed", type=int, default=1337)
-    ap.add_argument("--out", default="-")
-    args = ap.parse_args()
-    data = generate(args.count, args.seed)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--count", type=int, default=1000)
+    parser.add_argument("--seed", type=int, default=1337)
+    parser.add_argument("--out", default="-")
+    args = parser.parse_args()
+    records = generate(args.count, args.seed)
 
     if args.out == "-":
-        print(json.dumps(data[:10], indent=2))
-        print(f"... {len(data)} records (showing first 10)")
+        print(json.dumps(records[:10], indent=2))
+        print(f"... {len(records)} records (showing first 10)")
     else:
-        with open(args.out, "w") as fh:
-            json.dump(data, fh)
+        with open(args.out, "w") as output_file:
+            json.dump(records, output_file)

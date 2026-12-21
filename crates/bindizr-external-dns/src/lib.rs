@@ -17,6 +17,7 @@ use bindizr_core::config::{LogFormat, LoggingConfig};
 use bindizr_core::errln;
 use bindizr_core::logger::Logger;
 use clap::Parser;
+use thiserror::Error;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{self, Signal, SignalKind};
 use tokio::task::{JoinError, JoinHandle, JoinSet};
@@ -117,9 +118,12 @@ pub async fn execute() {
     // A signal or a failed server stops both listeners.
     let stop = CancellationToken::new();
     let _stop_on_drop = stop.clone().drop_guard();
-    let webhook = axum::serve(webhook_listener, server::webhook_router(state.clone()))
-        .with_graceful_shutdown(stop.clone().cancelled_owned());
-    let health = axum::serve(health_listener, server::health_router(state))
+    let webhook = axum::serve(
+        webhook_listener,
+        server::build_webhook_router(state.clone()),
+    )
+    .with_graceful_shutdown(stop.clone().cancelled_owned());
+    let health = axum::serve(health_listener, server::build_health_router(state))
         .with_graceful_shutdown(stop.clone().cancelled_owned());
     let mut servers = Servers::new();
     watch(&mut servers, "Webhook", tokio::spawn(webhook.into_future()));
@@ -173,7 +177,7 @@ pub async fn execute() {
 }
 
 /// Why an operating-system shutdown signal could not be observed.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Error)]
 #[error("shutdown signal {signal} failed: {source}")]
 struct SignalError {
     signal: &'static str,

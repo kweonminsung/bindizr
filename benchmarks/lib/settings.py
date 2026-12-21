@@ -7,7 +7,7 @@ from __future__ import annotations
 import fcntl
 import os
 from collections.abc import Iterator
-from contextlib import contextmanager
+import contextlib
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -37,7 +37,7 @@ def _reserve_results_directory() -> Path:
         return path
 
 
-@contextmanager
+@contextlib.contextmanager
 def results_directory() -> Iterator[Path]:
     """Hold the results directory exclusively while clearing, collecting and reporting."""
     path = _reserve_results_directory()

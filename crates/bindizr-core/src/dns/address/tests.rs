@@ -2,8 +2,8 @@ use super::*;
 
 /// Render a parsed address with its variant so identical text cannot hide a
 /// SocketAddr/HostPort mismatch.
-fn target_to_string(target: AddressTarget) -> String {
-    match target {
+fn target_to_string(address: AddressTarget) -> String {
+    match address {
         AddressTarget::Socket(addr) => format!("SocketAddr({addr})"),
         AddressTarget::HostPort(host_port) => format!("HostPort({host_port})"),
     }
@@ -68,7 +68,8 @@ fn parse_address_target_normalizes_numeric_ports_and_hosts() {
         assert!(is_address_target(input), "{input}");
         assert_eq!(
             AddressTarget::parse(input, 53),
-            AddressTarget::parse(canonical, 53)
+            AddressTarget::parse(canonical, 53),
+            "{input}"
         );
     }
 }

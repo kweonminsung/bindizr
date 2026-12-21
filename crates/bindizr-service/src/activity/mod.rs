@@ -4,7 +4,7 @@ use std::fmt;
 
 use bindizr_core::dns::name::OwnerName;
 use bindizr_core::model::activity_log::{
-    ActivityLog, ActivityOperation, ActivityResult, ActivityTarget,
+    ActivityLog, ActivityLogId, ActivityOperation, ActivityResult, ActivityTarget,
 };
 use bindizr_core::model::role_grant::Action;
 use bindizr_db::SortOrder;
@@ -19,7 +19,7 @@ use crate::{
     tsig_key, zone,
 };
 
-/// Write a committed change event after the domain writes and locks in this transaction.
+/// Stage a change event after the domain writes and locks in this transaction.
 pub(crate) async fn save_tx(
     tx: &mut Transaction<'_>,
     operation: ActivityOperation,
@@ -41,7 +41,7 @@ pub(crate) async fn save_detail_tx(
     bindizr_db::activity_log::create_tx(
         tx,
         &ActivityLog {
-            id: 0,
+            id: ActivityLogId::UNWRITTEN,
             operation,
             result,
             target,
@@ -67,7 +67,7 @@ pub(crate) fn join_changes(changes: impl IntoIterator<Item = Option<String>>) ->
 }
 
 /// Identify one named administrative target.
-pub(crate) fn named_target(name: &str) -> ActivityTarget {
+pub(crate) fn build_named_target(name: &str) -> ActivityTarget {
     ActivityTarget {
         name: Some(name.to_string()),
         ..Default::default()
@@ -108,7 +108,7 @@ pub(crate) async fn save_operations_tx(
     let logs: Vec<ActivityLog> = operations
         .into_iter()
         .map(|(operation, target)| ActivityLog {
-            id: 0,
+            id: ActivityLogId::UNWRITTEN,
             operation,
             result: ActivityResult::Changed,
             target,
@@ -130,13 +130,15 @@ pub(crate) async fn save_result(
     target: ActivityTarget,
     origin: &ChangeOrigin,
 ) {
-    let saved = async {
+    let save_result: Result<_, ServiceError> = async {
         let mut tx = cx.db().begin().await?;
+
         save_detail_tx(&mut tx, operation, result, target, None, origin).await?;
         tx.commit().await.map_err(ServiceError::from)
     }
     .await;
-    if let Err(error) = saved {
+
+    if let Err(error) = save_result {
         log::warn!("Failed to save activity for {operation}: {error}");
     }
 }

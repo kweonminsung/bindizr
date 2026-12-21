@@ -1,6 +1,7 @@
 use serde_json::Value;
 
-use crate::common::{TestApp, assert_cli_failure_contains};
+use crate::common;
+use crate::common::TestApp;
 
 /// Verify that the CLI notifies all enabled zones or one named zone.
 #[tokio::test]
@@ -73,11 +74,11 @@ async fn notify_validates_secondary_selection() {
         ),
     ] {
         let output = app.run_cli(&args, None).await;
-        assert_cli_failure_contains(&args, &output, diagnostic);
+        common::assert_cli_failure_contains(&args, &output, diagnostic);
         assert_eq!(output.status.code(), Some(2), "{args:?}");
     }
 
     let args = ["notify", "--zone", zone_name, "--secondary", "ns2"];
     let output = app.run_cli(&args, None).await;
-    assert_cli_failure_contains(&args, &output, "no open synchronization incident");
+    common::assert_cli_failure_contains(&args, &output, "no open synchronization incident");
 }

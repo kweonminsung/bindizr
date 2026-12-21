@@ -7,7 +7,7 @@ import logging
 import os
 import subprocess
 from pathlib import Path
-from uuid import uuid4
+import uuid
 
 from . import process
 
@@ -35,7 +35,7 @@ def is_arm_override_enabled() -> bool:
 
 def project_name(label: str) -> str:
     """Return a unique Compose project name for this workload's resources."""
-    return f"bench-{label.replace('_', '-')}-{uuid4().hex[:16]}"
+    return f"bench-{label.replace('_', '-')}-{uuid.uuid4().hex[:16]}"
 
 
 class Compose:

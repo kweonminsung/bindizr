@@ -11,7 +11,7 @@ async fn zone_dnssec_checks_parent_ds() {
     let app = TestApp::start_local().await;
 
     let parent = FakeParent::start();
-    let parent_addr = parent.addr();
+    let parent_address = parent.addr();
     let zone_name = app.zone_name("dnssec-parent-cli.example");
 
     app.create_zone_cli(&zone_name, "3600").await;
@@ -23,7 +23,7 @@ async fn zone_dnssec_checks_parent_ds() {
             "update",
             &zone_name,
             "--parent-ns-addrs",
-            &parent_addr,
+            &parent_address,
         ],
         None,
     )
@@ -34,7 +34,7 @@ async fn zone_dnssec_checks_parent_ds() {
         .await;
 
     assert!(
-        enabled.contains(&format!("Parent nameservers: {parent_addr}")),
+        enabled.contains(&format!("Parent nameservers: {parent_address}")),
         "{enabled}"
     );
 
@@ -54,7 +54,7 @@ async fn zone_dnssec_checks_parent_ds() {
 
     assert!(
         checked.contains(&format!(
-            "Parent DS: key tag {key_tag} served by {parent_addr} (TTL 3600s)"
+            "Parent DS: key tag {key_tag} served by {parent_address} (TTL 3600s)"
         )),
         "{checked}"
     );
@@ -71,7 +71,7 @@ async fn zone_dnssec_checks_parent_ds() {
         .await;
 
     assert!(
-        checked.contains(&format!("Parent DS: none served by {parent_addr}")),
+        checked.contains(&format!("Parent DS: none served by {parent_address}")),
         "{checked}"
     );
 

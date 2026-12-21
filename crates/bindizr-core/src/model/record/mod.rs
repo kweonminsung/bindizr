@@ -54,7 +54,7 @@ pub struct Record {
 }
 
 /// Comparison identity of a record value within one record type.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum RecordValueKey<'a> {
     /// Canonical wire-format RDATA, including any encoded priority.
     Canonical(Vec<u8>),
@@ -111,7 +111,7 @@ impl Record {
         value: Option<&str>,
         priority: Option<i32>,
     ) -> bool {
-        if record_type.is_some_and(|wanted| wanted != self.record_type) {
+        if record_type.is_some_and(|wanted_record_type| wanted_record_type != self.record_type) {
             return false;
         }
         if value.is_some_and(|value| {
@@ -345,8 +345,9 @@ impl RecordType {
             .ok()
             .and_then(|value| Rdata::from_columns(self, &value, fallback_priority).ok())
             .and_then(|rdata| rdata.to_canonical(Rtype::from(self)).ok())
-            .map(|rdata| RecordValueKey::Canonical(rdata.into_bytes()))
-            .unwrap_or(RecordValueKey::Invalid(Cow::Borrowed(value)))
+            .map_or(RecordValueKey::Invalid(Cow::Borrowed(value)), |rdata| {
+                RecordValueKey::Canonical(rdata.into_bytes())
+            })
     }
 
     /// Render storage text, distinct from [`Self::to_comparison_key`]'s comparison form.
@@ -575,15 +576,15 @@ impl From<RecordType> for Rtype {
 
 impl Ord for RecordType {
     /// Preserve mnemonic ordering in record lists and diffs.
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.as_str().cmp(other.as_str())
+    fn cmp(&self, other_record_type: &Self) -> Ordering {
+        self.as_str().cmp(other_record_type.as_str())
     }
 }
 
 impl PartialOrd for RecordType {
     /// Compare record types by their canonical mnemonic.
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
+    fn partial_cmp(&self, other_record_type: &Self) -> Option<Ordering> {
+        Some(self.cmp(other_record_type))
     }
 }
 

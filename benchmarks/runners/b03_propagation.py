@@ -22,10 +22,10 @@ async def run(adapter, config, context) -> dict:
     # Warm up: the first record in a fresh zone pays a one-time secondary
     # bootstrap (for Bindizr: catalog discovery + initial AXFR), so do one
     # throwaway create to keep it out of the measured samples.
-    warm = {"name": "warmup", "type": "A", "value": "10.0.0.1", "ttl": 60}
+    warmup_record = {"name": "warmup", "type": "A", "value": "10.0.0.1", "ttl": 60}
 
     try:
-        await adapter.create_record(zone_name, warm)
+        await adapter.create_record(zone_name, warmup_record)
         await dig.poll_until_visible(
             f"warmup.{zone_name.rstrip('.')}", "A", "10.0.0.1", endpoint.host, endpoint.port,
             propagation_config["poll_interval_ms"], propagation_config["timeout_secs"])

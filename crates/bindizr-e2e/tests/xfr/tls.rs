@@ -38,14 +38,19 @@ fn exchange_signed_boundary_transfer<S: io::Read + io::Write>(
 ) -> Vec<Message<Vec<u8>>> {
     let mut client = ClientSequence::request(key, &mut query, Time48::now()).unwrap();
     dns::write_frame(stream, &query.finish()).unwrap();
-    let mut messages = Vec::new();
+    let mut responses = Vec::new();
     let mut soa_count = 0;
 
     while soa_count < 2 {
         let response = dns::read_frame(stream).unwrap().unwrap();
         let mut response = Message::from_octets(response).unwrap();
 
-        assert_eq!(response.header().rcode(), Rcode::NOERROR);
+        assert_eq!(
+            response.header().rcode(),
+            Rcode::NOERROR,
+            "frame={}, soa_count={soa_count}",
+            responses.len()
+        );
         client.answer(&mut response, Time48::now()).unwrap();
         soa_count += response
             .answer()
@@ -53,12 +58,12 @@ fn exchange_signed_boundary_transfer<S: io::Read + io::Write>(
             .map(Result::unwrap)
             .filter(|record| record.rtype() == Rtype::SOA)
             .count();
-        messages.push(response);
+        responses.push(response);
     }
 
     client.done().unwrap();
 
-    messages
+    responses
 }
 
 /// Verify that maximum storable RDATA fits SHA-512-signed EDNS AXFR over TCP and TLS.
@@ -152,32 +157,37 @@ async fn maximum_record_value_transfers_with_signed_edns_and_long_names() {
         key,
     );
 
-    for messages in [plain, tls] {
-        assert!(messages.len() >= 2);
-        let mut types = Vec::new();
+    for (transport, responses) in ["TCP", "TLS"].into_iter().zip([plain, tls]) {
+        assert!(responses.len() >= 2, "{transport}");
+        let mut rtypes = Vec::new();
 
-        for message in messages {
-            assert_eq!(message.header().id(), 3225);
-            assert!(!message.header().tc());
-            assert!(message.opt().unwrap().opt().tcp_keepalive().is_some());
+        for response in responses {
+            assert_eq!(response.header().id(), 3225, "{transport}");
+            assert!(!response.header().tc(), "{transport}");
+            assert!(
+                response.opt().unwrap().opt().tcp_keepalive().is_some(),
+                "{transport}"
+            );
 
-            for record in message.answer().unwrap().map(Result::unwrap) {
-                types.push(record.rtype());
+            for record in response.answer().unwrap().map(Result::unwrap) {
+                rtypes.push(record.rtype());
                 if record.rtype() == Rtype::TLSA {
-                    assert_eq!(record.rdlen(), 64618);
+                    assert_eq!(record.rdlen(), 64618, "{transport}");
                 }
             }
         }
 
-        assert_eq!(types.first(), Some(&Rtype::SOA));
-        assert_eq!(types.last(), Some(&Rtype::SOA));
+        assert_eq!(rtypes.first(), Some(&Rtype::SOA), "{transport}");
+        assert_eq!(rtypes.last(), Some(&Rtype::SOA), "{transport}");
         assert_eq!(
-            types.iter().filter(|&&rtype| rtype == Rtype::SOA).count(),
-            2
+            rtypes.iter().filter(|&&rtype| rtype == Rtype::SOA).count(),
+            2,
+            "{transport}"
         );
         assert_eq!(
-            types.iter().filter(|&&rtype| rtype == Rtype::TLSA).count(),
-            1
+            rtypes.iter().filter(|&&rtype| rtype == Rtype::TLSA).count(),
+            1,
+            "{transport}"
         );
     }
 }
@@ -208,7 +218,7 @@ async fn soa_queries_return_current_signatures_when_dnssec_is_requested() {
                 )
                 .await;
 
-            assert_eq!(status, StatusCode::CREATED);
+            assert_eq!(status, StatusCode::CREATED, "stage={stage}");
         } else if stage == 2 {
             let (status, _) = app
                 .send_request(
@@ -220,7 +230,7 @@ async fn soa_queries_return_current_signatures_when_dnssec_is_requested() {
                 )
                 .await;
 
-            assert_eq!(status, StatusCode::CREATED);
+            assert_eq!(status, StatusCode::CREATED, "stage={stage}");
         }
 
         let current_serial = u32::try_from(app.read_zone_serial(zone_name).await).unwrap();
@@ -228,7 +238,7 @@ async fn soa_queries_return_current_signatures_when_dnssec_is_requested() {
         let transfer = dns::exchange_request(
             common::build_edns_query(zone_name, Rtype::AXFR, &[]),
             Some(&key),
-            |message| dns::exchange_tcp(app.dns_port(), message),
+            |query_data| dns::exchange_tcp(app.dns_port(), query_data),
         )
         .unwrap();
         let public = transfer
@@ -249,19 +259,22 @@ async fn soa_queries_return_current_signatures_when_dnssec_is_requested() {
                     let response = dns::exchange_request(
                         common::build_edns_query(zone_name, Rtype::SOA, &[(0, dnssec_ok)]),
                         signer,
-                        |message| match transport {
-                            "udp" => dns::exchange_udp(app.dns_port(), message),
-                            "tcp" => dns::exchange_tcp(app.dns_port(), message),
+                        |query_data| match transport {
+                            "udp" => dns::exchange_udp(app.dns_port(), query_data),
+                            "tcp" => dns::exchange_tcp(app.dns_port(), query_data),
                             _ => dns::exchange_tls(
                                 app.dns_tls_port(),
-                                message,
+                                query_data,
                                 dns::dot_client(&app),
                             ),
                         },
                     )
                     .unwrap();
 
-                    assert!(!response.header().tc());
+                    assert!(
+                        !response.header().tc(),
+                        "stage={stage}, dnssec_ok={dnssec_ok}, signed={signed}, transport={transport}"
+                    );
                     let soa = response
                         .answer()
                         .unwrap()
@@ -270,7 +283,11 @@ async fn soa_queries_return_current_signatures_when_dnssec_is_requested() {
                         .unwrap()
                         .unwrap();
 
-                    assert_eq!(soa.data().serial().into_int(), current_serial);
+                    assert_eq!(
+                        soa.data().serial().into_int(),
+                        current_serial,
+                        "stage={stage}, dnssec_ok={dnssec_ok}, signed={signed}, transport={transport}"
+                    );
                     let signatures = response
                         .answer()
                         .unwrap()
@@ -278,12 +295,20 @@ async fn soa_queries_return_current_signatures_when_dnssec_is_requested() {
                         .collect::<Result<Vec<_>, _>>()
                         .unwrap();
 
-                    assert_eq!(signatures.len(), usize::from(stage > 0 && dnssec_ok));
+                    assert_eq!(
+                        signatures.len(),
+                        usize::from(stage > 0 && dnssec_ok),
+                        "stage={stage}, dnssec_ok={dnssec_ok}, signed={signed}, transport={transport}"
+                    );
 
                     for signature in signatures {
                         let data = signature.data();
 
-                        assert_eq!(data.type_covered(), Rtype::SOA);
+                        assert_eq!(
+                            data.type_covered(),
+                            Rtype::SOA,
+                            "stage={stage}, dnssec_ok={dnssec_ok}, signed={signed}, transport={transport}"
+                        );
                         let mut signed_data = Vec::new();
                         data.compose_canonical_rdata(&mut signed_data).unwrap();
                         signed_data.truncate(signed_data.len() - data.signature().len());
@@ -293,7 +318,8 @@ async fn soa_queries_return_current_signatures_when_dnssec_is_requested() {
                         signed_data.extend_from_slice(&data.original_ttl().as_secs().to_be_bytes());
                         let mut rdata = Vec::new();
                         soa.data().compose_canonical_rdata(&mut rdata).unwrap();
-                        signed_data.extend_from_slice(&(rdata.len() as u16).to_be_bytes());
+                        signed_data
+                            .extend_from_slice(&u16::try_from(rdata.len()).unwrap().to_be_bytes());
                         signed_data.extend_from_slice(&rdata);
                         let mut point = vec![4];
                         point.extend_from_slice(public.as_ref().unwrap());
@@ -308,11 +334,11 @@ async fn soa_queries_return_current_signatures_when_dnssec_is_requested() {
         let response = dns::exchange_request(
             common::build_edns_query(zone_name, Rtype::IXFR, &[(0, true)]),
             Some(&key),
-            |message| dns::exchange_udp(app.dns_port(), message),
+            |query_data| dns::exchange_udp(app.dns_port(), query_data),
         )
         .unwrap();
 
-        assert_eq!(response.header_counts().ancount(), 1);
+        assert_eq!(response.header_counts().ancount(), 1, "stage={stage}");
 
         if stage == 2 {
             let long_tsig_key_name = format!(
@@ -338,23 +364,23 @@ async fn soa_queries_return_current_signatures_when_dnssec_is_requested() {
                         Ok(())
                     })
                     .unwrap();
-                let response = dns::exchange_request(query, Some(&long_key), |message| {
+                let response = dns::exchange_request(query, Some(&long_key), |query_data| {
                     if tcp {
-                        dns::exchange_tcp(app.dns_port(), message)
+                        dns::exchange_tcp(app.dns_port(), query_data)
                     } else {
-                        dns::exchange_udp(app.dns_port(), message)
+                        dns::exchange_udp(app.dns_port(), query_data)
                     }
                 })
                 .unwrap();
 
-                assert_eq!(response.header().tc(), !tcp);
-                assert!(response.opt().unwrap().dnssec_ok());
+                assert_eq!(response.header().tc(), !tcp, "tcp={tcp}");
+                assert!(response.opt().unwrap().dnssec_ok(), "tcp={tcp}");
 
                 if tcp {
-                    assert_eq!(response.header_counts().ancount(), 2);
+                    assert_eq!(response.header_counts().ancount(), 2, "tcp={tcp}");
                 } else {
-                    assert_eq!(response.header_counts().ancount(), 0);
-                    assert!(response.as_slice().len() <= 512);
+                    assert_eq!(response.header_counts().ancount(), 0, "tcp={tcp}");
+                    assert!(response.as_slice().len() <= 512, "tcp={tcp}");
                 }
             }
         }
@@ -436,7 +462,7 @@ async fn ixfr_serial_policy_requires_a_key_and_registered_address() {
     let zone = app.create_test_zone().await;
     let key = tsig::create_tsig_key(&app, "xot-ixfr-key", KeyRole::Admin).await;
 
-    let current = u32::try_from(zone["serial"].as_u64().unwrap()).unwrap();
+    let current_serial = u32::try_from(zone["serial"].as_u64().unwrap()).unwrap();
 
     for registered in [false, true] {
         if registered {
@@ -446,8 +472,8 @@ async fn ixfr_serial_policy_requires_a_key_and_registered_address() {
         for zone_name in [zone["name"].as_str().unwrap(), "catalog.bindizr"] {
             let expected = if registered {
                 let query = common::build_edns_query(zone_name, Rtype::SOA, &[]);
-                let response = dns::exchange_request(query, Some(&key), |message| {
-                    dns::exchange_tls(app.dns_tls_port(), message, dns::dot_client(&app))
+                let response = dns::exchange_request(query, Some(&key), |query_data| {
+                    dns::exchange_tls(app.dns_tls_port(), query_data, dns::dot_client(&app))
                 })
                 .unwrap();
 
@@ -462,21 +488,36 @@ async fn ixfr_serial_policy_requires_a_key_and_registered_address() {
                     .serial()
                     .into_int()
             } else {
-                current
+                current_serial
             };
 
             for serial in [expected, expected.wrapping_add(1)] {
                 let query = dns::build_ixfr_query(zone_name, serial);
-                let response = dns::exchange_request(query, Some(&key), |message| {
-                    dns::exchange_tls(app.dns_tls_port(), message, dns::dot_client(&app))
+                let response = dns::exchange_request(query, Some(&key), |query_data| {
+                    dns::exchange_tls(app.dns_tls_port(), query_data, dns::dot_client(&app))
                 })
                 .unwrap();
 
                 if registered {
-                    assert_eq!(response.header().rcode(), Rcode::NOERROR);
-                    assert!(response.header().aa() && !response.header().tc());
-                    assert_eq!(response.sole_question().unwrap().qtype(), Rtype::IXFR);
-                    assert_eq!(response.header_counts().ancount(), 1);
+                    assert_eq!(
+                        response.header().rcode(),
+                        Rcode::NOERROR,
+                        "registered={registered}, zone_name={zone_name}, serial={serial}"
+                    );
+                    assert!(
+                        response.header().aa() && !response.header().tc(),
+                        "registered={registered}, zone_name={zone_name}, serial={serial}"
+                    );
+                    assert_eq!(
+                        response.sole_question().unwrap().qtype(),
+                        Rtype::IXFR,
+                        "registered={registered}, zone_name={zone_name}, serial={serial}"
+                    );
+                    assert_eq!(
+                        response.header_counts().ancount(),
+                        1,
+                        "registered={registered}, zone_name={zone_name}, serial={serial}"
+                    );
                     let soa = response
                         .answer()
                         .unwrap()
@@ -485,10 +526,22 @@ async fn ixfr_serial_policy_requires_a_key_and_registered_address() {
                         .unwrap()
                         .unwrap();
 
-                    assert_eq!(soa.data().serial().into_int(), expected);
+                    assert_eq!(
+                        soa.data().serial().into_int(),
+                        expected,
+                        "registered={registered}, zone_name={zone_name}, serial={serial}"
+                    );
                 } else {
-                    assert_eq!(response.header().rcode(), Rcode::REFUSED);
-                    assert_eq!(response.header_counts().ancount(), 0);
+                    assert_eq!(
+                        response.header().rcode(),
+                        Rcode::REFUSED,
+                        "registered={registered}, zone_name={zone_name}, serial={serial}"
+                    );
+                    assert_eq!(
+                        response.header_counts().ancount(),
+                        0,
+                        "registered={registered}, zone_name={zone_name}, serial={serial}"
+                    );
                 }
             }
         }
@@ -509,13 +562,17 @@ async fn tls_response_preserves_edns_dnssec_ok() {
         for version in [0, 1] {
             for qtype in [Rtype::SOA, Rtype::AXFR, Rtype::IXFR, Rtype::A] {
                 let query = common::build_edns_query(zone_name, qtype, &[(version, dnssec_ok)]);
-                let response = dns::exchange_request(query, Some(&key), |message| {
-                    dns::exchange_tls(app.dns_tls_port(), message, dns::dot_client(&app))
+                let response = dns::exchange_request(query, Some(&key), |query_data| {
+                    dns::exchange_tls(app.dns_tls_port(), query_data, dns::dot_client(&app))
                 })
                 .unwrap();
                 let opt = response.opt().unwrap();
 
-                assert_eq!(opt.dnssec_ok(), dnssec_ok);
+                assert_eq!(
+                    opt.dnssec_ok(),
+                    dnssec_ok,
+                    "dnssec_ok={dnssec_ok}, version={version}, qtype={qtype}"
+                );
                 let expected = if version != 0 {
                     OptRcode::BADVERS
                 } else if qtype == Rtype::A {
@@ -524,8 +581,15 @@ async fn tls_response_preserves_edns_dnssec_ok() {
                     OptRcode::NOERROR
                 };
 
-                assert_eq!(opt.rcode(response.header()), expected);
-                assert!(opt.opt().tcp_keepalive().is_some());
+                assert_eq!(
+                    opt.rcode(response.header()),
+                    expected,
+                    "dnssec_ok={dnssec_ok}, version={version}, qtype={qtype}"
+                );
+                assert!(
+                    opt.opt().tcp_keepalive().is_some(),
+                    "dnssec_ok={dnssec_ok}, version={version}, qtype={qtype}"
+                );
             }
         }
     }
@@ -553,15 +617,30 @@ async fn badtime_tls_responses_preserve_edns_and_verify() {
                 17,
             )
             .unwrap();
-            let query = query.finish();
+            let query_data = query.finish();
             let response =
-                dns::exchange_tls(app.dns_tls_port(), &query, dns::dot_client(&app)).unwrap();
+                dns::exchange_tls(app.dns_tls_port(), &query_data, dns::dot_client(&app)).unwrap();
             let response = Message::from_octets(response).unwrap();
 
-            assert_eq!(response.header().id(), 3225);
-            assert!(response.header().qr());
-            assert_eq!(response.header().rcode(), Rcode::NOTAUTH);
-            assert_eq!(response.opt().unwrap().dnssec_ok(), dnssec_ok);
+            assert_eq!(
+                response.header().id(),
+                3225,
+                "dnssec_ok={dnssec_ok}, qtype={qtype}"
+            );
+            assert!(
+                response.header().qr(),
+                "dnssec_ok={dnssec_ok}, qtype={qtype}"
+            );
+            assert_eq!(
+                response.header().rcode(),
+                Rcode::NOTAUTH,
+                "dnssec_ok={dnssec_ok}, qtype={qtype}"
+            );
+            assert_eq!(
+                response.opt().unwrap().dnssec_ok(),
+                dnssec_ok,
+                "dnssec_ok={dnssec_ok}, qtype={qtype}"
+            );
             let tsig = response
                 .additional()
                 .unwrap()
@@ -570,11 +649,27 @@ async fn badtime_tls_responses_preserve_edns_and_verify() {
                 .unwrap()
                 .unwrap();
 
-            assert_eq!(tsig.data().error(), TsigRcode::BADTIME);
-            assert_eq!(tsig.data().time_signed(), signed_at);
-            assert_eq!(tsig.data().fudge(), 17);
-            assert_eq!(tsig.data().other().len(), 6);
-            tsig::verify_response_mac(&query, &response, &key).unwrap();
+            assert_eq!(
+                tsig.data().error(),
+                TsigRcode::BADTIME,
+                "dnssec_ok={dnssec_ok}, qtype={qtype}"
+            );
+            assert_eq!(
+                tsig.data().time_signed(),
+                signed_at,
+                "dnssec_ok={dnssec_ok}, qtype={qtype}"
+            );
+            assert_eq!(
+                tsig.data().fudge(),
+                17,
+                "dnssec_ok={dnssec_ok}, qtype={qtype}"
+            );
+            assert_eq!(
+                tsig.data().other().len(),
+                6,
+                "dnssec_ok={dnssec_ok}, qtype={qtype}"
+            );
+            tsig::verify_response_mac(&query_data, &response, &key).unwrap();
         }
     }
 }
@@ -605,20 +700,31 @@ async fn truncated_tls_queries_follow_tsig_validation_order() {
                 17,
             )
             .unwrap();
-            let mut query = query.finish();
+            let mut query_data = query.finish();
 
             if corrupt {
-                let mac_end = query.len() - 7;
-                query[mac_end] ^= 1;
+                let mac_end = query_data.len() - 7;
+                query_data[mac_end] ^= 1;
             }
 
             let response =
-                dns::exchange_tls(app.dns_tls_port(), &query, dns::dot_client(&app)).unwrap();
+                dns::exchange_tls(app.dns_tls_port(), &query_data, dns::dot_client(&app)).unwrap();
             let response = Message::from_octets(response).unwrap();
 
-            assert_eq!(response.header().id(), 3225);
-            assert_eq!(response.header().rcode(), Rcode::NOTAUTH);
-            assert!(response.opt().unwrap().dnssec_ok());
+            assert_eq!(
+                response.header().id(),
+                3225,
+                "qtype={qtype}, age={age}, corrupt={corrupt}"
+            );
+            assert_eq!(
+                response.header().rcode(),
+                Rcode::NOTAUTH,
+                "qtype={qtype}, age={age}, corrupt={corrupt}"
+            );
+            assert!(
+                response.opt().unwrap().dnssec_ok(),
+                "qtype={qtype}, age={age}, corrupt={corrupt}"
+            );
             let tsig = response
                 .additional()
                 .unwrap()
@@ -627,13 +733,24 @@ async fn truncated_tls_queries_follow_tsig_validation_order() {
                 .unwrap()
                 .unwrap();
 
-            assert_eq!(tsig.data().error(), expected);
+            assert_eq!(
+                tsig.data().error(),
+                expected,
+                "qtype={qtype}, age={age}, corrupt={corrupt}"
+            );
 
             if corrupt {
-                assert!(tsig.data().mac().is_empty());
+                assert!(
+                    tsig.data().mac().is_empty(),
+                    "qtype={qtype}, age={age}, corrupt={corrupt}"
+                );
             } else {
-                assert_eq!(tsig.data().mac().len(), 32);
-                tsig::verify_response_mac(&query, &response, &key).unwrap();
+                assert_eq!(
+                    tsig.data().mac().len(),
+                    32,
+                    "qtype={qtype}, age={age}, corrupt={corrupt}"
+                );
+                tsig::verify_response_mac(&query_data, &response, &key).unwrap();
             }
 
             assert_eq!(
@@ -642,7 +759,8 @@ async fn truncated_tls_queries_follow_tsig_validation_order() {
                     6
                 } else {
                     0
-                }
+                },
+                "qtype={qtype}, age={age}, corrupt={corrupt}"
             );
         }
     }
@@ -659,26 +777,36 @@ async fn multi_question_queries_receive_signed_formerr() {
 
     for qtype in [Rtype::SOA, Rtype::AXFR, Rtype::IXFR] {
         let query = common::build_multi_question_query(zone_name, qtype, Class::IN, Some(0));
-        let response = dns::exchange_request(query, Some(&key), |message| {
-            dns::exchange_tls(app.dns_tls_port(), message, dns::dot_client(&app))
+        let response = dns::exchange_request(query, Some(&key), |query_data| {
+            dns::exchange_tls(app.dns_tls_port(), query_data, dns::dot_client(&app))
         })
         .unwrap();
 
-        assert_eq!(response.header().rcode(), Rcode::FORMERR);
-        assert_eq!(response.header().id(), 9619);
-        assert!(response.header().qr() && response.header().rd());
-        assert!(!response.header().aa() && !response.header().tc());
-        assert_eq!(response.header_counts().ancount(), 0);
-        assert_eq!(response.header_counts().nscount(), 0);
-        assert_eq!(response.sole_question().unwrap().qtype(), qtype);
-        assert!(response.opt().unwrap().dnssec_ok());
+        assert_eq!(response.header().rcode(), Rcode::FORMERR, "qtype={qtype}");
+        assert_eq!(response.header().id(), 9619, "qtype={qtype}");
+        assert!(
+            response.header().qr() && response.header().rd(),
+            "qtype={qtype}"
+        );
+        assert!(
+            !response.header().aa() && !response.header().tc(),
+            "qtype={qtype}"
+        );
+        assert_eq!(response.header_counts().ancount(), 0, "qtype={qtype}");
+        assert_eq!(response.header_counts().nscount(), 0, "qtype={qtype}");
+        assert_eq!(
+            response.sole_question().unwrap().qtype(),
+            qtype,
+            "qtype={qtype}"
+        );
+        assert!(response.opt().unwrap().dnssec_ok(), "qtype={qtype}");
     }
 
-    let mut unreadable =
+    let mut query_data =
         common::build_multi_question_query(zone_name, Rtype::SOA, Class::IN, None).finish();
-    unreadable.truncate(12);
+    query_data.truncate(12);
     let response =
-        dns::exchange_tls(app.dns_tls_port(), &unreadable, dns::dot_client(&app)).unwrap();
+        dns::exchange_tls(app.dns_tls_port(), &query_data, dns::dot_client(&app)).unwrap();
     let response = Message::from_octets(response).unwrap();
 
     assert_eq!(response.header().rcode(), Rcode::FORMERR);
@@ -856,17 +984,29 @@ async fn tls_query_returns_not_supported_for_unserved_type() {
                     Ok(())
                 })
                 .unwrap();
-            let response = dns::exchange_request(query, key, |message| {
-                dns::exchange_tls(app.dns_tls_port(), message, dns::dot_client(&app))
+            let response = dns::exchange_request(query, key, |query_data| {
+                dns::exchange_tls(app.dns_tls_port(), query_data, dns::dot_client(&app))
             })
             .unwrap();
 
-            assert_eq!(response.header().rcode(), Rcode::REFUSED, "{class}");
+            assert_eq!(
+                response.header().rcode(),
+                Rcode::REFUSED,
+                "class={class}, signed={}",
+                key.is_some()
+            );
             assert_eq!(
                 extended_error_code(response.as_slice()),
-                ExtendedErrorCode::NOT_SUPPORTED
+                ExtendedErrorCode::NOT_SUPPORTED,
+                "class={class}, signed={}",
+                key.is_some()
             );
-            assert_eq!(tsig::parse_tsig_presence(&response).unwrap(), key.is_some());
+            assert_eq!(
+                tsig::parse_tsig_presence(&response).unwrap(),
+                key.is_some(),
+                "class={class}, signed={}",
+                key.is_some()
+            );
         }
     }
 }
@@ -897,34 +1037,53 @@ async fn tls_notify_returns_refused_with_not_supported() {
                     Ok(())
                 })
                 .unwrap();
-            let response = dns::exchange_request(request, key, |message| {
-                for response in [
-                    dns::exchange_udp(app.dns_port(), message)?,
-                    dns::exchange_tcp(app.dns_port(), message)?,
-                ] {
+            let response = dns::exchange_request(request, key, |query_data| {
+                for (transport, response) in ["UDP", "TCP"].into_iter().zip([
+                    dns::exchange_udp(app.dns_port(), query_data)?,
+                    dns::exchange_tcp(app.dns_port(), query_data)?,
+                ]) {
                     let response = Message::from_octets(response).unwrap();
 
-                    assert_eq!(response.header().rcode(), Rcode::NOTIMP);
+                    assert_eq!(
+                        response.header().rcode(),
+                        Rcode::NOTIMP,
+                        "{transport}: class={class}, signed={}",
+                        key.is_some()
+                    );
                     assert_eq!(
                         extended_error_code(response.as_slice()),
-                        ExtendedErrorCode::NOT_SUPPORTED
+                        ExtendedErrorCode::NOT_SUPPORTED,
+                        "{transport}: class={class}, signed={}",
+                        key.is_some()
                     );
 
                     if let Some(key) = key {
-                        tsig::verify_response_mac(message, &response, key).unwrap();
+                        tsig::verify_response_mac(query_data, &response, key).unwrap();
                     }
                 }
 
-                dns::exchange_tls(app.dns_tls_port(), message, dns::dot_client(&app))
+                dns::exchange_tls(app.dns_tls_port(), query_data, dns::dot_client(&app))
             })
             .unwrap();
 
-            assert_eq!(response.header().rcode(), Rcode::REFUSED);
+            assert_eq!(
+                response.header().rcode(),
+                Rcode::REFUSED,
+                "TLS: class={class}, signed={}",
+                key.is_some()
+            );
             assert_eq!(
                 extended_error_code(response.as_slice()),
-                ExtendedErrorCode::NOT_SUPPORTED
+                ExtendedErrorCode::NOT_SUPPORTED,
+                "TLS: class={class}, signed={}",
+                key.is_some()
             );
-            assert_eq!(tsig::parse_tsig_presence(&response).unwrap(), key.is_some());
+            assert_eq!(
+                tsig::parse_tsig_presence(&response).unwrap(),
+                key.is_some(),
+                "TLS: class={class}, signed={}",
+                key.is_some()
+            );
         }
     }
 }
@@ -953,18 +1112,35 @@ async fn tls_supported_queries_reject_foreign_classes() {
                     Ok(())
                 })
                 .unwrap();
-            let response = dns::exchange_request(query, key, |message| {
-                dns::exchange_tls(app.dns_tls_port(), message, dns::dot_client(&app))
+            let response = dns::exchange_request(query, key, |query_data| {
+                dns::exchange_tls(app.dns_tls_port(), query_data, dns::dot_client(&app))
             })
             .unwrap();
 
-            assert_eq!(response.header().rcode(), Rcode::NOTAUTH, "{qtype}");
+            assert_eq!(
+                response.header().rcode(),
+                Rcode::NOTAUTH,
+                "qtype={qtype}, signed={}",
+                key.is_some()
+            );
             assert_eq!(
                 extended_error_code(response.as_slice()),
-                ExtendedErrorCode::NOT_AUTHORITATIVE
+                ExtendedErrorCode::NOT_AUTHORITATIVE,
+                "qtype={qtype}, signed={}",
+                key.is_some()
             );
-            assert_eq!(response.sole_question().unwrap().qclass(), Class::CH);
-            assert_eq!(tsig::parse_tsig_presence(&response).unwrap(), key.is_some());
+            assert_eq!(
+                response.sole_question().unwrap().qclass(),
+                Class::CH,
+                "qtype={qtype}, signed={}",
+                key.is_some()
+            );
+            assert_eq!(
+                tsig::parse_tsig_presence(&response).unwrap(),
+                key.is_some(),
+                "qtype={qtype}, signed={}",
+                key.is_some()
+            );
         }
     }
 }
@@ -1012,15 +1188,24 @@ async fn tls_update_returns_not_supported() {
                 .unwrap()
                 .header()
                 .rcode(),
-            Rcode::REFUSED
+            Rcode::REFUSED,
+            "query_id={query_id}, signed={}",
+            key.is_some()
         );
         assert_eq!(
             extended_error_code(&response),
-            ExtendedErrorCode::NOT_SUPPORTED
+            ExtendedErrorCode::NOT_SUPPORTED,
+            "query_id={query_id}, signed={}",
+            key.is_some()
         );
         let response = Message::from_octets(response).unwrap();
 
-        assert_eq!(tsig::parse_tsig_presence(&response).unwrap(), key.is_some());
+        assert_eq!(
+            tsig::parse_tsig_presence(&response).unwrap(),
+            key.is_some(),
+            "query_id={query_id}, signed={}",
+            key.is_some()
+        );
     }
 }
 

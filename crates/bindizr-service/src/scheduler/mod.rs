@@ -27,7 +27,7 @@ const LEASE_DURATION: Duration = Duration::from_secs(45);
 const SYNC_JOB_NAME: &str = "sync";
 
 /// Independently scheduled work and its stable key in the system table.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Job {
     Sync(SyncLogConfig),
     Dnssec,
@@ -88,7 +88,7 @@ pub fn spawn(cx: Arc<Context>, period_rx: Receiver<u64>) -> SchedulerWorker {
             run_maintenance(&cx, Job::Dnssec, period_rx.clone(), &stop),
             run_maintenance(&cx, Job::ZoneHistory, period_rx.clone(), &stop),
             run_maintenance(&cx, Job::Log, period_rx, &stop),
-            sync::run(&cx, &stop),
+            sync::run(&cx, &stop)
         );
     });
 

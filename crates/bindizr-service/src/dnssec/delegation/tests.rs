@@ -34,7 +34,7 @@ fn missing_parent_nameservers_remains_a_typed_service_error() {
     ));
 }
 
-/// Build the test zone or its DNS name.
+/// Build the signed zone fixture for parent-delegation tests.
 fn zone() -> Zone {
     Zone {
         id: ZoneId::from(1),
@@ -122,15 +122,16 @@ fn promotion_waits_until_every_server_serves_the_ds() {
         record_set(vec![ds_of(&key, 2)]),
         record_set(Vec::new()),
     ]);
-    let seen = evaluate_delegation(&zone, slice::from_ref(&key), answers).unwrap();
+    let delegation = evaluate_delegation(&zone, slice::from_ref(&key), answers).unwrap();
 
     assert_eq!(
-        seen.confirm_rollover(&zone.name, &[key.id])
+        delegation
+            .confirm_rollover(&zone.name, &[key.id])
             .unwrap_err()
             .code(),
         ErrorCode::DnssecDsNotPublished
     );
-    assert!(!seen.into_response().keys[0].ds_published);
+    assert!(!delegation.into_response().keys[0].ds_published);
 }
 
 /// Verify that one server still serving a DS is enough to block a disable.
@@ -139,22 +140,22 @@ fn dnssec_disable_rejects_ds_remaining_on_any_parent_server() {
     // `disable` refuses on ds_key_tags, so the union is what it reads: dropping
     // signatures under a DS any resolver can still reach makes the zone bogus.
     let key = csk();
-    let seen = delegation_response(&key, vec![None, record_set(vec![ds_of(&key, 2)])]);
+    let response = delegation_response(&key, vec![None, record_set(vec![ds_of(&key, 2)])]);
 
-    assert_eq!(seen.ds_key_tags, [key.key_tag]);
-    assert_eq!(seen.ds_state, DsState::Published);
+    assert_eq!(response.ds_key_tags, [key.key_tag]);
+    assert_eq!(response.ds_state, DsState::Published);
 }
 
 /// Verify that a parent serving nothing anywhere hides the delegation.
 #[test]
 fn delegation_reports_hidden_when_all_parents_answer_empty() {
     let key = csk();
-    let hidden = delegation_response(&key, vec![None, None]);
+    let response = delegation_response(&key, vec![None, None]);
 
-    assert!(hidden.ds_key_tags.is_empty());
-    assert_eq!(hidden.ds_state, DsState::Hidden);
-    assert!(!hidden.keys[0].ds_published);
-    assert!(!hidden.keys[0].ds_digest_unsupported);
+    assert!(response.ds_key_tags.is_empty());
+    assert_eq!(response.ds_state, DsState::Hidden);
+    assert!(!response.keys[0].ds_published);
+    assert!(!response.keys[0].ds_digest_unsupported);
 }
 
 /// Verify that a DS for another key does not publish this one.
@@ -166,10 +167,10 @@ fn delegation_rejects_ds_for_another_key() {
     let mut foreign = ds_of(&other, 2);
     foreign.key_tag = key.key_tag;
 
-    let seen = delegation_response(&key, vec![record_set(vec![foreign]); 2]);
+    let response = delegation_response(&key, vec![record_set(vec![foreign]); 2]);
 
-    assert!(!seen.keys[0].ds_published);
-    assert_eq!(seen.ds_key_tags, [key.key_tag]);
+    assert!(!response.keys[0].ds_published);
+    assert_eq!(response.ds_key_tags, [key.key_tag]);
 }
 
 /// Verify that a digest bindizr cannot compute leaves the match undecided.
@@ -184,10 +185,10 @@ fn delegation_reports_unknown_match_for_unsupported_digest() {
         rdata: vec![0; 32],
     };
 
-    let seen = delegation_response(&key, vec![record_set(vec![gost]); 2]);
+    let response = delegation_response(&key, vec![record_set(vec![gost]); 2]);
 
-    assert!(seen.keys[0].ds_digest_unsupported);
-    assert!(!seen.keys[0].ds_published);
+    assert!(response.keys[0].ds_digest_unsupported);
+    assert!(!response.keys[0].ds_published);
 }
 
 /// Verify that one server answering in a computable digest does not mask another.
@@ -206,17 +207,18 @@ fn delegation_preserves_unknown_match_from_any_parent() {
         record_set(vec![ds_of(&key, 2)]),
         record_set(vec![gost]),
     ]);
-    let seen = evaluate_delegation(&zone, slice::from_ref(&key), answers).unwrap();
+    let delegation = evaluate_delegation(&zone, slice::from_ref(&key), answers).unwrap();
 
     assert_eq!(
-        seen.confirm_rollover(&zone.name, &[key.id])
+        delegation
+            .confirm_rollover(&zone.name, &[key.id])
             .unwrap_err()
             .code(),
         ErrorCode::DnssecDsUnverified
     );
-    let seen = seen.into_response();
-    assert!(seen.keys[0].ds_digest_unsupported);
-    assert!(!seen.keys[0].ds_published);
+    let response = delegation.into_response();
+    assert!(response.keys[0].ds_digest_unsupported);
+    assert!(!response.keys[0].ds_published);
 }
 
 /// Verify that the TTL reported is the longest any server serves.
@@ -235,10 +237,13 @@ fn delegation_returns_longest_parent_ttl() {
     ];
 
     let zone = zone();
-    let seen = evaluate_delegation(&zone, slice::from_ref(&key), parent(answers)).unwrap();
+    let delegation = evaluate_delegation(&zone, slice::from_ref(&key), parent(answers)).unwrap();
     assert_eq!(
-        seen.confirm_rollover(&zone.name, &[key.id]).unwrap(),
+        delegation.confirm_rollover(&zone.name, &[key.id]).unwrap(),
         Some(Ttl::from_secs(86400))
     );
-    assert_eq!(seen.into_response().ds_ttl, Some(Ttl::from_secs(86400)));
+    assert_eq!(
+        delegation.into_response().ds_ttl,
+        Some(Ttl::from_secs(86400))
+    );
 }

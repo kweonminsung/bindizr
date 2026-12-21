@@ -8,9 +8,9 @@ use crate::system::JobState;
 pub(crate) async fn get_by_name_tx(
     tx: &mut Transaction<'_, MySql>,
     name: &str,
-    lock: LockLevel,
+    lock_level: LockLevel,
 ) -> Result<Option<JobState>, DatabaseError> {
-    let query = match lock {
+    let query = match lock_level {
         LockLevel::Exclusive => "SELECT value FROM `system` WHERE name = ? FOR UPDATE",
         LockLevel::Shared => "SELECT value FROM `system` WHERE name = ? FOR SHARE",
         LockLevel::Unlocked => "SELECT value FROM `system` WHERE name = ?",

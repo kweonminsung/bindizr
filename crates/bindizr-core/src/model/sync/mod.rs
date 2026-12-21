@@ -38,6 +38,7 @@ macro_rules! stored_sync_value {
             fn type_info() -> DB::TypeInfo {
                 <String as sqlx::Type<DB>>::type_info()
             }
+
             /// Accept the SQL types supported by a string column.
             fn compatible(ty: &DB::TypeInfo) -> bool {
                 <String as sqlx::Type<DB>>::compatible(ty)
@@ -49,7 +50,7 @@ macro_rules! stored_sync_value {
         {
             /// Parse the stored canonical name.
             fn decode(value: DB::ValueRef<'r>) -> Result<Self, sqlx::error::BoxDynError> {
-                Ok(<&str as sqlx::Decode<'r, DB>>::decode(value)?.parse()?)
+                Ok(<&str as sqlx::Decode<'r, DB>>::decode(value)?.parse::<Self>()?)
             }
         }
     };

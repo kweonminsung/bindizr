@@ -5,22 +5,23 @@ mod local;
 mod process;
 mod verify;
 
-use std::env;
 use std::env::VarError;
 use std::net::TcpListener;
 use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::{env, fmt};
 
 pub(crate) use assertions::{assert_cli_failure_contains, assert_cli_success};
-use compose::ComposeStack;
 pub(crate) use process::TestProcess;
 use reqwest::{Client, ClientBuilder, Method, StatusCode};
 use rustls::pki_types::CertificateDer;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::time;
+
+use crate::common::compose::ComposeStack;
 
 /// The most a listing returns in one call; the HTTP API refuses more.
 const PAGE_LIMIT: u32 = 1000;
@@ -39,18 +40,17 @@ static RUN_ID: OnceLock<String> = OnceLock::new();
 
 /// Build a client for the test harness's loopback HTTP and HTTPS listeners.
 pub(crate) fn loopback_client() -> Client {
-    loopback_client_builder()
+    build_loopback_client()
         .build()
         .expect("build the loopback HTTP client")
 }
 
-/// Use direct connections even when the host configures an HTTP proxy.
-pub(crate) fn loopback_client_builder() -> ClientBuilder {
+/// Build a client builder for direct loopback connections, bypassing HTTP proxies.
+pub(crate) fn build_loopback_client() -> ClientBuilder {
     Client::builder().no_proxy()
 }
 
 /// One bindizr under test, reached over its HTTP API and CLI, plus the DNS ports it serves.
-#[derive(Debug)]
 pub(crate) struct TestApp {
     runtime: TestRuntime,
     client: Client,
@@ -62,6 +62,26 @@ pub(crate) struct TestApp {
     tls_cert: Option<CertificateDer<'static>>,
     namespace: String,
     auth_token: Option<String>,
+}
+
+impl fmt::Debug for TestApp {
+    /// Format fixture state without revealing the bearer token.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TestApp")
+            .field("runtime", &self.runtime)
+            .field("client", &self.client)
+            .field("base_url", &self.base_url)
+            .field("dns_port", &self.dns_port)
+            .field("dns_tls_port", &self.dns_tls_port)
+            .field("tls_cert", &self.tls_cert)
+            .field("namespace", &self.namespace)
+            .field(
+                "auth_token",
+                &self.auth_token.as_ref().map(|_| "[REDACTED]"),
+            )
+            .finish()
+    }
 }
 
 /// Config knobs for a locally spawned bindizr; `start()` uses the defaults.
@@ -247,7 +267,7 @@ impl TestApp {
 
             if let Some(log) = body["items"]
                 .as_array()
-                .and_then(|items| items.iter().find(|log| matches(log)))
+                .and_then(|logs| logs.iter().find(|log| matches(log)))
             {
                 return log.clone();
             }
@@ -433,12 +453,12 @@ impl TestApp {
     }
 
     /// Configure the parent nameservers before a test enables signing.
-    pub(crate) async fn configure_parent_nameservers(&self, zone_name: &str, addrs: &[&str]) {
+    pub(crate) async fn configure_parent_nameservers(&self, zone_name: &str, addresses: &[&str]) {
         let (status, body) = self
             .send_request(
                 Method::PUT,
                 &format!("/zones/{zone_name}"),
-                Some(json!({ "parent_ns_addrs": addrs })),
+                Some(json!({ "parent_ns_addrs": addresses })),
             )
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
@@ -472,7 +492,7 @@ impl TestApp {
     pub(crate) async fn run_cli(&self, args: &[&str], input: Option<&str>) -> Output {
         use std::io::Write;
 
-        // Remember the old RRset for record writes addressed by ID.
+        // Remember the old record set for record writes addressed by ID.
         let previous_record_key = match args {
             ["record", "update" | "delete", "--id", record_id, ..] => {
                 self.read_previous_record_key(&format!("/records/{record_id}"))
@@ -569,3 +589,6 @@ pub(crate) fn reserve_tcp_port() -> u16 {
         .expect("failed to read ephemeral TCP port")
         .port()
 }
+
+#[cfg(test)]
+mod tests;

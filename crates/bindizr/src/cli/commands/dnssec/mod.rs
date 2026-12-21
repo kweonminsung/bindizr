@@ -210,13 +210,13 @@ pub(crate) enum DnssecWithdrawCommand {
 pub(crate) async fn handle_command(subcommand: DnssecCommand) -> Result<(), CliError> {
     match subcommand {
         DnssecCommand::Enable {
-            name,
+            name: zone_name,
             policy,
             output,
         } => {
             let response =
                 client::send_command::<DnssecStatusResponse>(DaemonCommand::EnableDnssec {
-                    zone_name: name,
+                    zone_name,
                     request: EnableDnssecRequest {
                         policy_name: policy,
                     },
@@ -225,13 +225,13 @@ pub(crate) async fn handle_command(subcommand: DnssecCommand) -> Result<(), CliE
             print_status(&response.data, output)?;
         }
         DnssecCommand::Set {
-            name,
+            name: zone_name,
             policy,
             output,
         } => {
             let response =
                 client::send_command::<DnssecStatusResponse>(DaemonCommand::UpdateDnssecSettings {
-                    zone_name: name,
+                    zone_name,
                     request: UpdateDnssecSettingsRequest {
                         policy_name: policy,
                     },
@@ -241,24 +241,29 @@ pub(crate) async fn handle_command(subcommand: DnssecCommand) -> Result<(), CliE
         }
         DnssecCommand::Withdraw { subcommand } => {
             let (command, output) = match subcommand {
-                DnssecWithdrawCommand::Start { name, output } => {
-                    (DaemonCommand::WithdrawDnssec { name }, output)
-                }
-                DnssecWithdrawCommand::Cancel { name, output } => {
-                    (DaemonCommand::CancelDnssecWithdrawal { name }, output)
-                }
+                DnssecWithdrawCommand::Start {
+                    name: zone_name,
+                    output,
+                } => (DaemonCommand::WithdrawDnssec { name: zone_name }, output),
+                DnssecWithdrawCommand::Cancel {
+                    name: zone_name,
+                    output,
+                } => (
+                    DaemonCommand::CancelDnssecWithdrawal { name: zone_name },
+                    output,
+                ),
             };
 
             let response = client::send_command::<DnssecStatusResponse>(command).await?;
             print_status(&response.data, output)?;
         }
         DnssecCommand::Disable {
-            name,
+            name: zone_name,
             skip_ds_check,
             output,
         } => {
             let response = client::send_command::<MessageResponse>(DaemonCommand::DisableDnssec {
-                zone_name: name,
+                zone_name,
                 ds_check: DsCheck::from_skip_ds_check(skip_ds_check),
             })
             .await?;
@@ -269,23 +274,36 @@ pub(crate) async fn handle_command(subcommand: DnssecCommand) -> Result<(), CliE
                 output::print_payload(&response.data, output)?;
             }
         }
-        DnssecCommand::CheckDs { name, output } => {
+        DnssecCommand::CheckDs {
+            name: zone_name,
+            output,
+        } => {
             let response =
-                client::send_command::<DnssecStatusResponse>(DaemonCommand::CheckDnssecDs { name })
-                    .await?;
-            print_status(&response.data, output)?;
-        }
-        DnssecCommand::Status { name, output } => {
-            let response =
-                client::send_command::<DnssecStatusResponse>(DaemonCommand::GetDnssecStatus {
-                    name,
+                client::send_command::<DnssecStatusResponse>(DaemonCommand::CheckDnssecDs {
+                    name: zone_name,
                 })
                 .await?;
             print_status(&response.data, output)?;
         }
-        DnssecCommand::Sign { name, output } => {
+        DnssecCommand::Status {
+            name: zone_name,
+            output,
+        } => {
             let response =
-                client::send_command::<MessageResponse>(DaemonCommand::SignZone { name }).await?;
+                client::send_command::<DnssecStatusResponse>(DaemonCommand::GetDnssecStatus {
+                    name: zone_name,
+                })
+                .await?;
+            print_status(&response.data, output)?;
+        }
+        DnssecCommand::Sign {
+            name: zone_name,
+            output,
+        } => {
+            let response = client::send_command::<MessageResponse>(DaemonCommand::SignZone {
+                name: zone_name,
+            })
+            .await?;
 
             if output == OutputFormat::Table {
                 outln!("{}", response.message);
@@ -294,10 +312,14 @@ pub(crate) async fn handle_command(subcommand: DnssecCommand) -> Result<(), CliE
             }
         }
         DnssecCommand::Rollover { subcommand } => match subcommand {
-            DnssecRolloverCommand::Start { name, role, output } => {
+            DnssecRolloverCommand::Start {
+                name: zone_name,
+                role,
+                output,
+            } => {
                 let response = client::send_command::<DnssecStatusResponse>(
                     DaemonCommand::StartDnssecRollover {
-                        zone_name: name,
+                        zone_name,
                         request: StartDnssecRolloverRequest { role },
                     },
                 )
@@ -305,14 +327,14 @@ pub(crate) async fn handle_command(subcommand: DnssecCommand) -> Result<(), CliE
                 print_status(&response.data, output)?;
             }
             DnssecRolloverCommand::Advance {
-                name,
+                name: zone_name,
                 skip_ds_check,
                 skip_holddown,
                 output,
             } => {
                 let response = client::send_command::<DnssecStatusResponse>(
                     DaemonCommand::AdvanceDnssecRollover {
-                        zone_name: name,
+                        zone_name,
                         ds_check: DsCheck::from_skip_ds_check(skip_ds_check),
                         holddown: Holddown::from_skip_holddown(skip_holddown),
                     },
@@ -357,8 +379,8 @@ fn print_status(
             );
         }
 
-        if let Some(addrs) = &status.parent_ns_addrs {
-            outln!("Parent nameservers: {}", addrs.join(", "));
+        if let Some(addresses) = &status.parent_ns_addrs {
+            outln!("Parent nameservers: {}", addresses.join(", "));
         }
 
         if let Some(delegation) = &status.delegation {

@@ -7,7 +7,7 @@ from __future__ import annotations
 import asyncio
 import time
 
-from datasets.gen_dataset import generate
+from datasets import gen_dataset
 from lib import dig
 
 
@@ -53,7 +53,7 @@ async def run(adapter, config, context) -> list:
             continue
 
         await adapter.create_zone(zone_name)
-        await adapter.import_records(zone_name, generate(size, config["seed"], zone_name))
+        await adapter.import_records(zone_name, gen_dataset.generate(size, config["seed"], zone_name))
         if adapter.bulk_errors:
             raise RuntimeError(f"preparing the AXFR zone failed for {adapter.bulk_errors} records")
 
@@ -61,15 +61,15 @@ async def run(adapter, config, context) -> list:
         # asynchronously. Poll until the AXFR count stops growing and covers the
         # set; scale the bound with size so a large transfer isn't cut off early.
         deadline = time.monotonic() + max(120, size / 500)
-        prev = -1
+        previous_count = -1
         propagated = False
 
         while time.monotonic() < deadline:
             count = await dig.count_axfr_records(zone_name, endpoint.host, endpoint.port)
-            if count is not None and count >= size and count == prev:
+            if count is not None and count >= size and count == previous_count:
                 propagated = True
                 break
-            prev = count
+            previous_count = count
             await asyncio.sleep(1.0)
 
         # A timed-out poll means the secondary never fully received the zone (or

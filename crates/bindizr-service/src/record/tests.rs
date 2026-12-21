@@ -15,7 +15,7 @@ use crate::types::{
 use crate::{Context, role, token, zone};
 
 /// Build isolated service state over SQLite without background workers.
-async fn context() -> Context {
+async fn create_context() -> Context {
     let mut config: Config = serde_json::from_str("{}").unwrap();
     config.database.sqlite.file_path = "sqlite::memory:".to_string();
     let db = Db::connect(&config.database).await.unwrap();
@@ -48,11 +48,11 @@ async fn grant(cx: &Context, actions: &[&str]) -> RoleGrantResponse {
 }
 
 /// Create a managed zone and a credential with read, create and update access.
-async fn credential(cx: &Context) -> String {
-    let admin = Caller::socket();
+async fn create_credential(cx: &Context) -> String {
+    let admin_caller = Caller::socket();
     zone::create(
         cx,
-        &admin,
+        &admin_caller,
         &CreateZoneRequest {
             name: "example.test".to_string(),
             mname: "ns.example.test".to_string(),
@@ -73,7 +73,7 @@ async fn credential(cx: &Context) -> String {
     .unwrap();
     role::create(
         cx,
-        &admin,
+        &admin_caller,
         &CreateRoleRequest {
             name: "writer".to_string(),
             description: None,
@@ -84,7 +84,7 @@ async fn credential(cx: &Context) -> String {
     grant(cx, &["record:read", "record:create", "record:update"]).await;
     token::create(
         cx,
-        &admin,
+        &admin_caller,
         &CreateApiTokenRequest {
             name: "writer-token".to_string(),
             description: None,
@@ -102,12 +102,12 @@ async fn credential(cx: &Context) -> String {
 async fn record_write_actions_follow_transactional_grants() {
     for dry_run in [true, false] {
         for granted in [false, true] {
-            let cx = context().await;
-            let secret = credential(&cx).await;
-            let admin = Caller::socket();
+            let cx = create_context().await;
+            let secret = create_credential(&cx).await;
+            let admin_caller = Caller::socket();
             let existing = create(
                 &cx,
-                &admin,
+                &admin_caller,
                 &CreateRecordRequest {
                     name: "existing".to_string(),
                     record_type: "A".to_string(),
@@ -128,7 +128,7 @@ async fn record_write_actions_follow_transactional_grants() {
             let caller = Caller::authenticate_token(&cx, &secret).await.unwrap().0;
 
             if let Some(old_grant) = old_grant {
-                role::grant::revoke(&cx, &admin, "writer", old_grant.id)
+                role::grant::revoke(&cx, &admin_caller, "writer", old_grant.id)
                     .await
                     .unwrap();
             } else {
@@ -136,7 +136,9 @@ async fn record_write_actions_follow_transactional_grants() {
             }
 
             let zone_name = ZoneName::parse("example.test").unwrap();
-            let before = zone::get_by_name(&cx, &admin, &zone_name).await.unwrap();
+            let before = zone::get_by_name(&cx, &admin_caller, &zone_name)
+                .await
+                .unwrap();
             let count = count_all(&cx).await.unwrap();
             let created = create(
                 &cx,
@@ -205,20 +207,29 @@ async fn record_write_actions_follow_transactional_grants() {
                 assert_eq!(
                     record.actions.contains(&Action::RecordDelete),
                     granted,
-                    "{record:?}"
+                    "dry_run={dry_run}, granted={granted}, record={record:?}"
                 );
             }
             if dry_run {
-                assert_eq!(count_all(&cx).await.unwrap(), count);
                 assert_eq!(
-                    zone::get_by_name(&cx, &admin, &zone_name)
+                    count_all(&cx).await.unwrap(),
+                    count,
+                    "dry_run={dry_run}, granted={granted}"
+                );
+                assert_eq!(
+                    zone::get_by_name(&cx, &admin_caller, &zone_name)
                         .await
                         .unwrap()
                         .serial,
-                    before.serial
+                    before.serial,
+                    "dry_run={dry_run}, granted={granted}"
                 );
             } else {
-                assert_eq!(count_all(&cx).await.unwrap(), count + 2);
+                assert_eq!(
+                    count_all(&cx).await.unwrap(),
+                    count + 2,
+                    "dry_run={dry_run}, granted={granted}"
+                );
             }
         }
     }
@@ -228,12 +239,12 @@ async fn record_write_actions_follow_transactional_grants() {
 #[tokio::test]
 async fn record_writes_reject_revoked_credentials() {
     for dry_run in [true, false] {
-        let cx = context().await;
-        let secret = credential(&cx).await;
-        let admin = Caller::socket();
+        let cx = create_context().await;
+        let secret = create_credential(&cx).await;
+        let admin_caller = Caller::socket();
         let existing = create(
             &cx,
-            &admin,
+            &admin_caller,
             &CreateRecordRequest {
                 name: "existing".to_string(),
                 record_type: "A".to_string(),
@@ -247,9 +258,11 @@ async fn record_writes_reject_revoked_credentials() {
         .await
         .unwrap();
         let caller = Caller::authenticate_token(&cx, &secret).await.unwrap().0;
-        token::delete(&cx, &admin, "writer-token").await.unwrap();
+        token::delete(&cx, &admin_caller, "writer-token")
+            .await
+            .unwrap();
         let zone_name = ZoneName::parse("example.test").unwrap();
-        let serial = zone::get_by_name(&cx, &admin, &zone_name)
+        let serial = zone::get_by_name(&cx, &admin_caller, &zone_name)
             .await
             .unwrap()
             .serial;
@@ -270,7 +283,11 @@ async fn record_writes_reject_revoked_credentials() {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code(), ErrorCode::InvalidToken);
+        assert_eq!(
+            error.code(),
+            ErrorCode::InvalidToken,
+            "dry_run={dry_run}: revoked credentials must neither preview nor mutate"
+        );
 
         let error = create_bulk(
             &cx,
@@ -289,7 +306,11 @@ async fn record_writes_reject_revoked_credentials() {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code(), ErrorCode::InvalidToken);
+        assert_eq!(
+            error.code(),
+            ErrorCode::InvalidToken,
+            "dry_run={dry_run}: revoked credentials must neither preview nor mutate"
+        );
 
         let error = update(
             &cx,
@@ -303,7 +324,11 @@ async fn record_writes_reject_revoked_credentials() {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code(), ErrorCode::InvalidToken);
+        assert_eq!(
+            error.code(),
+            ErrorCode::InvalidToken,
+            "dry_run={dry_run}: revoked credentials must neither preview nor mutate"
+        );
 
         let error = update_by_name(
             &cx,
@@ -318,14 +343,23 @@ async fn record_writes_reject_revoked_credentials() {
         )
         .await
         .unwrap_err();
-        assert_eq!(error.code(), ErrorCode::InvalidToken);
-        assert_eq!(count_all(&cx).await.unwrap(), count);
         assert_eq!(
-            zone::get_by_name(&cx, &admin, &zone_name)
+            error.code(),
+            ErrorCode::InvalidToken,
+            "dry_run={dry_run}: revoked credentials must neither preview nor mutate"
+        );
+        assert_eq!(
+            count_all(&cx).await.unwrap(),
+            count,
+            "dry_run={dry_run}: revoked credentials must neither preview nor mutate"
+        );
+        assert_eq!(
+            zone::get_by_name(&cx, &admin_caller, &zone_name)
                 .await
                 .unwrap()
                 .serial,
-            serial
+            serial,
+            "dry_run={dry_run}: revoked credentials must neither preview nor mutate"
         );
     }
 }

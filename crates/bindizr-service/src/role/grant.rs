@@ -107,7 +107,7 @@ pub async fn create(
             ActivityResult::Changed,
             ActivityTarget {
                 zone_name: zone.as_ref().map(|zone| zone.name.to_string()),
-                ..activity::named_target(&role.name)
+                ..activity::build_named_target(&role.name)
             },
             Some(describe_grant(
                 &grant,
@@ -208,7 +208,7 @@ pub async fn revoke(
             ActivityResult::Changed,
             ActivityTarget {
                 zone_name,
-                ..activity::named_target(&role.name)
+                ..activity::build_named_target(&role.name)
             },
             Some(describe_grant(&grant, detail_zone_name.as_deref())),
             caller.change_origin(),

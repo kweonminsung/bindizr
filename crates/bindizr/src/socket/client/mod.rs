@@ -13,7 +13,9 @@ use tokio::{fs, time};
 use crate::cli::error::CliError;
 use crate::socket;
 use crate::socket::types::{DaemonCommand, DaemonResponse};
-use crate::socket::{FALLBACK_SOCKET_FILE_PATH, SOCKET_FILE_PATH, SocketFileId, SocketPathError};
+use crate::socket::{
+    FALLBACK_SOCKET_FILE_PATH, SOCKET_FILE_PATH, SocketDecodeError, SocketFileId, SocketPathError,
+};
 
 /// Why one daemon socket candidate could not be connected.
 #[derive(Debug, Error)]
@@ -48,7 +50,7 @@ impl ConnectSocketPathError {
 #[derive(Debug, Error)]
 #[error(
     "could not connect to the daemon socket at '{SOCKET_FILE_PATH}': {source}{}; is the bindizr daemon running?",
-    fallback.as_ref().map(|error| format!("; fallback '{FALLBACK_SOCKET_FILE_PATH}': {error}")).unwrap_or_default()
+    fallback.as_ref().map_or_else(String::new, |error| format!("; fallback '{FALLBACK_SOCKET_FILE_PATH}': {error}"))
 )]
 struct ConnectDaemonSocketError {
     #[source]
@@ -164,7 +166,7 @@ async fn send_connected_command<T: DeserializeOwned>(
     }
 
     serde_json::from_str(&response).map_err(|error| {
-        let error = socket::SocketDecodeError(error);
+        let error = SocketDecodeError(error);
         CliError::request_with_source(format!("failed to parse response ({error})"), error)
     })
 }
@@ -264,7 +266,7 @@ async fn connect_at_path(
 ) -> Result<(UnixStream, Metadata), ConnectSocketPathError> {
     let parent = socket::socket_directory(socket_path)?;
     let directory = fs::symlink_metadata(parent).await?;
-    if !directory.is_dir() || socket::directory_allows_other_writes(&directory) {
+    if !directory.is_dir() || socket::is_directory_writable_by_others(&directory) {
         return Err(ConnectSocketPathError::UnsafeDirectory {
             path: parent.display().to_string(),
         });

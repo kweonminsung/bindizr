@@ -36,11 +36,11 @@ async fn log_activity_shows_socket_changes() {
     let listed: Value = serde_json::from_str(&listed).expect("CLI did not return valid JSON");
 
     assert_eq!(listed["pagination"]["total"], 1, "{listed}");
-    let items = listed["items"].as_array().expect("log list has items");
+    let logs = listed["items"].as_array().expect("log list has items");
 
-    assert_eq!(items[0]["operation"], "token.create");
+    assert_eq!(logs[0]["operation"], "token.create");
 
-    for log in items {
+    for log in logs {
         assert_eq!(log["target"]["name"], name);
         assert!(log["created_at"].is_string(), "{log}");
         // A socket command is the daemon's own user: no token names it.

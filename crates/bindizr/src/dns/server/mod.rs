@@ -357,10 +357,9 @@ pub(crate) async fn handle_udp_axfr(
     query_data: &[u8],
 ) -> Result<(), DnsError> {
     let cx = dns_cx.daemon();
-    let client_addr = target.client_addr;
+    let peer = target.client_addr;
 
-    let identity =
-        auth::admit_transfer(dns_cx, client_addr.ip(), query_data, DnsTransport::Udp).await;
+    let identity = auth::admit_transfer(dns_cx, peer.ip(), query_data, DnsTransport::Udp).await;
     let (response, outcome) = match identity {
         Ok(mut identity) => (
             query
@@ -370,7 +369,7 @@ pub(crate) async fn handle_udp_axfr(
         ),
         Err(refusal) => {
             let mut failed = refusal.is_failure();
-            log::warn!("Refused XFR UDP query from {}: {refusal}", client_addr.ip());
+            log::warn!("Refused XFR UDP query from {}: {refusal}", peer.ip());
             let response = match refusal.into_response(&QueryMetadata::from(query), query_data) {
                 Err(DnsError::TsigResponse(error)) => {
                     failed = true;

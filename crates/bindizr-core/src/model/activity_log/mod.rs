@@ -12,6 +12,7 @@ use utoipa::openapi::schema::Type;
 use utoipa::openapi::{ObjectBuilder, RefOr, Schema};
 
 use crate::model::change::{ChangeActor, ChangeActorColumns, ChangeSource};
+use crate::model::record::RecordId;
 
 /// An operation name outside the activity catalog.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -23,7 +24,7 @@ pub struct ParseActivityOperationError {
 macro_rules! activity_operations {
     ($($operation:ident => $name:literal),+ $(,)?) => {
         /// A named management operation, independent of transport and result.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
         pub enum ActivityOperation {
             $(
                 #[serde(rename = $name)]
@@ -103,7 +104,7 @@ activity_operations! {
     DnssecMaintain => "dnssec.maintain",
     DnssecPolicyCreate => "dnssec_policy.create",
     DnssecPolicyUpdate => "dnssec_policy.update",
-    DnssecPolicyDelete => "dnssec_policy.delete",
+    DnssecPolicyDelete => "dnssec_policy.delete"
 }
 
 impl fmt::Display for ActivityOperation {
@@ -133,7 +134,7 @@ impl TryFrom<String> for ActivityOperation {
 
     /// Parse the operation from its stored name.
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        value.parse()
+        value.parse::<Self>()
     }
 }
 
@@ -198,7 +199,7 @@ impl TryFrom<String> for ActivityResult {
 
     /// Parse the result from its stored name.
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        value.parse()
+        value.parse::<Self>()
     }
 }
 
@@ -211,18 +212,24 @@ pub struct ActivityTarget {
     /// The stored zone name associated with the operation.
     pub zone_name: Option<String>,
     /// The identifier of a single stored record, when available.
-    pub record_id: Option<i32>,
+    pub record_id: Option<RecordId>,
     /// The record's owner name, using the zone-relative name used in grants.
     pub record_name: Option<String>,
     /// The record's canonical type mnemonic.
     pub record_type: Option<String>,
 }
 
+id_newtype!(
+    /// The id of an activity log row.
+    ActivityLogId,
+    i64
+);
+
 /// A recorded operation result and its provenance.
 #[derive(Debug, Clone, PartialEq, Eq, FromRow)]
 pub struct ActivityLog {
     /// The database-assigned activity row ID.
-    pub id: i64,
+    pub id: ActivityLogId,
     #[sqlx(try_from = "String")]
     pub operation: ActivityOperation,
     #[sqlx(try_from = "String")]

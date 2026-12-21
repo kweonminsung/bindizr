@@ -104,7 +104,7 @@ pub async fn start_rollover(
         activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecStartRollover,
-            zone::activity_target(&signed.zone.name),
+            zone::build_activity_target(&signed.zone.name),
             caller.change_origin(),
         )
         .await?;
@@ -174,22 +174,27 @@ pub async fn advance_rollover(
             LockLevel::Exclusive,
         )
         .await?;
-        let awaiting = promotable_sep_key_ids(&signed, holddown)?;
+        let promotable_key_ids = promotable_sep_key_ids(&signed, holddown)?;
 
         // The answer that confirms the DS also says how long resolvers
         // cache it — the wait the key it replaces must outlive.
         let parent_ds_ttl = if ds_check == DsCheck::Probe {
             dnssec::probe_delegation(cx, &signed)
                 .await?
-                .confirm_rollover(&signed.zone.name, &awaiting)?
+                .confirm_rollover(&signed.zone.name, &promotable_key_ids)?
         } else {
             None
         };
 
         // Promote only after all required parent DS checks have passed.
-        signed.keys =
-            promote_published_keys_tx(&mut tx, &signed.zone, signed.keys, &awaiting, parent_ds_ttl)
-                .await?;
+        signed.keys = promote_published_keys_tx(
+            &mut tx,
+            &signed.zone,
+            signed.keys,
+            &promotable_key_ids,
+            parent_ds_ttl,
+        )
+        .await?;
 
         let new_serial = dnssec::resign_zone_tx(
             &mut tx,
@@ -212,7 +217,7 @@ pub async fn advance_rollover(
         activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecAdvanceRollover,
-            zone::activity_target(&signed.zone.name),
+            zone::build_activity_target(&signed.zone.name),
             caller.change_origin(),
         )
         .await?;
@@ -297,7 +302,7 @@ pub(crate) async fn promote_published_keys_tx(
 
     // One deadline for the whole retiring batch: an algorithm rollover
     // must drop the old DNSKEYs and their signatures together.
-    let retire_wait = keys
+    let retire_wait_secs = keys
         .iter()
         .filter(|key| key.state == DnssecKeyState::Active && promoted_roles.contains(&key.role))
         .map(|key| key.retirement_interval_secs(parent_ds_ttl, zone.refresh.as_secs()))
@@ -314,7 +319,7 @@ pub(crate) async fn promote_published_keys_tx(
             key.state_changed_at = now;
             key.eligible_at = now;
         } else if key.state == DnssecKeyState::Active && promoted_roles.contains(&key.role) {
-            let eligible_at = now + Duration::seconds(retire_wait);
+            let eligible_at = now + Duration::seconds(retire_wait_secs);
 
             bindizr_db::dnssec_key::update_state_tx(
                 tx,
@@ -353,7 +358,7 @@ pub(crate) fn promotable_sep_key_ids(
     }
 
     // ZSKs have no parent DS to confirm; their own step promotes them.
-    let awaiting: Vec<&DnssecKey> = signed
+    let awaiting_keys: Vec<&DnssecKey> = signed
         .keys
         .iter()
         .filter(|key| key.awaits_parent_ds())
@@ -361,13 +366,13 @@ pub(crate) fn promotable_sep_key_ids(
 
     // The deadline stamped at publication is authoritative: a later TTL
     // change cannot shorten it (status reports it).
-    let Some(promotable_at) = awaiting.iter().map(|key| key.eligible_at).max() else {
+    let Some(promotable_at) = awaiting_keys.iter().map(|key| key.eligible_at).max() else {
         return Err(ServiceError::invalid_input(
             "this rollover replaces the ZSK, which involves no parent DS; it is promoted \
              automatically after the publish hold-down",
         ));
     };
-    let eligible_key_ids: Vec<DnssecKeyId> = awaiting.iter().map(|key| key.id).collect();
+    let eligible_key_ids: Vec<DnssecKeyId> = awaiting_keys.iter().map(|key| key.id).collect();
 
     if holddown == Holddown::Wait && promotable_at > Utc::now() {
         return Err(ServiceError::invalid_input(format!(

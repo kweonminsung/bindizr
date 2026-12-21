@@ -74,7 +74,7 @@ pub async fn create(
         activity::save_tx(
             &mut tx,
             ActivityOperation::ZoneCreate,
-            zone::activity_target(&created_zone.name),
+            zone::build_activity_target(&created_zone.name),
             caller.change_origin(),
         )
         .await?;

@@ -230,7 +230,7 @@ impl From<MessageResponse> for DaemonResponse<MessageResponse> {
 }
 
 /// The running daemon that accepted a restart request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct DaemonRestartResponse {
     pub(crate) pid: u32,
     pub(crate) started_at_ms: Option<u64>,
@@ -238,7 +238,7 @@ pub(crate) struct DaemonRestartResponse {
 
 impl DaemonRestartResponse {
     /// Return whether the daemon that accepted the request re-executed and is serving again.
-    pub(crate) fn has_restarted(&self, status: &DaemonStatusResponse) -> bool {
+    pub(crate) fn has_restarted(self, status: &DaemonStatusResponse) -> bool {
         status.pid == self.pid
             && status.started_at_ms.is_some()
             && status.started_at_ms != self.started_at_ms

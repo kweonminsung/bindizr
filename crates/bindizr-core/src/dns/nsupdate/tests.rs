@@ -12,27 +12,66 @@ use crate::model::tsig_key::{TsigAlgorithm, TsigKey};
 /// Verify that a truncated zone or later section receives only a header, without an invented OPT.
 #[test]
 fn unreadable_update_bodies_receive_header_only_formerr() {
-    let valid = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
-    let mut unreadable_zone = valid[..12].to_vec();
-    unreadable_zone.extend_from_slice(&[5, b'x']);
-    let mut unreadable_update = valid.clone();
-    unreadable_update[8..10].copy_from_slice(&1u16.to_be_bytes());
-    let mut trailing_data = valid;
-    trailing_data.push(0);
+    let valid_query_data =
+        crate::dns::nsupdate::parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
+    let mut unreadable_zone_query_data = valid_query_data[..12].to_vec();
+    unreadable_zone_query_data.extend_from_slice(&[5, b'x']);
+    let mut unreadable_update_query_data = valid_query_data.clone();
+    unreadable_update_query_data[8..10].copy_from_slice(&1u16.to_be_bytes());
+    let mut trailing_query_data = valid_query_data;
+    trailing_query_data.push(0);
 
-    for wire in [unreadable_zone, unreadable_update, trailing_data] {
+    for query_data in [
+        unreadable_zone_query_data,
+        unreadable_update_query_data,
+        trailing_query_data,
+    ] {
         for limit in [ResponseLimit::UDP, ResponseLimit::STREAM] {
             let response =
-                build_response(&wire, OptRcode::FORMERR, None, None, 300, limit).unwrap();
+                build_response(&query_data, OptRcode::FORMERR, None, None, 300, limit).unwrap();
             let message = Message::from_octets(response.as_slice()).unwrap();
 
-            assert_eq!(message.header().id(), 0x1234);
-            assert_eq!(message.header().opcode(), Opcode::UPDATE);
-            assert!(message.header().qr());
-            assert_eq!(message.header().rcode(), Rcode::FORMERR);
-            assert_eq!(response.len(), 12);
-            assert_eq!(message.header_counts().qdcount(), 0);
-            assert_eq!(message.header_counts().arcount(), 0);
+            assert_eq!(
+                message.header().id(),
+                0x1234,
+                "query_len={}, limit={limit:?}",
+                query_data.len()
+            );
+            assert_eq!(
+                message.header().opcode(),
+                Opcode::UPDATE,
+                "query_len={}, limit={limit:?}",
+                query_data.len()
+            );
+            assert!(
+                message.header().qr(),
+                "query_len={}, limit={limit:?}",
+                query_data.len()
+            );
+            assert_eq!(
+                message.header().rcode(),
+                Rcode::FORMERR,
+                "query_len={}, limit={limit:?}",
+                query_data.len()
+            );
+            assert_eq!(
+                response.len(),
+                12,
+                "query_len={}, limit={limit:?}",
+                query_data.len()
+            );
+            assert_eq!(
+                message.header_counts().qdcount(),
+                0,
+                "query_len={}, limit={limit:?}",
+                query_data.len()
+            );
+            assert_eq!(
+                message.header_counts().arcount(),
+                0,
+                "query_len={}, limit={limit:?}",
+                query_data.len()
+            );
         }
     }
 }
@@ -40,10 +79,11 @@ fn unreadable_update_bodies_receive_header_only_formerr() {
 /// Verify that `build_response` echoes request header and question.
 #[test]
 fn build_response_echoes_request_header_and_question() {
-    let query = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
+    let query_data =
+        crate::dns::nsupdate::parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
 
     let response = build_response(
-        &query,
+        &query_data,
         OptRcode::REFUSED,
         None,
         None,
@@ -67,14 +107,15 @@ fn build_response_echoes_request_header_and_question() {
 /// carrying the extended rcode (RFC 6891, Section 6.1.1).
 #[test]
 fn build_response_echoes_an_opt_with_the_extended_rcode() {
-    let mut query = parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
-    query[10..12].copy_from_slice(&1u16.to_be_bytes());
-    query.extend_from_slice(&[
+    let mut query_data =
+        crate::dns::nsupdate::parser::tests::build_minimal_update_with_ztype(Rtype::SOA.to_int());
+    query_data[10..12].copy_from_slice(&1u16.to_be_bytes());
+    query_data.extend_from_slice(&[
         0x00, 0x00, 0x29, 0x04, 0xd0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     ]);
 
     let response = build_response(
-        &query,
+        &query_data,
         OptRcode::BADVERS,
         None,
         None,
@@ -93,9 +134,11 @@ fn build_response_echoes_an_opt_with_the_extended_rcode() {
 /// Verify that `build_response` signs with request mac chain.
 #[test]
 fn build_response_signs_with_request_mac_chain() {
-    let query_data =
-        tsig::tests::build_signed_update(TsigAlgorithm::HmacSha256, tsig::tests::now_secs());
-    let key = tsig::tests::test_key(TsigAlgorithm::HmacSha256)
+    let query_data = crate::dns::tsig::tests::build_signed_update(
+        TsigAlgorithm::HmacSha256,
+        crate::dns::tsig::tests::now_secs(),
+    );
+    let key = crate::dns::tsig::tests::test_key(TsigAlgorithm::HmacSha256)
         .to_signing_key()
         .unwrap();
     let signer = tsig::verify_tsig(&query_data, key).unwrap();
@@ -142,19 +185,21 @@ fn build_response_signs_with_request_mac_chain() {
 
     // RFC 8945, Section 4.3.3: request MAC, unsigned response, TSIG variables.
     let mut digest = Vec::new();
-    digest.extend_from_slice(&(request_mac.len() as u16).to_be_bytes());
+    digest.extend_from_slice(&u16::try_from(request_mac.len()).unwrap().to_be_bytes());
     digest.extend_from_slice(&request_mac);
     digest.extend_from_slice(&unsigned);
-    digest.extend_from_slice(&tsig::tests::encode_name("update-key"));
+    digest.extend_from_slice(&crate::dns::tsig::tests::encode_name("update-key"));
     digest.extend_from_slice(&Class::ANY.to_int().to_be_bytes());
     digest.extend_from_slice(&0u32.to_be_bytes());
-    digest.extend_from_slice(&tsig::tests::encode_name("hmac-sha256"));
-    digest.extend_from_slice(&tsig::tests::encode_u48(u64::from(data.time_signed())));
+    digest.extend_from_slice(&crate::dns::tsig::tests::encode_name("hmac-sha256"));
+    digest.extend_from_slice(&crate::dns::tsig::tests::encode_u48(u64::from(
+        data.time_signed(),
+    )));
     digest.extend_from_slice(&data.fudge().to_be_bytes());
     digest.extend_from_slice(&0u16.to_be_bytes()); // error
     digest.extend_from_slice(&0u16.to_be_bytes()); // other len
 
-    let expected = tsig::tests::hmac_sign(TsigAlgorithm::HmacSha256, &digest);
+    let expected = crate::dns::tsig::tests::hmac_sign(TsigAlgorithm::HmacSha256, &digest);
 
     assert_eq!(*data.mac(), &expected[..]);
 }
@@ -171,7 +216,7 @@ fn update_responses_fit_udp_with_long_compressed_key_names() {
     );
     let key = TsigKey {
         name: name.clone(),
-        ..tsig::tests::test_key(TsigAlgorithm::HmacSha512)
+        ..crate::dns::tsig::tests::test_key(TsigAlgorithm::HmacSha512)
     }
     .to_signing_key()
     .unwrap();
@@ -215,14 +260,21 @@ fn update_responses_fit_udp_with_long_compressed_key_names() {
             )
             .unwrap();
 
-            assert!(response.len() <= usize::from(size.unwrap_or(512)));
+            assert!(
+                response.len() <= usize::from(size.unwrap_or(512)),
+                "udp_size={size:?}, rcode={rcode}"
+            );
             client
                 .answer(
                     &mut Message::from_octets(response.clone()).unwrap(),
                     Time48::now(),
                 )
                 .unwrap();
-            tsig::tests::assert_response_mac(&query_data, &response, TsigAlgorithm::HmacSha512);
+            crate::dns::tsig::tests::assert_response_mac(
+                &query_data,
+                &response,
+                TsigAlgorithm::HmacSha512,
+            );
         }
     }
 }

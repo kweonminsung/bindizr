@@ -61,7 +61,7 @@ async fn framing_accepts_connection_close_between_messages() {
 
 /// An `AsyncRead` whose peer left without close_notify, as rustls
 /// reports it.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct AbruptEof;
 
 impl AsyncRead for AbruptEof {

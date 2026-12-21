@@ -143,7 +143,7 @@ async fn openapi_serves_documents_without_token_when_enabled() {
                 );
 
                 if ttl_filter {
-                    assert_eq!(parameter["required"], false, "{path}");
+                    assert_eq!(parameter["required"], false, "{path}: {parameter}");
                 }
 
                 if ttl_filter
@@ -154,9 +154,16 @@ async fn openapi_serves_documents_without_token_when_enabled() {
                     || (path == "/zones/{name}/versions/diff"
                         && matches!(parameter["name"].as_str(), Some("from" | "to")))
                 {
-                    assert_eq!(parameter["schema"]["minimum"], 0, "{path}");
-                    assert_eq!(parameter["schema"]["maximum"], u32::MAX, "{path}");
-                    assert_eq!(parameter["schema"]["format"], "int64", "{path}");
+                    assert_eq!(parameter["schema"]["minimum"], 0, "{path}: {parameter}");
+                    assert_eq!(
+                        parameter["schema"]["maximum"],
+                        u32::MAX,
+                        "{path}: {parameter}"
+                    );
+                    assert_eq!(
+                        parameter["schema"]["format"], "int64",
+                        "{path}: {parameter}"
+                    );
                 }
             }
         }
@@ -171,7 +178,10 @@ async fn openapi_serves_documents_without_token_when_enabled() {
         let ttl = &body["components"]["schemas"][name]["properties"]["ttl"];
         let alternatives = ttl["oneOf"].as_array().unwrap();
 
-        assert!(alternatives.iter().any(|schema| schema["type"] == "null"));
+        assert!(
+            alternatives.iter().any(|schema| schema["type"] == "null"),
+            "{name}"
+        );
         let integer = alternatives
             .iter()
             .find(|schema| schema["type"] == "integer")
@@ -189,7 +199,10 @@ async fn openapi_serves_documents_without_token_when_enabled() {
                 .as_array()
                 .unwrap();
 
-        assert!(alternatives.iter().any(|schema| schema["type"] == "null"));
+        assert!(
+            alternatives.iter().any(|schema| schema["type"] == "null"),
+            "{name}"
+        );
         let minimum = alternatives
             .iter()
             .find(|schema| schema["type"] == "integer")
@@ -212,7 +225,8 @@ async fn openapi_serves_documents_without_token_when_enabled() {
         assert!(
             body["components"]["schemas"][name]["properties"]
                 .get("skip_unsupported")
-                .is_none()
+                .is_none(),
+            "{name}"
         );
     }
 

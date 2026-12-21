@@ -93,15 +93,27 @@ fn config_url_errors_omit_sensitive_input() {
         ),
     ] {
         let error = AdapterConfig::load(to_cli(&["--bindizr-url", url])).unwrap_err();
-        assert!(matches!(error, LoadAdapterConfigError::Url(_)));
-        assert!(error.to_string().contains(expected), "{error}");
+        assert!(
+            matches!(error, LoadAdapterConfigError::Url(_)),
+            "url={url:?}, expected={expected}, error={error:?}"
+        );
+        assert!(
+            error.to_string().contains(expected),
+            "url={url:?}, expected={expected}, error={error:?}"
+        );
         for diagnostic in [
             error.to_string(),
             format!("{error:?}"),
             format!("{:#?}", (&error,)),
         ] {
-            assert!(!diagnostic.contains("dummy-url-secret"), "{diagnostic}");
-            assert!(!diagnostic.contains("dummy-user"), "{diagnostic}");
+            assert!(
+                !diagnostic.contains("dummy-url-secret"),
+                "url={url:?}, expected={expected}, error={error:?}"
+            );
+            assert!(
+                !diagnostic.contains("dummy-user"),
+                "url={url:?}, expected={expected}, error={error:?}"
+            );
         }
     }
 }

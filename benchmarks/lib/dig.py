@@ -6,7 +6,7 @@ import asyncio
 import re
 import subprocess
 import time
-from dataclasses import dataclass
+import dataclasses
 from typing import Literal
 
 from . import process
@@ -17,7 +17,7 @@ XFR_SIZE = re.compile(r"^;; XFR size: (\d+) records \(messages \d+, bytes \d+\)\
 RESPONSE_STATUS = re.compile(r"^;; ->>HEADER<<- .*status: ([A-Z0-9]+),", re.MULTILINE)
 
 
-@dataclass(frozen=True)
+@dataclasses.dataclass(frozen=True)
 class Transfer:
     """A completed transfer's duration, records, output bytes, and observed shape."""
 
@@ -141,7 +141,7 @@ async def zone_is_cleared(zone_name: str, server: str, port: int,
 
 async def poll_until_visible(name: str, record_type: str, expected: str, server: str, port: int,
                              interval_ms: int = 50, timeout_secs: int = 30) -> float | None:
-    """Poll until `name`/`rtype` resolves to `expected`. Return seconds, or None."""
+    """Poll until `name`/`record_type` resolves to `expected`. Return seconds, or None."""
     deadline = time.monotonic() + timeout_secs
     started = time.monotonic()
 

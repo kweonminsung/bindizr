@@ -158,18 +158,17 @@ async fn query_ds_at(
             Rtype::DS,
             Some(EDNS_UDP_PAYLOAD_SIZE),
         );
-        let query = builder.finish();
+        let query_data = builder.finish();
 
-        let result = match dns_client::exchange_with_tcp_fallback(
-            *addr, timeout, &query, "DS query",
-        )
-        .await
-        {
-            Ok(response) => {
-                query::extract_ds_record_set(query_id, qname, &response).map_err(Into::into)
-            }
-            Err(error) => Err(error.into()),
-        };
+        let result =
+            match dns_client::exchange_with_tcp_fallback(*addr, timeout, &query_data, "DS query")
+                .await
+            {
+                Ok(response) => {
+                    query::extract_ds_record_set(query_id, qname, &response).map_err(Into::into)
+                }
+                Err(error) => Err(error.into()),
+            };
 
         match result {
             Ok(record_set) => return Ok(record_set),

@@ -3,7 +3,9 @@ use bindizr_core::dns::name::{OwnerName, ZoneName};
 use bindizr_core::dns::record::Rdata;
 use bindizr_core::dns::{Serial, SoaInterval, Ttl};
 use bindizr_core::metrics::Metrics;
-use bindizr_core::model::activity_log::{ActivityLog, ActivityOperation, ActivityResult};
+use bindizr_core::model::activity_log::{
+    ActivityLog, ActivityLogId, ActivityOperation, ActivityResult,
+};
 use bindizr_core::model::change::ChangeSource;
 use bindizr_core::model::dnssec_record::{DnssecRecord, DnssecRecordId, DnssecRecordType};
 use bindizr_core::model::record::{Record, RecordId, RecordType};
@@ -24,7 +26,7 @@ use crate::types::{
 use crate::{Context, activity, record, role, secondary, token, tsig_key, zone};
 
 /// Build real service state over a disposable in-memory database.
-async fn context() -> Context {
+async fn create_context() -> Context {
     let mut config: Config = serde_json::from_str("{}").unwrap();
     config.database.sqlite.file_path = "sqlite::memory:".to_string();
 
@@ -51,7 +53,8 @@ fn page_limit_accepts_absence_and_rejects_out_of_range() {
     for limit in [Some(0), Some(MAX_PAGE_LIMIT + 1), Some(u32::MAX)] {
         assert_eq!(
             validate_page_limit(limit).unwrap_err().code(),
-            ErrorCode::InvalidInput
+            ErrorCode::InvalidInput,
+            "limit={limit:?}"
         );
     }
 }
@@ -82,7 +85,8 @@ fn time_window_rejects_offsets_that_produce_extended_utc_years() {
     for (since, until) in [(Some(before_range), None), (None, Some(after_range))] {
         assert_eq!(
             validate_time_window(since, until).unwrap_err().code(),
-            ErrorCode::InvalidInput
+            ErrorCode::InvalidInput,
+            "since={since:?}, until={until:?}"
         );
     }
 }
@@ -90,7 +94,7 @@ fn time_window_rejects_offsets_that_produce_extended_utc_years() {
 /// Verify that joined metadata pages preserve role filters, all-zone grants, key names, and counts.
 #[tokio::test]
 async fn management_metadata_pages_keep_names_filters_and_cardinalities() {
-    let cx = context().await;
+    let cx = create_context().await;
     let caller = Caller::socket();
     role::create(
         &cx,
@@ -245,7 +249,7 @@ async fn management_metadata_pages_keep_names_filters_and_cardinalities() {
 /// Verify that Record and management listings return every row when a socket caller omits the limit.
 #[tokio::test]
 async fn listings_preserve_unbounded_windows_across_records_and_management() {
-    let cx = context().await;
+    let cx = create_context().await;
 
     let caller = Caller::socket();
 
@@ -295,10 +299,10 @@ async fn listings_preserve_unbounded_windows_across_records_and_management() {
         bindizr_db::activity_log::create_tx(
             &mut tx,
             &ActivityLog {
-                id: 0,
+                id: ActivityLogId::UNWRITTEN,
                 operation: ActivityOperation::RoleCreate,
                 result: ActivityResult::Changed,
-                target: activity::named_target(&format!("page{index:04}")),
+                target: activity::build_named_target(&format!("page{index:04}")),
                 detail: None,
                 source: ChangeSource::Socket,
                 actor: None,
@@ -426,17 +430,35 @@ async fn listings_preserve_unbounded_windows_across_records_and_management() {
         .await
         .unwrap();
 
-        for (count, pagination) in [
-            (zones.items.len(), zones.pagination),
-            (records.items.len(), records.pagination),
-            (logs.items.len(), logs.pagination),
-            (versions.items.len(), versions.pagination),
-            (filtered_versions.items.len(), filtered_versions.pagination),
+        for (resource, count, pagination) in [
+            ("zones", zones.items.len(), zones.pagination),
+            ("records", records.items.len(), records.pagination),
+            ("logs", logs.items.len(), logs.pagination),
+            ("versions", versions.items.len(), versions.pagination),
+            (
+                "filtered_versions",
+                filtered_versions.items.len(),
+                filtered_versions.pagination,
+            ),
         ] {
-            assert_eq!(count, expected, "limit={limit:?}, offset={offset:?}");
-            assert_eq!(pagination.total, 1001);
-            assert_eq!(pagination.limit, limit.unwrap_or(1001));
-            assert_eq!(pagination.offset, offset.unwrap_or(0));
+            assert_eq!(
+                count, expected,
+                "resource={resource}, limit={limit:?}, offset={offset:?}"
+            );
+            assert_eq!(
+                pagination.total, 1001,
+                "resource={resource}, limit={limit:?}, offset={offset:?}"
+            );
+            assert_eq!(
+                pagination.limit,
+                limit.unwrap_or(1001),
+                "resource={resource}, limit={limit:?}, offset={offset:?}"
+            );
+            assert_eq!(
+                pagination.offset,
+                offset.unwrap_or(0),
+                "resource={resource}, limit={limit:?}, offset={offset:?}"
+            );
         }
     }
 
@@ -452,10 +474,14 @@ async fn listings_preserve_unbounded_windows_across_records_and_management() {
         .await
         .unwrap();
 
-        assert_eq!(roles.items.len(), expected);
-        assert_eq!(roles.pagination.total, 1002);
-        assert_eq!(roles.pagination.limit, 1002);
-        assert_eq!(roles.pagination.offset, offset.unwrap_or(0));
+        assert_eq!(roles.items.len(), expected, "offset={offset:?}");
+        assert_eq!(roles.pagination.total, 1002, "offset={offset:?}");
+        assert_eq!(roles.pagination.limit, 1002, "offset={offset:?}");
+        assert_eq!(
+            roles.pagination.offset,
+            offset.unwrap_or(0),
+            "offset={offset:?}"
+        );
     }
 
     // The user plane precedes the derived plane, even when an unbounded page starts in either.
@@ -487,7 +513,8 @@ async fn listings_preserve_unbounded_windows_across_records_and_management() {
                 .iter()
                 .filter(|record| record.id.is_some())
                 .count(),
-            users
+            users,
+            "limit={limit:?}, offset={offset:?}, users={users}, derived={derived}"
         );
         assert_eq!(
             records
@@ -495,28 +522,42 @@ async fn listings_preserve_unbounded_windows_across_records_and_management() {
                 .iter()
                 .filter(|record| record.id.is_none())
                 .count(),
-            derived
+            derived,
+            "limit={limit:?}, offset={offset:?}, users={users}, derived={derived}"
         );
         assert!(
             records.items[..users]
                 .iter()
-                .all(|record| record.id.is_some())
+                .all(|record| record.id.is_some()),
+            "limit={limit:?}, offset={offset:?}, users={users}, derived={derived}"
         );
         assert!(
             records.items[users..]
                 .iter()
-                .all(|record| record.id.is_none())
+                .all(|record| record.id.is_none()),
+            "limit={limit:?}, offset={offset:?}, users={users}, derived={derived}"
         );
-        assert_eq!(records.pagination.total, 1004);
-        assert_eq!(records.pagination.limit, limit.unwrap_or(1004));
-        assert_eq!(records.pagination.offset, offset.unwrap_or(0));
+        assert_eq!(
+            records.pagination.total, 1004,
+            "limit={limit:?}, offset={offset:?}, users={users}, derived={derived}"
+        );
+        assert_eq!(
+            records.pagination.limit,
+            limit.unwrap_or(1004),
+            "limit={limit:?}, offset={offset:?}, users={users}, derived={derived}"
+        );
+        assert_eq!(
+            records.pagination.offset,
+            offset.unwrap_or(0),
+            "limit={limit:?}, offset={offset:?}, users={users}, derived={derived}"
+        );
     }
 }
 
 /// Verify that bad page sizes are rejected before an unrelated role lookup can mask the input error.
 #[tokio::test]
 async fn management_listings_reject_invalid_limits_before_role_queries() {
-    let cx = context().await;
+    let cx = create_context().await;
 
     let caller = Caller::socket();
 
@@ -555,8 +596,16 @@ async fn management_listings_reject_invalid_limits_before_role_queries() {
         .await
         .unwrap_err();
 
-        for error in [token_error, tsig_key_error, grant_error] {
-            assert_eq!(error.code(), ErrorCode::InvalidInput);
+        for (resource, error) in [
+            ("token", token_error),
+            ("tsig_key", tsig_key_error),
+            ("grant", grant_error),
+        ] {
+            assert_eq!(
+                error.code(),
+                ErrorCode::InvalidInput,
+                "resource={resource}, limit={limit}, error={error}"
+            );
         }
     }
 }

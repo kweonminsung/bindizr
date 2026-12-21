@@ -36,7 +36,6 @@ use bindizr_core::config::{DatabaseConfig, DatabaseTlsConfig, DatabaseTlsMode, D
 use bindizr_core::model::role::Role;
 use bindizr_core::model::role_grant::{Action, ActionSet};
 use chrono::Utc;
-use error::DatabaseError;
 pub use sql::{
     AccessLogSortField, ActivityLogSortField, ParseSortError, RecordSortField, SortOrder,
     TransferLogSortField, ZoneSortField,
@@ -45,8 +44,10 @@ use sqlx::mysql::{MySqlConnectOptions, MySqlPoolOptions, MySqlSslMode};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions, PgSslMode};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{MySql, Pool, Postgres, Sqlite};
-use tx::TransactionKind;
 pub use tx::{LockLevel, Transaction};
+
+use crate::error::DatabaseError;
+use crate::tx::TransactionKind;
 
 /// What the built-in role is described as.
 const ADMIN_ROLE_DESCRIPTION: &str = "every action in all zones";
@@ -144,7 +145,7 @@ impl Db {
 
         PoolStats {
             connections,
-            idle: idle as u32,
+            idle: u32::try_from(idle).expect("idle connections fit the pool capacity"),
             max,
         }
     }
@@ -516,5 +517,7 @@ pub struct PoolStats {
 /// SQLite shares it: under WAL the pool bounds readers, not the one writer.
 fn pool_max_connections() -> u32 {
     let cores = thread::available_parallelism().map_or(4, NonZero::get);
-    ((cores * 4) as u32).clamp(8, 64)
+    u32::try_from(cores.saturating_mul(4))
+        .unwrap_or(u32::MAX)
+        .clamp(8, 64)
 }

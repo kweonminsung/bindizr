@@ -87,7 +87,7 @@ fn to_stored(records: &[DnssecRecord]) -> Vec<DnssecRecord> {
         .iter()
         .enumerate()
         .map(|(index, record)| DnssecRecord {
-            id: DnssecRecordId::from(index as i32 + 1),
+            id: DnssecRecordId::from(i32::try_from(index).unwrap() + 1),
             ..record.clone()
         })
         .collect()

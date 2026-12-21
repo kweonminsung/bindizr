@@ -5,7 +5,7 @@
 use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult};
 use bindizr_core::model::dnssec_key::DnssecAlgorithm;
 use bindizr_core::model::dnssec_policy::{
-    DEFAULT_DNSSEC_POLICY_NAME, Days, DnssecDenial, DnssecPolicy, PolicyId,
+    DEFAULT_DNSSEC_POLICY_NAME, Days, DnssecDenial, DnssecKeyLayout, DnssecPolicy, PolicyId,
 };
 use bindizr_core::model::role_grant::Action;
 use bindizr_db::LockLevel;
@@ -51,7 +51,7 @@ pub async fn create(
     };
     let key_layout = request
         .key_layout
-        .parse()
+        .parse::<DnssecKeyLayout>()
         .map_err(ServiceError::invalid_input)?;
     let signature_validity_days = request.signature_validity_days.unwrap_or(14);
     let signature_refresh_days = request.signature_refresh_days.unwrap_or(5);
@@ -99,7 +99,7 @@ pub async fn create(
             &mut tx,
             ActivityOperation::DnssecPolicyCreate,
             ActivityResult::Changed,
-            activity::named_target(&policy.name),
+            activity::build_named_target(&policy.name),
             Some(format!(
                 "algorithm {}, denial {}, key_layout {}, signature_validity_days {}, signature_refresh_days {}",
                 policy.algorithm,
@@ -220,7 +220,7 @@ pub async fn update(
             &mut tx,
             ActivityOperation::DnssecPolicyUpdate,
             activity::update_result(detail.as_deref()),
-            activity::named_target(&policy.name),
+            activity::build_named_target(&policy.name),
             detail,
             caller.change_origin(),
         )
@@ -289,7 +289,7 @@ pub async fn delete(
             &mut tx,
             ActivityOperation::DnssecPolicyDelete,
             ActivityResult::Changed,
-            activity::named_target(&policy.name),
+            activity::build_named_target(&policy.name),
             None,
             caller.change_origin(),
         )

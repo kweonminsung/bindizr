@@ -33,10 +33,11 @@ pub fn matches_name(pattern: &str, owner: &OwnerName) -> bool {
 
     // Compared label by label so `xsub` does not read as inside `sub`.
     if let Some(suffix) = pattern.strip_prefix("*.") {
-        return parse_pattern_owner(suffix).is_ok_and(|root| owner.is_same_or_under(&root));
+        return parse_pattern_owner(suffix)
+            .is_ok_and(|root_owner| owner.is_same_or_under(&root_owner));
     }
 
-    parse_pattern_owner(pattern).is_ok_and(|exact| *owner == exact)
+    parse_pattern_owner(pattern).is_ok_and(|exact_owner| *owner == exact_owner)
 }
 
 /// Parse a stored exact name or an extracted subtree root. The apex has its
@@ -61,15 +62,17 @@ pub fn has_pattern_coverage(outer: &str, inner: &str) -> bool {
 
     match inner.strip_prefix("*.") {
         // A subtree needs an unrestricted grant or another subtree at or above it.
-        Some(root) => parse_pattern_owner(root).is_ok_and(|inner| {
+        Some(root) => parse_pattern_owner(root).is_ok_and(|inner_owner| {
             outer == MATCH_ANY
                 || outer
                     .strip_prefix("*.")
                     .and_then(|name| parse_pattern_owner(name).ok())
-                    .is_some_and(|outer| inner.is_same_or_under(&outer))
+                    .is_some_and(|outer_owner| inner_owner.is_same_or_under(&outer_owner))
         }),
         None if inner == OwnerName::APEX => matches_name(outer, &OwnerName::apex()),
-        None => parse_pattern_owner(inner).is_ok_and(|inner| matches_name(outer, &inner)),
+        None => {
+            parse_pattern_owner(inner).is_ok_and(|inner_owner| matches_name(outer, &inner_owner))
+        }
     }
 }
 

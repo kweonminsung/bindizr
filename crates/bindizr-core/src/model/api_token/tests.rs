@@ -15,7 +15,7 @@ fn api_token_debug_masks_verifier() {
     };
 
     for debug in [format!("{token:?}"), format!("{:#?}", Some(&token))] {
-        assert!(debug.contains("<redacted>"));
-        assert!(!debug.contains("fixture-token-verifier"));
+        assert!(debug.contains("<redacted>"), "{debug}");
+        assert!(!debug.contains("fixture-token-verifier"), "{debug}");
     }
 }

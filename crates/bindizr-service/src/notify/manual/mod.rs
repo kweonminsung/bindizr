@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use bindizr_core::dns::name::ZoneName;
-use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult};
+use bindizr_core::model::activity_log::{ActivityOperation, ActivityResult, ActivityTarget};
 use bindizr_core::model::role_grant::Action;
 use bindizr_core::model::secondary::Secondary;
 use bindizr_db::LockLevel;
@@ -12,6 +12,7 @@ use crate::authorization::Caller;
 use crate::error::ServiceError;
 use crate::notify::delivery::{NotifyReplyRequirement, SendZoneError};
 use crate::notify::{self, NotifyScope, NotifyTarget, SendError, Zones, delivery};
+use crate::sync::NotifyAttempt;
 use crate::types::{MessageResponse, NotifySerial};
 use crate::{Context, activity, secondary, sync, transaction, zone};
 
@@ -73,8 +74,8 @@ pub async fn send(
             ActivityOperation::ZoneNotify,
             ActivityResult::Succeeded,
             match target.zones {
-                NotifyScope::One(zone_name) => zone::activity_target(zone_name),
-                NotifyScope::All => Default::default(),
+                NotifyScope::One(zone_name) => zone::build_activity_target(zone_name),
+                NotifyScope::All => ActivityTarget::default(),
             },
             caller.change_origin(),
         )
@@ -125,10 +126,11 @@ async fn prepare_targeted_send(
     caller: &Caller,
     zone_name: &ZoneName,
     secondary_name: &str,
-) -> Result<(Secondary, sync::NotifyAttempt), ServiceError> {
+) -> Result<(Secondary, NotifyAttempt), ServiceError> {
     let secondary_name = secondary::normalize_name(secondary_name)?;
     let mut tx = transaction::begin_tx(cx, "failed to reserve sync notification").await?;
-    let apply_result = async {
+
+    let apply_result: Result<_, ServiceError> = async {
         let zone = zone::lookup_by_name_tx(&mut tx, zone_name, LockLevel::Shared).await?;
         caller
             .reauthenticate_tx(&mut tx)
@@ -142,6 +144,7 @@ async fn prepare_targeted_send(
         Ok((secondary, attempt))
     }
     .await;
+
     transaction::finish_tx(tx, apply_result, "failed to reserve sync notification").await
 }
 
@@ -187,13 +190,15 @@ async fn bump_zone_serials(
     caller: &Caller,
     zone_names: impl IntoIterator<Item = ZoneName>,
 ) -> Result<bool, ServiceError> {
-    let mut bumped = Vec::new();
+    let mut bumped_zone_names = Vec::new();
     for zone_name in zone_names {
         match zone::bump_serial_for_notify(cx, caller, &zone_name).await {
-            Ok(true) => bumped.push(zone_name),
+            Ok(true) => bumped_zone_names.push(zone_name),
             Ok(false) => {}
             Err(error) => {
-                if let Err(notify_error) = notify::dispatch(cx, Zones::Many(bumped)).await {
+                if let Err(notify_error) =
+                    notify::dispatch(cx, Zones::Many(bumped_zone_names)).await
+                {
                     log::warn!(
                         "Failed to send NOTIFY for committed zones after a serial bump failed: {notify_error:?}"
                     );
@@ -203,7 +208,7 @@ async fn bump_zone_serials(
         }
     }
 
-    Ok(!bumped.is_empty())
+    Ok(!bumped_zone_names.is_empty())
 }
 
 #[cfg(test)]

@@ -98,7 +98,7 @@ pub(crate) async fn count_by_filter(
     .fetch_one(&mut *connection)
     .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// List the newest row of each zone any of `client_ips` asked for, with

@@ -41,7 +41,7 @@ use crate::api::error::ApiError;
         license(name = "Apache 2.0", url = "http://www.apache.org/licenses/LICENSE-2.0.html")
     )
 )]
-pub(super) struct ApiDoc;
+pub(crate) struct ApiDoc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct SecurityAddon;

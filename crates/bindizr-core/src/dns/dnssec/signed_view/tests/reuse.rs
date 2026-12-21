@@ -182,7 +182,7 @@ fn record_change_reuses_unaffected_signatures() {
         pass: SigningPass::Refresh,
     });
 
-    let apex = OwnerName::apex();
+    let apex_owner = OwnerName::apex();
     let www_owner = OwnerName::parse_in_zone("www", &zone.name).unwrap();
     let zzz_owner = OwnerName::parse_in_zone("zzz", &zone.name).unwrap();
 
@@ -191,7 +191,7 @@ fn record_change_reuses_unaffected_signatures() {
     assert!(
         rrsigs_covering(
             &diff.added,
-            &apex,
+            &apex_owner,
             i32::from(DnssecRecordType::Dnskey.wire_type())
         )
         .is_empty()
@@ -199,7 +199,7 @@ fn record_change_reuses_unaffected_signatures() {
     assert!(
         rrsigs_covering(
             &diff.removed,
-            &apex,
+            &apex_owner,
             i32::from(DnssecRecordType::Dnskey.wire_type())
         )
         .is_empty()
@@ -209,11 +209,11 @@ fn record_change_reuses_unaffected_signatures() {
 
     // The SOA rdata carries the new serial, so its signature is replaced.
     assert_eq!(
-        rrsigs_covering(&diff.added, &apex, i32::from(Rtype::SOA.to_int())).len(),
+        rrsigs_covering(&diff.added, &apex_owner, i32::from(Rtype::SOA.to_int())).len(),
         1
     );
     assert_eq!(
-        rrsigs_covering(&diff.removed, &apex, i32::from(Rtype::SOA.to_int())).len(),
+        rrsigs_covering(&diff.removed, &apex_owner, i32::from(Rtype::SOA.to_int())).len(),
         1
     );
 
@@ -332,4 +332,47 @@ fn force_resigns_every_record_set() {
         records_of_type(&diff.removed, DnssecRecordType::Rrsig).len(),
         stored_rrsigs
     );
+}
+
+/// Verify that disabled and one-second jitter windows preserve the latest expiration.
+#[test]
+fn jitter_preserves_expiration_when_no_whole_second_offset_is_possible() {
+    let zone = test_zone();
+    let keys = [test_key(
+        &zone,
+        1,
+        DnssecKeyRole::Csk,
+        DnssecKeyState::Active,
+    )];
+    let records = [test_record("@", RecordType::Ns, "ns1.example.com", 3600)];
+    let expiration = default_expiration();
+
+    for expiration_jitter_secs in [i64::MIN, -1, 0, 1] {
+        let diff = compute(ComputeArgs {
+            zone: &zone,
+            records: &records,
+            keys: &keys,
+            prev: &[],
+            denial: DnssecDenial::Nsec,
+            new_serial: 6,
+            expiration,
+            expiration_jitter_secs,
+            pass: SigningPass::Refresh,
+        });
+        let signatures = records_of_type(&diff.added, DnssecRecordType::Rrsig);
+
+        assert!(
+            !signatures.is_empty(),
+            "jitter_secs={expiration_jitter_secs}"
+        );
+
+        for signature in signatures {
+            assert_eq!(
+                signature.expires_at,
+                Some(expiration),
+                "jitter_secs={expiration_jitter_secs}, owner={}",
+                signature.name
+            );
+        }
+    }
 }

@@ -14,6 +14,7 @@ pub(crate) async fn create_token(
     request: &CreateApiTokenRequest,
 ) -> Result<DaemonResponse<CreateApiTokenResponse>, ServiceError> {
     let (token, secret) = token::create(cx, &Caller::socket(), request).await?;
+
     Ok(DaemonResponse {
         message: "Token created successfully".to_string(),
         data: CreateApiTokenResponse { token, secret },
@@ -26,6 +27,7 @@ pub(crate) async fn list_tokens(
     filter: &ApiTokenFilter,
 ) -> Result<DaemonResponse<PaginatedResponse<ApiTokenResponse>>, ServiceError> {
     let response = token::list(cx, &Caller::socket(), filter).await?;
+
     Ok(DaemonResponse {
         message: "Tokens retrieved successfully".to_string(),
         data: response,

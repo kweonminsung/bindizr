@@ -18,11 +18,11 @@ pub(crate) async fn create_many_tx(
 
     let mut created_records = Vec::with_capacity(records.len());
 
-    for chunk in records.chunks(CHUNK) {
+    for chunk_records in records.chunks(CHUNK) {
         let mut sql = "INSERT INTO records (name, record_type, value, display_value, ttl, priority, zone_id, created_at) VALUES ".to_string();
         let mut bind_index = 1;
 
-        for i in 0..chunk.len() {
+        for i in 0..chunk_records.len() {
             if i > 0 {
                 sql.push(',');
             }
@@ -44,7 +44,7 @@ pub(crate) async fn create_many_tx(
         let now = Utc::now();
         let mut query = sqlx::query(AssertSqlSafe(sql));
 
-        for record in chunk {
+        for record in chunk_records {
             query = query
                 .bind(&record.name)
                 .bind(record.record_type)
@@ -59,7 +59,7 @@ pub(crate) async fn create_many_tx(
         let rows = query.fetch_all(&mut **tx).await?;
 
         // Postgres returns RETURNING rows in the order the VALUES were given.
-        for (record, row) in chunk.iter().zip(rows) {
+        for (record, row) in chunk_records.iter().zip(rows) {
             let mut created_record = record.clone();
             created_record.id = RecordId::from(row.get::<i32, _>(0));
             created_record.created_at = now;
@@ -214,12 +214,12 @@ pub(crate) async fn list_by_names_tx(
 
     let mut records = Vec::new();
 
-    for chunk in names.chunks(CHUNK) {
+    for chunk_names in names.chunks(CHUNK) {
         let mut query = QueryBuilder::<Postgres>::new(
             "SELECT id, name, record_type, value, ttl, priority, created_at, zone_id FROM records WHERE zone_id = ",
         );
         query.push_bind(zone_id).push(" AND ");
-        sql::push_in(&mut query, "name", chunk);
+        sql::push_in(&mut query, "name", chunk_names);
         query.push(lock_level.clause());
         records.extend(
             query
@@ -337,7 +337,7 @@ pub(crate) async fn count_tx(
         .fetch_one(&mut **tx)
         .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// Count records matching the filter.
@@ -424,7 +424,7 @@ pub(crate) async fn count_by_filter(
     .fetch_one(&mut *connection)
     .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// Update a record in the current transaction.

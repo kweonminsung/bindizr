@@ -52,9 +52,9 @@ impl RecordOperation {
     /// Return the owner name targeted by this update operation.
     pub(crate) fn name(&self) -> &OwnerName {
         match self {
-            Self::AddRecord { name, .. }
-            | Self::DeleteRecordSet { name, .. }
-            | Self::DeleteRecord { name, .. } => name,
+            Self::AddRecord { name: owner, .. }
+            | Self::DeleteRecordSet { name: owner, .. }
+            | Self::DeleteRecord { name: owner, .. } => owner,
         }
     }
 
@@ -71,14 +71,14 @@ impl RecordOperation {
 
 /// The records an applied update created, retimed, or deleted.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum RecordMutation {
+pub(crate) enum RecordMutation {
     Created(Record),
     Updated(Record),
     Deleted(Record),
 }
 
 /// Apply one authorized operation and return its mutations in write order.
-pub(super) async fn apply_record_operation_tx(
+pub(crate) async fn apply_record_operation_tx(
     tx: &mut Transaction<'_>,
     caller: &Caller,
     zone: &Zone,

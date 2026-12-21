@@ -37,7 +37,7 @@ pub(crate) fn grant_record_match_sql(
     concat: impl Fn(&[&str]) -> String,
 ) -> String {
     let actions = concat(&["','", "p.actions", "','"]);
-    let read = format!("{actions} LIKE '%,{},%'", Action::RecordRead.as_str());
+    let read = format!("{actions} LIKE '%,{},%'", Action::RecordRead);
     let apex = sql::apex_owner_sql();
     let suffix = "SUBSTR(p.record_name_pattern, 3)";
     let under = concat(&["'%.'", &like_escaped_sql(suffix)]);

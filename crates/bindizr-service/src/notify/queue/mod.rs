@@ -91,13 +91,13 @@ pub fn spawn(cx: Arc<Context>, mut jobs: UnboundedReceiver<NotifyJob>) -> Notify
         jobs.close();
 
         // Flush acknowledged writes so secondaries need not wait for their refresh timer.
-        let mut last = HashSet::new();
+        let mut last_zone_names = HashSet::new();
 
         while let Some(job) = jobs.recv().await {
-            last.insert(job.zone_name);
+            last_zone_names.insert(job.zone_name);
         }
 
-        start_batch(&cx, last, &mut tasks).await;
+        start_batch(&cx, last_zone_names, &mut tasks).await;
 
         while let Some(result) = tasks.join_next().await {
             if let Err(error) = result {
@@ -170,13 +170,14 @@ async fn collect_batch(
 
             () = time::sleep_until(deadline) => break,
 
-            job = jobs.recv() => match job {
-                Some(job) => {
-                    // Later writes may shorten the window, never extend it.
-                    deadline = deadline.min(lookup_batch_deadline(cx, &job).await);
-                    zone_names.insert(job.zone_name);
-                }
-                None => break,
+            job = jobs.recv() => {
+                let Some(job) = job else {
+                    break;
+                };
+
+                // Later writes may shorten the window, never extend it.
+                deadline = deadline.min(lookup_batch_deadline(cx, &job).await);
+                zone_names.insert(job.zone_name);
             },
         }
     }

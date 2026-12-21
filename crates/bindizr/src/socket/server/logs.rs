@@ -14,6 +14,7 @@ pub(crate) async fn list_access_logs(
     filter: &AccessLogFilter,
 ) -> Result<DaemonResponse<PaginatedResponse<AccessLogResponse>>, ServiceError> {
     let response = access::list(cx, &Caller::socket(), filter).await?;
+
     Ok(DaemonResponse {
         message: "Access log retrieved successfully".to_string(),
         data: response,
@@ -26,6 +27,7 @@ pub(crate) async fn list_transfer_logs(
     filter: &TransferLogFilter,
 ) -> Result<DaemonResponse<PaginatedResponse<TransferLogResponse>>, ServiceError> {
     let response = transfer::list(cx, &Caller::socket(), filter).await?;
+
     Ok(DaemonResponse {
         message: "Transfer log retrieved successfully".to_string(),
         data: response,
@@ -38,6 +40,7 @@ pub(crate) async fn list_activity_logs(
     filter: &ActivityLogFilter,
 ) -> Result<DaemonResponse<PaginatedResponse<ActivityLogEntryResponse>>, ServiceError> {
     let response = activity::list(cx, &Caller::socket(), filter).await?;
+
     Ok(DaemonResponse {
         message: "Activity log retrieved successfully".to_string(),
         data: response,
@@ -50,6 +53,7 @@ pub(crate) async fn list_sync_logs(
     filter: &SyncLogFilter,
 ) -> Result<DaemonResponse<PaginatedResponse<SyncLogResponse>>, ServiceError> {
     let response = sync::list(cx, &Caller::socket(), filter).await?;
+
     Ok(DaemonResponse {
         message: "Sync log retrieved successfully".to_string(),
         data: response,

@@ -153,12 +153,12 @@ fn canonical_rdata_resolves_compression_without_consuming_the_next_record() {
 #[test]
 fn canonical_rdata_preserves_opaque_bytes_and_character_strings() {
     let message = [0xc0, 0, 0xff, 0xee];
-    let unknown = Rtype::from_int(65280);
-    let rdata = Rdata::parse_canonical(unknown, &message, 0, 3).unwrap();
+    let unknown_rtype = Rtype::from_int(65280);
+    let rdata = Rdata::parse_canonical(unknown_rtype, &message, 0, 3).unwrap();
 
     assert_eq!(rdata.as_bytes(), &message[..3]);
     assert!(
-        Rdata::parse_canonical(unknown, &message, 2, 0)
+        Rdata::parse_canonical(unknown_rtype, &message, 2, 0)
             .unwrap()
             .as_bytes()
             .is_empty()

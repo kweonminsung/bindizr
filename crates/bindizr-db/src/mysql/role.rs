@@ -24,7 +24,7 @@ pub(crate) async fn create_tx(
     .execute(&mut **tx)
     .await?;
 
-    role.id = RoleId::from(result.last_insert_id() as i32);
+    role.id = RoleId::from(sql::decode_insert_id(result.last_insert_id())?);
     role.created_at = now;
 
     Ok(role)
@@ -138,5 +138,5 @@ pub(crate) async fn count_all(pool: &Pool<MySql>) -> Result<u64, DatabaseError> 
         .fetch_one(&mut *connection)
         .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }

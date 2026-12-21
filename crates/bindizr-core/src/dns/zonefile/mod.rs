@@ -137,12 +137,12 @@ impl ParsedZoneFile {
                 };
             }
         };
-        let origin_fqdn = zone_name.to_fqdn();
+        let fqdn_zone_name = zone_name.to_fqdn();
 
         // Feed $ORIGIN/$TTL as directives so the parser resolves relative names and
         // TTLs. PRELUDE_LINES counts them. Without a `$TTL` of its own, every omitted
         // TTL is the zone's default (RFC 2308, Section 4), not the last explicit one.
-        let mut buffer = format!("$ORIGIN {origin_fqdn}\n$TTL {default_ttl}\n");
+        let mut buffer = format!("$ORIGIN {fqdn_zone_name}\n$TTL {default_ttl}\n");
         buffer.push_str(&content);
 
         if !buffer.ends_with('\n') {
@@ -171,7 +171,7 @@ impl ParsedZoneFile {
                     }
 
                     parsed.push_record(
-                        &origin_fqdn,
+                        &fqdn_zone_name,
                         record.owner().to_string(),
                         record.rtype(),
                         Ttl::from(record.ttl()),
@@ -204,7 +204,7 @@ impl ParsedZoneFile {
             soa: None,
             errors: Vec::new(),
         };
-        let origin_fqdn = zone_name.to_fqdn();
+        let fqdn_zone_name = zone_name.to_fqdn();
 
         for record in records {
             if matches!(
@@ -223,7 +223,7 @@ impl ParsedZoneFile {
 
             match ZoneRecordData::<_, ParsedName<_>>::parse_rdata(record.rtype, &mut parser) {
                 Ok(Some(data)) if parser.remaining() == 0 => parsed.push_record(
-                    &origin_fqdn,
+                    &fqdn_zone_name,
                     record.name.clone(),
                     record.rtype,
                     record.ttl,
@@ -245,7 +245,7 @@ impl ParsedZoneFile {
     /// Convert decoded fields into import records, preserving TXT character strings.
     fn push_record<Octs: AsRef<[u8]>, N: ToName + fmt::Display>(
         &mut self,
-        origin_fqdn: &str,
+        fqdn_zone_name: &str,
         owner: String,
         rtype: Rtype,
         ttl: Ttl,
@@ -260,7 +260,7 @@ impl ParsedZoneFile {
             let mut parser = Parser::from_ref(unknown.data().as_ref());
             return match ZoneRecordData::<_, ParsedName<_>>::parse_rdata(rtype, &mut parser) {
                 Ok(Some(typed)) if parser.remaining() == 0 => {
-                    self.push_record(origin_fqdn, owner, rtype, ttl, &typed);
+                    self.push_record(fqdn_zone_name, owner, rtype, ttl, &typed);
                 }
                 _ => self
                     .errors
@@ -271,17 +271,17 @@ impl ParsedZoneFile {
         let record_type = match rtype {
             // Only the apex SOA supplies this zone's serial and timers.
             Rtype::SOA => {
-                if name::to_fqdn_lowercase(&owner) != origin_fqdn {
+                if name::to_fqdn_lowercase(&owner) != fqdn_zone_name {
                     self.errors.push(ParseZoneFileError::ForeignSoa {
                         owner,
-                        zone_name: origin_fqdn.to_string(),
+                        zone_name: fqdn_zone_name.to_string(),
                     });
                 } else if self.soa.is_some() {
                     self.errors.push(ParseZoneFileError::DuplicateSoa {
-                        zone_name: origin_fqdn.to_string(),
+                        zone_name: fqdn_zone_name.to_string(),
                     });
                 } else if let ZoneRecordData::Soa(soa) = data {
-                    match to_zone_file_soa(soa) {
+                    match ZoneFileSoa::try_from(soa) {
                         Ok(soa) => self.soa = Some(soa),
                         Err(source) => self
                             .errors
@@ -291,13 +291,11 @@ impl ParsedZoneFile {
 
                 return;
             }
-            other => match RecordType::try_from(other) {
+            rtype => match RecordType::try_from(rtype) {
                 Ok(record_type) => record_type,
                 Err(_) => {
-                    self.errors.push(ParseZoneFileError::UnsupportedType {
-                        rtype: other,
-                        owner,
-                    });
+                    self.errors
+                        .push(ParseZoneFileError::UnsupportedType { rtype, owner });
                     return;
                 }
             },
@@ -401,26 +399,27 @@ impl ParsedZoneFile {
     }
 }
 
-/// Read an SOA record's fields; a timer that does not fit the i32 columns a
-/// zone stores them in is refused.
-fn to_zone_file_soa<N: ToName + fmt::Display>(
-    soa: &Soa<N>,
-) -> Result<ZoneFileSoa, ConvertSoaIntervalError> {
-    let interval = |value: domain::base::Ttl| SoaInterval::try_from(value.as_secs());
+impl<N: ToName + fmt::Display> TryFrom<&Soa<N>> for ZoneFileSoa {
+    type Error = ConvertSoaIntervalError;
 
-    // `domain` renders a parsed root name as the empty string, so both names
-    // are rendered absolute: a root MNAME stays `.` (RFC 2181, Section 11).
-    Ok(ZoneFileSoa {
-        mname: name::to_fqdn(&soa.mname().to_string()),
-        // The mailbox is rendered in its SOA form (`admin.example.com.`); the
-        // service turns it back into an address.
-        rname: name::to_fqdn(&soa.rname().to_string()),
-        serial: Serial::from(soa.serial().into_int()),
-        refresh: interval(soa.refresh())?,
-        retry: interval(soa.retry())?,
-        expire: interval(soa.expire())?,
-        minimum_ttl: Ttl::from(soa.minimum()),
-    })
+    /// Convert an SOA record's fields, refusing timers past the stored i32 range.
+    fn try_from(soa: &Soa<N>) -> Result<Self, Self::Error> {
+        let interval = |value: domain::base::Ttl| SoaInterval::try_from(value.as_secs());
+
+        // `domain` renders a parsed root name as the empty string, so both names
+        // are rendered absolute: a root MNAME stays `.` (RFC 2181, Section 11).
+        Ok(Self {
+            mname: name::to_fqdn(&soa.mname().to_string()),
+            // The mailbox is rendered in its SOA form (`admin.example.com.`); the
+            // service turns it back into an address.
+            rname: name::to_fqdn(&soa.rname().to_string()),
+            serial: Serial::from(soa.serial().into_int()),
+            refresh: interval(soa.refresh())?,
+            retry: interval(soa.retry())?,
+            expire: interval(soa.expire())?,
+            minimum_ttl: Ttl::from(soa.minimum()),
+        })
+    }
 }
 
 /// Restate a parser error in the submitted text's line numbering. `Error` keeps

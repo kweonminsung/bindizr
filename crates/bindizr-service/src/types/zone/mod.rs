@@ -1,6 +1,7 @@
 //! Zone request, patch, filter, and response payloads.
 
 use bindizr_core::dns::{Serial, SoaInterval, Ttl};
+pub use bindizr_core::model::sync::SecondaryStatus;
 use bindizr_core::model::zone::{Zone, ZoneId};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -161,7 +162,7 @@ pub struct CreateZoneRequest {
     pub dry_run: bool,
 }
 
-/// Create the apex NS record when a request leaves the choice out.
+/// Return the default apex NS seeding choice.
 fn default_apex_ns() -> bool {
     true
 }
@@ -340,8 +341,6 @@ pub struct WriteZoneResponse {
 pub struct ExportZoneFileResponse {
     pub zone_file: String,
 }
-
-pub use bindizr_core::model::sync::SecondaryStatus;
 
 /// What one secondary answered when probed for a zone's SOA, classified
 /// against the serial Bindizr serves.

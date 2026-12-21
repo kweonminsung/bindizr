@@ -65,7 +65,7 @@ pub async fn create(
             &mut tx,
             ActivityOperation::RoleCreate,
             ActivityResult::Changed,
-            activity::named_target(&role.name),
+            activity::build_named_target(&role.name),
             role.description
                 .as_ref()
                 .map(|description| format!("description {description}")),
@@ -192,7 +192,7 @@ pub async fn delete(
             &mut tx,
             ActivityOperation::RoleDelete,
             ActivityResult::Changed,
-            activity::named_target(&role.name),
+            activity::build_named_target(&role.name),
             None,
             caller.change_origin(),
         )

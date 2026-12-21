@@ -14,8 +14,8 @@ fn invalid_input_keeps_its_code_and_message_without_an_artificial_source() {
         ServiceError::invalid_input("invalid input"),
         ServiceError::record_name_ambiguous("example.com", "www", 2),
     ] {
-        assert_eq!(error.code(), ErrorCode::InvalidInput);
-        assert!(error.source().is_none());
+        assert_eq!(error.code(), ErrorCode::InvalidInput, "error={error:?}");
+        assert!(error.source().is_none(), "error={error:?}");
     }
 
     assert_eq!(

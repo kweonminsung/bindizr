@@ -29,6 +29,7 @@ pub(crate) async fn list_dnssec_policies(
     page: PageRequest,
 ) -> Result<DaemonResponse<PaginatedResponse<DnssecPolicyResponse>>, ServiceError> {
     let response = dnssec_policy::list(cx, &Caller::socket(), page).await?;
+
     Ok(DaemonResponse {
         message: "DNSSEC policies retrieved successfully".to_string(),
         data: response,

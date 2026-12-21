@@ -8,6 +8,7 @@ use std::sync::Arc;
 use nix::libc::{ELOOP, O_DIRECTORY, O_NOFOLLOW};
 use thiserror::Error;
 use tokio::fs;
+use tokio::fs::DirBuilder;
 use tokio::net::{UnixListener, UnixStream};
 
 use crate::socket;
@@ -145,7 +146,7 @@ async fn bind_socket(
 /// Open the trusted socket directory and hold its startup lock through bind.
 async fn lock_socket_directory(socket_path: &str) -> Result<File, BindSocketPathError> {
     let parent = socket::socket_directory(socket_path)?;
-    fs::DirBuilder::new()
+    DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(parent)
@@ -173,7 +174,7 @@ async fn lock_socket_directory(socket_path: &str) -> Result<File, BindSocketPath
             uid: metadata.uid(),
         });
     }
-    if socket::directory_allows_other_writes(&metadata) {
+    if socket::is_directory_writable_by_others(&metadata) {
         return Err(BindSocketPathError::WritableDirectory {
             path: parent.display().to_string(),
             mode: metadata.mode() & 0o777,

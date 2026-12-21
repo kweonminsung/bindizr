@@ -43,9 +43,8 @@ pub struct ZoneFilter {
     pub offset: Option<u64>,
 }
 
-/// Insert a zone in the current transaction. The DNSSEC-owned
-/// `dnssec_policy_id` and `parent_ns_addrs` start empty, set by their own
-/// `update_<field>_tx`.
+/// Insert a zone in the current transaction. The signing policy starts empty
+/// and is assigned by `update_dnssec_policy_id_tx`.
 pub async fn create_tx(tx: &mut Transaction<'_>, zone: Zone) -> Result<Zone, DatabaseError> {
     match &mut tx.0 {
         TransactionKind::MySql(tx) => mysql::zone::create_tx(tx, zone).await,

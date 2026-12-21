@@ -153,8 +153,10 @@ async fn zone_parent_nameserver_updates_require_dnssec_manage() {
         ("dnssec", "dnssec:manage", StatusCode::OK),
     ] {
         app.set_auth_token(admin_token.clone());
-        let role = format!("{}-{suffix}", app.namespace());
-        let (role_name, token) = app.create_named_scoped_api_token(&role).await;
+        let requested_role_name = format!("{}-{suffix}", app.namespace());
+        let (role_name, token) = app
+            .create_named_scoped_api_token(&requested_role_name)
+            .await;
         let (status, body) = app
             .send_request(
                 Method::POST,
@@ -172,7 +174,7 @@ async fn zone_parent_nameserver_updates_require_dnssec_manage() {
                 Some(json!({"parent_ns_addrs": ["192.0.2.54"], "description": "denied"})),
             )
             .await;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(status, StatusCode::FORBIDDEN, "action={action}: {body}");
 
         let (status, body) = app
             .send_request(
@@ -181,7 +183,7 @@ async fn zone_parent_nameserver_updates_require_dnssec_manage() {
                 Some(json!({"parent_ns_addrs": ["192.0.2.54"]})),
             )
             .await;
-        assert_eq!(status, expected, "{body}");
+        assert_eq!(status, expected, "action={action}: {body}");
         if status == StatusCode::OK {
             assert_eq!(body["zone"]["serial"], serial);
             assert!(body["zone"]["description"].is_null());
@@ -571,16 +573,16 @@ async fn role_credentials_report_names_and_counts() {
     let (status, body) = app.send_request(Method::GET, "/roles", None).await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    let listed = body["items"]
+    let role = body["items"]
         .as_array()
         .unwrap()
         .iter()
         .find(|role| role["name"] == scoped_name)
         .unwrap_or_else(|| panic!("{body}"));
 
-    assert_eq!(listed["grant_count"], 1, "{body}");
-    assert_eq!(listed["token_count"], 1, "{body}");
-    assert_eq!(listed["tsig_key_count"], 1, "{body}");
+    assert_eq!(role["grant_count"], 1, "{body}");
+    assert_eq!(role["token_count"], 1, "{body}");
+    assert_eq!(role["tsig_key_count"], 1, "{body}");
 
     let (status, body) = app
         .send_request(Method::DELETE, &format!("/roles/{scoped_name}"), None)
@@ -829,15 +831,21 @@ async fn narrowed_grant_reads_only_matching_records() {
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    let listed_ids: Vec<i64> = body["items"]
+    let listed_record_ids: Vec<i64> = body["items"]
         .as_array()
         .unwrap()
         .iter()
         .map(|record| record["id"].as_i64().unwrap())
         .collect();
 
-    assert!(listed_ids.contains(&granted_record_id));
-    assert!(!listed_ids.contains(&outside_record_id));
+    assert!(
+        listed_record_ids.contains(&granted_record_id),
+        "readable={granted_record_id}, outside={outside_record_id}: {body}"
+    );
+    assert!(
+        !listed_record_ids.contains(&outside_record_id),
+        "readable={granted_record_id}, outside={outside_record_id}: {body}"
+    );
 
     // The count is narrowed in SQL beside the page, so a scoped listing does
     // not advertise rows it will never hand over.
@@ -1053,15 +1061,21 @@ async fn scoped_token_sees_and_writes_only_granted_zones() {
     let (status, body) = app.send_request(Method::GET, "/zones", None).await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    let names: Vec<&str> = body["items"]
+    let zone_names: Vec<&str> = body["items"]
         .as_array()
         .unwrap()
         .iter()
         .map(|zone| zone["name"].as_str().unwrap())
         .collect();
 
-    assert!(names.contains(&granted_zone_name.as_str()));
-    assert!(!names.contains(&other_zone_name.as_str()));
+    assert!(
+        zone_names.contains(&granted_zone_name.as_str()),
+        "visible={granted_zone_name}, hidden={other_zone_name}: {body}"
+    );
+    assert!(
+        !zone_names.contains(&other_zone_name.as_str()),
+        "visible={granted_zone_name}, hidden={other_zone_name}: {body}"
+    );
     assert_eq!(body["pagination"]["total"], 1);
 
     let (status, _) = app
@@ -1103,15 +1117,21 @@ async fn scoped_token_sees_and_writes_only_granted_zones() {
         .await;
 
     assert_eq!(status, StatusCode::OK, "{body}");
-    let listed_ids: Vec<i64> = body["items"]
+    let listed_record_ids: Vec<i64> = body["items"]
         .as_array()
         .unwrap()
         .iter()
         .map(|record| record["id"].as_i64().unwrap())
         .collect();
 
-    assert!(listed_ids.contains(&record_id));
-    assert!(!listed_ids.contains(&ungranted_record_id));
+    assert!(
+        listed_record_ids.contains(&record_id),
+        "written={record_id}, hidden={ungranted_record_id}: {body}"
+    );
+    assert!(
+        !listed_record_ids.contains(&ungranted_record_id),
+        "written={record_id}, hidden={ungranted_record_id}: {body}"
+    );
 
     // Zone actions need grants of their own; record actions carry none.
     let new_zone_name = app.zone_name("new.com");
@@ -1447,14 +1467,14 @@ async fn record_delete_rejects_bad_name_alike_for_ungranted_and_missing_zones() 
     let (_, scoped_token) = app.create_scoped_api_token().await;
     app.set_auth_token(scoped_token);
 
-    let mut answers = Vec::new();
-    for name in [&zone_name, &missing_zone_name] {
-        let path = format!("/records?zone_name={name}&name=www.other.org.");
+    let mut responses = Vec::new();
+    for target_zone_name in [&zone_name, &missing_zone_name] {
+        let path = format!("/records?zone_name={target_zone_name}&name=www.other.org.");
         let (status, body) = app.send_request(Method::DELETE, &path, None).await;
-        answers.push((status, body["code"].clone()));
+        responses.push((status, body["code"].clone()));
     }
 
-    assert_eq!(answers[0], answers[1], "{answers:?}");
+    assert_eq!(responses[0], responses[1], "{responses:?}");
 }
 
 /// Verify that a `record:read` grant reads the zone but cannot change it.
@@ -1669,23 +1689,23 @@ async fn listings_and_lookups_agree_on_what_each_grant_reaches() {
         assert_eq!(status, StatusCode::CREATED, "{name} {record_type}: {body}");
     }
 
-    let ids = |body: &Value| -> Vec<i64> {
-        let mut ids: Vec<i64> = body["items"]
+    let extract_record_ids = |body: &Value| -> Vec<i64> {
+        let mut record_ids: Vec<i64> = body["items"]
             .as_array()
             .unwrap()
             .iter()
             .filter_map(|record| record["id"].as_i64())
             .collect();
-        ids.sort_unstable();
+        record_ids.sort_unstable();
 
-        ids
+        record_ids
     };
     let listing_path = format!("/records?zone_name={zone_name}&limit=1000");
 
     let (_, body) = app.send_request(Method::GET, &listing_path, None).await;
-    let record_ids = ids(&body);
+    let record_ids = extract_record_ids(&body);
 
-    for (index, (pattern, types)) in [
+    for (index, (pattern, record_types)) in [
         ("*", "*"),
         ("@", "*"),
         ("sub", "*"),
@@ -1713,7 +1733,7 @@ async fn listings_and_lookups_agree_on_what_each_grant_reaches() {
                 "--pattern",
                 pattern,
                 "--types",
-                types,
+                record_types,
             ],
             None,
         )
@@ -1722,32 +1742,32 @@ async fn listings_and_lookups_agree_on_what_each_grant_reaches() {
 
         let (status, body) = app.send_request(Method::GET, &listing_path, None).await;
 
-        assert_eq!(status, StatusCode::OK, "{pattern} {types}: {body}");
-        let listed = ids(&body);
+        assert_eq!(status, StatusCode::OK, "{pattern} {record_types}: {body}");
+        let listed_record_ids = extract_record_ids(&body);
 
         assert_eq!(
             body["pagination"]["total"],
-            listed.len(),
-            "{pattern} {types}: the count drifts from the page"
+            listed_record_ids.len(),
+            "{pattern} {record_types}: the count drifts from the page"
         );
-        let mut looked_up = Vec::new();
+        let mut looked_up_record_ids = Vec::new();
 
         for record_id in &record_ids {
             let (status, _) = app
                 .send_request(Method::GET, &format!("/records/{record_id}"), None)
                 .await;
             if status == StatusCode::OK {
-                looked_up.push(*record_id);
+                looked_up_record_ids.push(*record_id);
             }
         }
 
         assert_eq!(
-            listed, looked_up,
-            "{pattern} {types}: listing and lookup disagree"
+            listed_record_ids, looked_up_record_ids,
+            "{pattern} {record_types}: listing and lookup disagree"
         );
         assert!(
-            pattern == "@" || !listed.is_empty(),
-            "{pattern} {types}: the fixture reaches nothing"
+            pattern == "@" || !listed_record_ids.is_empty(),
+            "{pattern} {record_types}: the fixture reaches nothing"
         );
     }
 }
@@ -1896,8 +1916,11 @@ async fn write_only_grant_changes_matching_records() {
             )
             .await;
 
-        assert_eq!(status, StatusCode::OK, "{body}");
-        assert!(!leaks(&body), "update revealed a neighbour: {body}");
+        assert_eq!(status, StatusCode::OK, "dry_run={dry_run}: {body}");
+        assert!(
+            !leaks(&body),
+            "dry_run={dry_run}: update revealed a neighbour: {body}"
+        );
 
         if dry_run {
             assert_eq!(
@@ -1973,7 +1996,7 @@ async fn responses_hide_records_outside_read_grants() {
     // Every unreadable record carries a marker in its name or value; the
     // readable `www` proves the sweep reads something. The NS goes first so
     // its DS has a delegation.
-    let mut secret_ids = Vec::new();
+    let mut secret_record_ids = Vec::new();
     let mut delegation_ns_record_id = None;
 
     for (name, record_type, value) in [
@@ -2005,7 +2028,7 @@ async fn responses_hide_records_outside_read_grants() {
         }
 
         if name != "www" {
-            secret_ids.push(record_id);
+            secret_record_ids.push(record_id);
         }
     }
 
@@ -2017,7 +2040,7 @@ async fn responses_hide_records_outside_read_grants() {
     // `www`, a whole-zone creator, a whole-zone writer, and a zone renamer.
     let (challenge_role_name, challenge_token) = app.create_scoped_api_token().await;
 
-    for (actions, pattern, types) in [
+    for (actions, pattern, record_types) in [
         (
             "record:create,record:update,record:delete",
             "_acme-challenge",
@@ -2037,7 +2060,7 @@ async fn responses_hide_records_outside_read_grants() {
                 "--pattern",
                 pattern,
                 "--types",
-                types,
+                record_types,
             ],
             None,
         )
@@ -2193,7 +2216,7 @@ async fn responses_hide_records_outside_read_grants() {
         (Method::POST, rollback_path.clone(), None),
     ];
 
-    for record_id in &secret_ids {
+    for record_id in &secret_record_ids {
         requests.push((Method::GET, format!("/records/{record_id}"), None));
 
         // A partial update would echo the fields it inherits.
@@ -2284,7 +2307,7 @@ async fn responses_hide_records_outside_read_grants() {
     assert!(!leaks(&body), "a rename named a record: {body}");
 }
 
-/// Verify that all-zone record permissions are checked before fetching a new zone; `zone:create` alone is insufficient.
+/// Verify that all-zones record permissions are checked before fetching a new zone; `zone:create` alone is insufficient.
 #[tokio::test]
 async fn zone_import_checks_record_permissions_before_fetching() {
     let mut app = TestApp::start_with_options(TestAppOptions {
@@ -2399,22 +2422,26 @@ async fn zone_rename_requires_zone_create() {
     app.set_auth_token(scoped_token.clone());
 
     // Refused before any name is looked up, taken or not.
-    for name in [other_zone_name.as_str(), "unused.example.net"] {
+    for new_zone_name in [other_zone_name.as_str(), "unused.example.net"] {
         let (status, body) = app
             .send_request(
                 Method::PUT,
                 &format!("/zones/{zone_name}"),
-                Some(json!({ "name": name, "dry_run": true })),
+                Some(json!({ "name": new_zone_name, "dry_run": true })),
             )
             .await;
 
-        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(
+            status,
+            StatusCode::FORBIDDEN,
+            "new_zone_name={new_zone_name}: {body}"
+        );
         assert!(
             body["error"]
                 .as_str()
                 .unwrap()
                 .contains("'zone:create' in all zones"),
-            "{body}"
+            "new_zone_name={new_zone_name}: {body}"
         );
     }
 

@@ -22,7 +22,7 @@ use crate::types::{
 use crate::{secondary, sync, transaction, zone};
 
 /// Set up an isolated database and a short timeout for loopback NOTIFY tests.
-async fn context() -> Arc<Context> {
+async fn create_context() -> Arc<Context> {
     let mut config: Config = serde_json::from_str("{}").unwrap();
     config.database.sqlite.file_path = "sqlite::memory:".to_string();
     config.dns.notify.timeout_secs = 1;
@@ -40,11 +40,11 @@ async fn context() -> Arc<Context> {
 }
 
 /// Create a zone with its apex nameserver.
-async fn create_zone(cx: &Context, caller: &Caller, name: &str) -> ZoneName {
+async fn create_zone(cx: &Context, caller: &Caller, zone_name: &str) -> ZoneName {
     let request = CreateZoneRequest {
-        name: name.to_string(),
-        mname: format!("ns.{name}"),
-        rname: format!("hostmaster@{name}"),
+        name: zone_name.to_string(),
+        mname: format!("ns.{zone_name}"),
+        rname: format!("hostmaster@{zone_name}"),
         default_ttl: None,
         serial: None,
         refresh: None,
@@ -57,7 +57,7 @@ async fn create_zone(cx: &Context, caller: &Caller, name: &str) -> ZoneName {
         dry_run: false,
     };
     zone::create(cx, caller, &request).await.unwrap();
-    ZoneName::parse(name).unwrap()
+    ZoneName::parse(zone_name).unwrap()
 }
 
 /// Refresh the catalog from the enabled zones in its own transaction.
@@ -77,7 +77,7 @@ async fn refresh_catalog(cx: &Context) -> CatalogZone {
 /// Verify that targeting a secondary requires the zone of the incident to retry.
 #[tokio::test]
 async fn targeted_notify_requires_a_named_zone() {
-    let cx = context().await;
+    let cx = create_context().await;
     let error = send(
         &cx,
         &Caller::socket(),
@@ -96,7 +96,7 @@ async fn targeted_notify_requires_a_named_zone() {
 /// Verify that targeted NOTIFY saves the selected secondary's reply and preserves the serial.
 #[tokio::test]
 async fn targeted_notify_records_the_selected_secondary_reply() {
-    let cx = context().await;
+    let cx = create_context().await;
     let caller = Caller::socket();
     let zone_name = create_zone(&cx, &caller, "targeted.example.test").await;
     let zone = zone::lookup_by_name(&cx, &zone_name).await.unwrap();
@@ -176,8 +176,16 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
             let mut buffer = [0; 4096];
             let (len, peer) = selected.recv_from(&mut buffer).await.unwrap();
             let query = ParsedQuery::parse(&buffer[..len], Keepalive::None).unwrap();
-            assert_eq!(query.opcode, Opcode::NOTIFY);
-            assert_eq!(query.zone_name, zone_name.as_str());
+            assert_eq!(
+                query.opcode,
+                Opcode::NOTIFY,
+                "rcode={rcode}: selected secondary must receive the requested NOTIFY"
+            );
+            assert_eq!(
+                query.zone_name,
+                zone_name.as_str(),
+                "rcode={rcode}: selected secondary must receive the requested NOTIFY"
+            );
             let response = query
                 .build_signed_error_response(rcode, None, None)
                 .unwrap();
@@ -194,7 +202,10 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
             .await
             .unwrap();
         let log = &logs.items[0];
-        assert_eq!(log.secondary_name, "selected");
+        assert_eq!(
+            log.secondary_name, "selected",
+            "rcode={rcode}: selected secondary must receive the requested NOTIFY"
+        );
         assert_eq!(log.notify_result, Some(outcome), "{rcode}: {log:?}");
         assert_eq!(log.notify_error.is_none(), accepted, "{rcode}: {log:?}");
     }
@@ -212,7 +223,7 @@ async fn targeted_notify_records_the_selected_secondary_reply() {
 /// none.
 #[tokio::test]
 async fn notify_reports_only_serials_it_advanced() {
-    let cx = context().await;
+    let cx = create_context().await;
     let caller = Caller::socket();
 
     let empty = send(&cx, &caller, NotifyTarget::ALL, NotifySerial::Bump)
@@ -269,13 +280,17 @@ async fn notify_reports_only_serials_it_advanced() {
         let response = send(&cx, &caller, target, NotifySerial::Bump)
             .await
             .unwrap();
-        assert!(response.message.ends_with(" (serial bumped)"));
+        assert!(
+            response.message.ends_with(" (serial bumped)"),
+            "target={target:?}, before={before}, response={response:?}"
+        );
         assert!(
             zone::get_by_name(&cx, &caller, &zone_name)
                 .await
                 .unwrap()
                 .serial
-                .is_newer_than(before)
+                .is_newer_than(before),
+            "target={target:?}, before={before}, response={response:?}"
         );
     }
 
@@ -328,17 +343,17 @@ async fn notify_reports_only_serials_it_advanced() {
 
 /// Verify that a later missing zone preserves its error and still announces a committed bump.
 #[tokio::test]
-async fn announce_committed_bump_before_returning_later_failure() {
-    let cx = context().await;
+async fn serial_bumps_announce_committed_changes_before_returning_later_failure() {
+    let cx = create_context().await;
     let caller = Caller::socket();
-    let first = create_zone(&cx, &caller, "a.example.test").await;
-    let removed = create_zone(&cx, &caller, "b.example.test").await;
+    let first_zone_name = create_zone(&cx, &caller, "a.example.test").await;
+    let removed_zone_name = create_zone(&cx, &caller, "b.example.test").await;
     let selected = zone::list_enabled(&cx).await.unwrap();
-    let before = zone::get_by_name(&cx, &caller, &first)
+    let before = zone::get_by_name(&cx, &caller, &first_zone_name)
         .await
         .unwrap()
         .serial;
-    zone::delete(&cx, &caller, &removed, Run::Apply)
+    zone::delete(&cx, &caller, &removed_zone_name, Run::Apply)
         .await
         .unwrap();
     let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -355,12 +370,12 @@ async fn announce_committed_bump_before_returning_later_failure() {
     .unwrap();
 
     let receive = async {
-        let mut data = [0; 4096];
-        let (len, peer) = socket.recv_from(&mut data).await.unwrap();
-        let query = ParsedQuery::parse(&data[..len], Keepalive::None).unwrap();
+        let mut buffer = [0; 4096];
+        let (len, peer) = socket.recv_from(&mut buffer).await.unwrap();
+        let query = ParsedQuery::parse(&buffer[..len], Keepalive::None).unwrap();
         assert_eq!(query.opcode, Opcode::NOTIFY);
-        assert_eq!(query.zone_name, first.as_str());
-        let after = zone::get_by_name(&cx, &caller, &first)
+        assert_eq!(query.zone_name, first_zone_name.as_str());
+        let after = zone::get_by_name(&cx, &caller, &first_zone_name)
             .await
             .unwrap()
             .serial;
@@ -373,12 +388,12 @@ async fn announce_committed_bump_before_returning_later_failure() {
     let (_, result) = time::timeout(Duration::from_secs(4), async {
         tokio::join!(
             receive,
-            bump_zone_serials(&cx, &caller, selected.into_iter().map(|zone| zone.name)),
+            bump_zone_serials(&cx, &caller, selected.into_iter().map(|zone| zone.name))
         )
     })
     .await
     .unwrap();
     let error = result.unwrap_err();
     assert_eq!(error.code(), ErrorCode::ZoneNotFound);
-    assert!(error.to_string().contains(removed.as_str()));
+    assert!(error.to_string().contains(removed_zone_name.as_str()));
 }

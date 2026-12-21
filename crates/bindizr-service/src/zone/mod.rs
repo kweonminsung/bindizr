@@ -49,7 +49,7 @@ pub(crate) use version::{
 };
 
 /// Identify the canonical zone affected by an operation.
-pub(crate) fn activity_target(zone_name: &ZoneName) -> ActivityTarget {
+pub(crate) fn build_activity_target(zone_name: &ZoneName) -> ActivityTarget {
     ActivityTarget {
         zone_name: Some(zone_name.to_string()),
         ..Default::default()

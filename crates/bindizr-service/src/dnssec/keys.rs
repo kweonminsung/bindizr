@@ -195,7 +195,7 @@ pub async fn import_keys(
         activity::save_tx(
             &mut tx,
             ActivityOperation::DnssecImportKeys,
-            zone::activity_target(&signed.zone.name),
+            zone::build_activity_target(&signed.zone.name),
             caller.change_origin(),
         )
         .await?;

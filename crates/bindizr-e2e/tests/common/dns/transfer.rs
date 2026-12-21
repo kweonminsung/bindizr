@@ -121,18 +121,18 @@ fn transfer<S: Read + Write>(
         ),
         None => None,
     };
-    let query = additional.finish();
+    let query_data = additional.finish();
 
-    dns::write_frame(stream, &query)?;
+    dns::write_frame(stream, &query_data)?;
 
     // Keep reading frames until both boundary SOAs arrive; EOF alone is incomplete.
-    let mut records = 0usize;
-    let mut soa_seen = 0usize;
+    let mut record_count = 0usize;
+    let mut soa_count = 0usize;
 
-    while soa_seen < 2 {
+    while soa_count < 2 {
         let Some(response) = dns::read_frame(stream)? else {
             return Err(format!(
-                "the transfer ended after {records} record(s) without its closing SOA"
+                "the transfer ended after {record_count} record(s) without its closing SOA"
             ));
         };
         let mut response = Message::from_octets(response).map_err(|error| error.to_string())?;
@@ -153,9 +153,9 @@ fn transfer<S: Read + Write>(
         for record in response.answer().map_err(|error| error.to_string())? {
             let record = record.map_err(|error| error.to_string())?;
             if record.rtype() == Rtype::SOA {
-                soa_seen += 1;
+                soa_count += 1;
             }
-            records += 1;
+            record_count += 1;
         }
     }
 
@@ -166,5 +166,5 @@ fn transfer<S: Read + Write>(
             .map_err(|error| format!("the signed transfer did not close cleanly: {error}"))?;
     }
 
-    Ok(TransferResult::Records(records))
+    Ok(TransferResult::Records(record_count))
 }

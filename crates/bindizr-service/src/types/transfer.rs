@@ -65,12 +65,12 @@ pub struct TransferLogResponse {
 
 impl From<&TransferLogWithZone> for TransferLogResponse {
     /// Build the payload of one saved transfer.
-    fn from(transfer: &TransferLogWithZone) -> Self {
-        let log = &transfer.log;
+    fn from(transfer_log: &TransferLogWithZone) -> Self {
+        let log = &transfer_log.log;
 
         Self {
             client_ip: log.client_ip.clone(),
-            zone_name: transfer.zone_name.to_string(),
+            zone_name: transfer_log.zone_name.to_string(),
             kind: log.kind,
             result: log.result,
             transport: log.transport,

@@ -61,7 +61,11 @@ fn udp_ixfr_metric_counts_only_incomplete_answers_as_truncated() {
         (Some(Serial::from(42 + 0x8000_0000)), XfrResult::Truncated),
         (None, XfrResult::Truncated),
     ] {
-        assert_eq!(outcome.to_ixfr_result(client_serial), expected);
+        assert_eq!(
+            outcome.to_ixfr_result(client_serial),
+            expected,
+            "client_serial={client_serial:?}"
+        );
     }
     assert_eq!(
         SoaOutcome::Truncated.to_ixfr_result(Some(current)),

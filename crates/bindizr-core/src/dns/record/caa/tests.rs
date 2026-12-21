@@ -53,11 +53,14 @@ fn caa_parse_round_trips_quoted_value_escapes() {
 fn validate_rejects_a_bad_tag_or_a_missing_value() {
     for tag in ["a".repeat(256), "bad-tag".to_string(), "é".to_string()] {
         let text = format!("0 {tag} \"\"");
-        assert!(CaaRecordValue::parse(&text).unwrap().validate().is_err());
+        assert!(
+            CaaRecordValue::parse(&text).unwrap().validate().is_err(),
+            "tag={tag:?}"
+        );
     }
 
     for text in ["0 issue", "0 issue   ", "0  \"\""] {
-        assert!(CaaRecordValue::parse(text).is_err());
+        assert!(CaaRecordValue::parse(text).is_err(), "{text:?}");
     }
 }
 
@@ -76,13 +79,13 @@ fn caa_parse_rejects_unclosed_or_concatenated_quoted_values() {
 #[test]
 fn caa_parse_splits_fields_at_unquoted_whitespace() {
     for text in ["0 issue a\tb", "0 issue a b", "0 issue a\"b"] {
-        assert!(CaaRecordValue::parse(text).is_err());
+        assert!(CaaRecordValue::parse(text).is_err(), "{text:?}");
     }
 
     for text in [r"0 issue a\032b", r"0 issue a\ b", r#"0 issue "a b""#] {
         let parsed = CaaRecordValue::parse(text).unwrap();
         parsed.validate().unwrap();
-        assert_eq!(parsed.to_text(), r#"0 issue "a b""#);
+        assert_eq!(parsed.to_text(), r#"0 issue "a b""#, "{text:?}");
     }
 
     let trailing_space = CaaRecordValue::parse("0 issue a\\ ").unwrap();
@@ -104,11 +107,15 @@ fn property_values_preserve_all_octets() {
         let mut expected = b"\x80\x06custom".to_vec();
         expected.extend(0..=255u8);
 
-        assert_eq!(parsed.to_rdata().unwrap().as_bytes(), expected);
+        assert_eq!(parsed.to_rdata().unwrap().as_bytes(), expected, "{text:?}");
         let canonical = parsed.to_text();
         let reparsed = CaaRecordValue::parse(&canonical).unwrap();
 
-        assert_eq!(reparsed.to_rdata().unwrap().as_bytes(), expected);
+        assert_eq!(
+            reparsed.to_rdata().unwrap().as_bytes(),
+            expected,
+            "{text:?}"
+        );
     }
 
     for text in [
@@ -133,14 +140,21 @@ fn caa_validation_enforces_wire_field_lengths() {
         parsed.validate().unwrap();
         let rdata = parsed.to_rdata().unwrap();
 
-        assert_eq!(rdata.as_bytes().len(), MAX_RECORD_RDATA);
+        assert_eq!(
+            rdata.as_bytes().len(),
+            MAX_RECORD_RDATA,
+            "tag_len={tag_len}"
+        );
         assert_eq!(usize::from(rdata.as_bytes()[1]), tag_len);
 
         let oversized = format!("0 {tag} \"{}\"", r"\255".repeat(max + 1));
 
-        assert!(matches!(
-            CaaRecordValue::parse(&oversized).unwrap().validate(),
-            Err(ParseRecordValueError::CaaValueTooLong { .. })
-        ));
+        assert!(
+            matches!(
+                CaaRecordValue::parse(&oversized).unwrap().validate(),
+                Err(ParseRecordValueError::CaaValueTooLong { .. })
+            ),
+            "tag_len={tag_len}"
+        );
     }
 }

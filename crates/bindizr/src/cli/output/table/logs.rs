@@ -31,21 +31,21 @@ pub(crate) struct TransferLogRow {
 
 impl From<&TransferLogResponse> for TransferLogRow {
     /// Build a CLI table row from one transfer log entry.
-    fn from(transfer: &TransferLogResponse) -> Self {
+    fn from(log: &TransferLogResponse) -> Self {
         Self {
-            zone_name: transfer.zone_name.clone(),
-            kind: transfer.kind.to_string(),
-            response: match (transfer.result, transfer.incremental) {
+            zone_name: log.zone_name.clone(),
+            kind: log.kind.to_string(),
+            response: match (log.result, log.incremental) {
                 (TransferResult::Ok, true) => "delta",
                 (TransferResult::Ok, false) => "full",
                 _ => display::MISSING_CELL,
             },
-            result: transfer.result.to_string(),
-            transport: transfer.transport.to_string(),
-            serial: display::display_option(&transfer.serial),
-            client_ip: transfer.client_ip.clone(),
-            created_at: display::display_time(transfer.created_at),
-            error_code: display::display_option(&transfer.error_code),
+            result: log.result.to_string(),
+            transport: log.transport.to_string(),
+            serial: display::display_option(&log.serial),
+            client_ip: log.client_ip.clone(),
+            created_at: display::display_time(log.created_at),
+            error_code: display::display_option(&log.error_code),
         }
     }
 }

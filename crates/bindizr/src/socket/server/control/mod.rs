@@ -78,7 +78,7 @@ impl DaemonControlSender {
 
 /// Build the control channel: the sender lives in the socket server, the daemon's
 /// lifecycle loop awaits the receiver.
-pub(crate) fn channel() -> (DaemonControlSender, Receiver<DaemonControlRequest>) {
+pub(crate) fn build_channel() -> (DaemonControlSender, Receiver<DaemonControlRequest>) {
     let (sender, receiver) = mpsc::channel(1);
     let sender = DaemonControlSender {
         sender,

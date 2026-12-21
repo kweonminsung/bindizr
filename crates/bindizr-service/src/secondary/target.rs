@@ -15,24 +15,21 @@ use crate::{Context, dns_client, secondary};
 #[derive(Debug, Clone)]
 pub(crate) struct SecondaryTarget {
     pub(crate) secondary: Secondary,
-    pub(crate) addresses: Result<Vec<SocketAddr>, Arc<ResolveAddressError>>,
+    pub(crate) addrs: Result<Vec<SocketAddr>, Arc<ResolveAddressError>>,
 }
 
 impl SecondaryTarget {
     /// Resolve this selected row once for its caller to reuse.
     pub(crate) async fn resolve(secondary: Secondary, timeout: Duration) -> Self {
-        let addresses = dns_client::resolve_address_entry(&secondary.address, timeout)
+        let addrs = dns_client::resolve_address_entry(&secondary.address, timeout)
             .await
             .map_err(Arc::new);
-        Self {
-            secondary,
-            addresses,
-        }
+        Self { secondary, addrs }
     }
 
     /// Return the canonical client IPs the transfer log stores, none on resolution failure.
     pub(crate) fn client_ips(&self) -> Vec<IpAddr> {
-        self.addresses.as_ref().map_or_else(
+        self.addrs.as_ref().map_or_else(
             |_| Vec::new(),
             |addrs| addrs.iter().map(|addr| addr.ip().to_canonical()).collect(),
         )

@@ -1,6 +1,6 @@
 use super::*;
 
-/// Verify that `parse` drops rfc1035 parens around the fingerprint.
+/// Verify that `parse` drops RFC 1035 parentheses around the fingerprint.
 #[test]
 fn parse_drops_rfc1035_parens_around_the_fingerprint() {
     // The form `domain`'s Display emits, fed back by nsupdate and import.

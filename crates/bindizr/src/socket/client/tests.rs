@@ -1,4 +1,5 @@
 use std::fs;
+use std::fs::Permissions;
 use std::os::unix::fs::PermissionsExt;
 
 use tokio::net::UnixListener;
@@ -13,7 +14,7 @@ async fn connect_at_path_requires_a_private_directory() {
     let socket_path = socket_path.to_str().unwrap();
     let _listener = UnixListener::bind(socket_path).unwrap();
     for mode in [0o770, 0o707] {
-        fs::set_permissions(directory.path(), fs::Permissions::from_mode(mode)).unwrap();
+        fs::set_permissions(directory.path(), Permissions::from_mode(mode)).unwrap();
         let error = connect_at_path(socket_path).await.unwrap_err();
 
         assert!(matches!(
@@ -23,7 +24,7 @@ async fn connect_at_path_requires_a_private_directory() {
         assert!(error.allows_fallback());
     }
 
-    fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    fs::set_permissions(directory.path(), Permissions::from_mode(0o700)).unwrap();
     assert!(connect_at_path(socket_path).await.is_ok());
 }
 

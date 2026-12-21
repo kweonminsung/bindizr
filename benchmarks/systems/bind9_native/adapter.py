@@ -11,7 +11,7 @@ from adapters.bind9_zonefile import Bind9ZoneFileAdapter
 from lib import docker
 
 HERE = Path(__file__).resolve().parent
-ZONE = "bench.example"
+ZONE_NAME = "bench.example"
 SERVER = "127.0.0.1"
 ZONE_PATH = "/var/cache/bind/bench.example.zone"
 
@@ -25,5 +25,5 @@ class Bind9NativeAdapter(Bind9ZoneFileAdapter):
         """Initialize the adapter with its benchmark configuration and project."""
         compose = docker.Compose(HERE / "compose.yml", project)
         dns_port = compose.configure_host_port("NATIVE_DNS_HOST_PORT", 15358)
-        super().__init__(config, project, Endpoint(SERVER, dns_port), ZONE, ZONE_PATH)
+        super().__init__(config, project, Endpoint(SERVER, dns_port), ZONE_NAME, ZONE_PATH)
         self.compose = compose

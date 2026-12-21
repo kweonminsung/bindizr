@@ -38,7 +38,7 @@ pub(crate) async fn create_tx(
     .execute(&mut **tx)
     .await?;
 
-    zone.id = ZoneId::from(result.last_insert_id() as i32);
+    zone.id = ZoneId::from(sql::decode_insert_id(result.last_insert_id())?);
     zone.created_at = now;
 
     Ok(zone)
@@ -295,7 +295,7 @@ pub(crate) async fn count_by_filter(
     .fetch_one(&mut *connection)
     .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// Store the zone settings while preserving its signing policy.
@@ -359,7 +359,7 @@ pub(crate) async fn count_by_dnssec_policy_id(
             .fetch_one(&mut *connection)
             .await?;
 
-    Ok(count as u64)
+    sql::decode_count(count)
 }
 
 /// Bump only the serial, leaving the zone's other columns untouched.

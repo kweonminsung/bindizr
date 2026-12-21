@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
 use super::*;
+use crate::config::BindizrUrl;
 
 /// One request the mock bindizr server saw: path, Authorization header, body.
 type RecordedRequest = (String, Option<String>, String);
@@ -130,7 +131,9 @@ fn ok_mock_bodies() -> ((u16, Value), (u16, Value), (u16, Value)) {
 /// Start a webhook adapter connected to the test upstream.
 async fn spawn_adapter(upstream_addr: SocketAddr, token: Option<&str>) -> String {
     let upstream = UpstreamClient::new(
-        format!("http://{upstream_addr}").parse().unwrap(),
+        format!("http://{upstream_addr}")
+            .parse::<BindizrUrl>()
+            .unwrap(),
         token.map(|token| token.to_string().into()),
         2,
         None,
@@ -143,7 +146,7 @@ async fn spawn_adapter(upstream_addr: SocketAddr, token: Option<&str>) -> String
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let webhook = webhook_router(state);
+    let webhook = build_webhook_router(state);
 
     tokio::spawn(async move {
         axum::serve(listener, webhook).await.unwrap();
@@ -268,7 +271,11 @@ async fn webhook_get_routes_negotiate_equivalent_accept_ranges() {
         ] {
             let (status, content_type, _) = get(&format!("{base}{path}"), accept).await;
             assert_eq!(status, StatusCode::OK, "{path} {accept:?}");
-            assert_eq!(content_type.as_deref(), Some(MEDIA_TYPE));
+            assert_eq!(
+                content_type.as_deref(),
+                Some(MEDIA_TYPE),
+                "path={path}, accept={accept:?}"
+            );
         }
     }
 }
@@ -541,7 +548,9 @@ async fn healthz_reflects_bindizr_reachability() {
 
     let mock = spawn_mock(domains, records, changes).await;
 
-    let base_url = format!("http://{}", mock.addr).parse().unwrap();
+    let base_url = format!("http://{}", mock.addr)
+        .parse::<BindizrUrl>()
+        .unwrap();
     let upstream = UpstreamClient::new(base_url, None, 2, None).unwrap();
     let state = Arc::new(AppState {
         upstream,
@@ -550,7 +559,7 @@ async fn healthz_reflects_bindizr_reachability() {
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let health = health_router(state);
+    let health = build_health_router(state);
 
     tokio::spawn(async move {
         axum::serve(listener, health).await.unwrap();
@@ -576,7 +585,9 @@ async fn healthz_reports_unready_without_manageable_names() {
 
     let mock = spawn_mock((200, json!({ "domains": [] })), records, changes).await;
 
-    let base_url = format!("http://{}", mock.addr).parse().unwrap();
+    let base_url = format!("http://{}", mock.addr)
+        .parse::<BindizrUrl>()
+        .unwrap();
     let upstream = UpstreamClient::new(base_url, None, 2, None).unwrap();
     let state = Arc::new(AppState {
         upstream,
@@ -587,7 +598,9 @@ async fn healthz_reports_unready_without_manageable_names() {
     let addr = listener.local_addr().unwrap();
 
     tokio::spawn(async move {
-        axum::serve(listener, health_router(state)).await.unwrap();
+        axum::serve(listener, build_health_router(state))
+            .await
+            .unwrap();
     });
 
     let (status, _, body) = get(&format!("http://{addr}/healthz"), None).await;

@@ -5,7 +5,7 @@ use bindizr_core::model::zone::ZoneId;
 
 use super::*;
 
-/// Build the test zone or its DNS name.
+/// Build the signed zone fixture for policy-move tests.
 fn zone() -> Zone {
     Zone {
         id: ZoneId::from(1),

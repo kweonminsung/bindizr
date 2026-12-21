@@ -64,14 +64,14 @@ async fn fixture() -> Pool<Sqlite> {
         let zone_name = ZoneName::parse(zone_name).unwrap();
 
         for name in NAMES {
-            let owner = OwnerName::parse_in_zone(name, &zone_name).unwrap();
+            let name = OwnerName::parse_in_zone(name, &zone_name).unwrap();
 
             for record_type in TYPES {
                 sqlx::query(
                     "INSERT INTO records (name, record_type, value, display_value, ttl, created_at, zone_id)
                      VALUES (?, ?, 'v', 'v', 300, ?, ?)",
                 )
-                .bind(&owner)
+                .bind(&name)
                 .bind(record_type)
                 .bind(Utc::now())
                 .bind(zone_id)
@@ -85,7 +85,7 @@ async fn fixture() -> Pool<Sqlite> {
                     "INSERT INTO dnssec_records (zone_id, name, record_type, covered_record_type, ttl, rdata)
                      VALUES (1, ?, 46, 1, 300, X'00')",
                 )
-                .bind(&owner)
+                .bind(&name)
                 .execute(&pool)
                 .await
                 .unwrap();
@@ -258,7 +258,7 @@ async fn listings_match_role_grants_visibility() {
 
         assert_eq!(listed, expected, "DNSSEC records, {case}");
 
-        let listed: BTreeSet<_> = zone::list_by_filter(
+        let listed_zone_ids: BTreeSet<_> = zone::list_by_filter(
             &pool,
             &ZoneFilter {
                 scope_role_id: Some(role_id),
@@ -271,13 +271,13 @@ async fn listings_match_role_grants_visibility() {
         .map(|zone| zone.id)
         .collect();
 
-        let expected: BTreeSet<_> = all_zones
+        let expected_zone_ids: BTreeSet<_> = all_zones
             .iter()
             .filter(|zone| rules.reaches_zone(zone.id))
             .map(|zone| zone.id)
             .collect();
 
-        assert_eq!(listed, expected, "zones, {case}");
+        assert_eq!(listed_zone_ids, expected_zone_ids, "zones, {case}");
     }
 }
 

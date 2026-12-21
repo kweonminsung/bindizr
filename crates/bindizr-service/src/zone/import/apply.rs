@@ -15,6 +15,7 @@ use chrono::Utc;
 
 use crate::authorization::Caller;
 use crate::error::ServiceError;
+use crate::record::RecordConstraintIndex;
 use crate::types::{
     ImportMode, ImportZoneResponse, ImportZoneSummaryResponse, RecordDiffResponse, RecordValue,
 };
@@ -269,13 +270,13 @@ pub(crate) async fn apply_import(
         let started = Instant::now();
         let deleted_record_ids: HashSet<RecordId> =
             all_deletes.iter().map(|record| record.id).collect();
-        let mut constraints = record::RecordConstraintIndex::new(
+        let mut constraints = RecordConstraintIndex::new(
             existing_records
                 .iter()
                 .filter(|record| !deleted_record_ids.contains(&record.id)),
         );
 
-        for (desired_record, candidate) in plan.adds.iter().zip(&records_to_create) {
+        for (desired_record, candidate_record) in plan.adds.iter().zip(&records_to_create) {
             match constraints.validate(
                 &desired_record.data.name,
                 desired_record.data.record_type,
@@ -283,7 +284,7 @@ pub(crate) async fn apply_import(
                 desired_record.data.ttl,
                 desired_record.data.priority,
             ) {
-                Ok(()) => constraints.insert(candidate),
+                Ok(()) => constraints.insert(candidate_record),
                 Err(error) => errors.push(format!("{}: {error}", desired_record.source_name)),
             }
         }
@@ -366,7 +367,7 @@ pub(crate) async fn apply_import(
             activity::save_tx(
                 &mut tx,
                 ActivityOperation::ZoneImport,
-                zone::activity_target(&zone.name),
+                zone::build_activity_target(&zone.name),
                 caller.change_origin(),
             )
             .await?;

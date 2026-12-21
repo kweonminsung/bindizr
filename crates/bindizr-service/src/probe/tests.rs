@@ -1,3 +1,4 @@
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 use std::{io, ptr};
@@ -18,7 +19,7 @@ use crate::notify;
 use crate::types::{CreateSecondaryRequest, UpdateSecondaryRequest};
 
 /// Build isolated SQLite state with a bounded probe timeout and no workers.
-async fn context() -> Arc<Context> {
+async fn create_context() -> Arc<Context> {
     let mut config: Config = serde_json::from_str("{}").unwrap();
     config.database.sqlite.file_path = "sqlite::memory:".to_string();
     config.dns.notify.timeout_secs = 2;
@@ -52,7 +53,8 @@ fn secondary_status_uses_rfc1982_order() {
                 Ok(Serial::from(visible))
             )
             .status,
-            status
+            status,
+            "expected serial={expected}, visible serial={visible}"
         );
     }
 }
@@ -60,7 +62,7 @@ fn secondary_status_uses_rfc1982_order() {
 /// Verify that canceling the aggregate cancels its child exchange before any TCP fallback.
 #[tokio::test]
 async fn probe_secondaries_cancels_child_exchanges_with_the_request() {
-    let cx = context().await;
+    let cx = create_context().await;
     let (socket, listener) = loop {
         let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         match TcpListener::bind(socket.local_addr().unwrap()).await {
@@ -103,7 +105,7 @@ async fn probe_secondaries_cancels_child_exchanges_with_the_request() {
 /// Verify that faster later targets do not reorder the secondary report.
 #[tokio::test]
 async fn probe_secondaries_preserves_order_when_later_targets_finish_first() {
-    let cx = context().await;
+    let cx = create_context().await;
     let first_socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let second_socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     for (name, socket) in [("a-first", &first_socket), ("b-second", &second_socket)] {
@@ -167,14 +169,15 @@ async fn probe_secondaries_preserves_order_when_later_targets_finish_first() {
     assert!(
         statuses
             .iter()
-            .all(|status| status.status == SecondaryStatus::Unreachable)
+            .all(|status| status.status == SecondaryStatus::Unreachable),
+        "statuses={statuses:?}: refused SOA replies must keep both targets unreachable"
     );
 }
 
 /// Verify that a diagnostic keeps its selected peer and a later selection refreshes it.
 #[tokio::test]
 async fn diagnostic_reuses_resolved_target_after_secondary_changes() {
-    let cx = context().await;
+    let cx = create_context().await;
     let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let addr = socket.local_addr().unwrap();
     secondary::create(
@@ -190,7 +193,7 @@ async fn diagnostic_reuses_resolved_target_after_secondary_changes() {
     .unwrap();
     let target = SecondaryTarget {
         secondary: secondary::lookup_by_name(&cx, "selected").await.unwrap(),
-        addresses: Ok(vec![addr]),
+        addrs: Ok(vec![addr]),
     };
     secondary::update(
         &cx,
@@ -228,7 +231,10 @@ async fn diagnostic_reuses_resolved_target_after_secondary_changes() {
         .unwrap();
     assert_eq!(reports.len(), 1);
     assert_eq!(reports[0].0, addr.to_string());
-    assert!(reports[0].1.is_ok());
+    assert!(
+        reports[0].1.is_ok(),
+        "reports={reports:?}: NOTIFY must use the diagnostic target selected before the edit"
+    );
     assert_eq!(target.client_ips(), vec![addr.ip()]);
     server.await.unwrap();
 
@@ -239,15 +245,15 @@ async fn diagnostic_reuses_resolved_target_after_secondary_changes() {
     )
     .await;
     assert_eq!(
-        next.addresses.unwrap(),
-        vec!["127.0.0.1:2".parse().unwrap()]
+        next.addrs.unwrap(),
+        vec!["127.0.0.1:2".parse::<SocketAddr>().unwrap()]
     );
 }
 
 /// Verify that each stage reports the same resolution failure without retrying the address.
 #[tokio::test]
 async fn diagnostic_reuses_resolution_failure_for_probe_and_notify() {
-    let cx = context().await;
+    let cx = create_context().await;
     secondary::create(
         &cx,
         &Caller::socket(),
@@ -267,7 +273,7 @@ async fn diagnostic_reuses_resolution_failure_for_probe_and_notify() {
     );
     let target = SecondaryTarget {
         secondary: secondary::lookup_by_name(&cx, "failed").await.unwrap(),
-        addresses: Err(error.clone()),
+        addrs: Err(error.clone()),
     };
     let zone_name = &cx.config().dns.catalog_zone_name;
     let probe = probe_resolved(zone_name, &target, Duration::from_secs(1))
@@ -300,7 +306,7 @@ async fn diagnostic_reuses_resolution_failure_for_probe_and_notify() {
 /// Verify that a later missing key aborts preparation before any target receives NOTIFY.
 #[tokio::test]
 async fn diagnostic_loads_all_keys_before_sending_any_notify() {
-    let cx = context().await;
+    let cx = create_context().await;
     let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let addr = socket.local_addr().unwrap();
     secondary::create(
@@ -316,7 +322,7 @@ async fn diagnostic_loads_all_keys_before_sending_any_notify() {
     .unwrap();
     let first = SecondaryTarget {
         secondary: secondary::lookup_by_name(&cx, "selected").await.unwrap(),
-        addresses: Ok(vec![addr]),
+        addrs: Ok(vec![addr]),
     };
     // A request-owned row can outlive its referenced key; resolution still succeeded.
     let mut second = first.clone();

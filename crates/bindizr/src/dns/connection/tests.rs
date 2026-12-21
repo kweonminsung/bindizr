@@ -21,7 +21,7 @@ use crate::dns::{tcp, tls, udp};
 use crate::shutdown::Shutdown;
 
 /// Build real service state with unsigned UPDATE and synchronous NOTIFY enabled.
-async fn context() -> Arc<Context> {
+async fn create_context() -> Arc<Context> {
     let mut config: Config = serde_json::from_str("{}").unwrap();
     config.database.sqlite.file_path = "sqlite::memory:".to_string();
     config.dns.nsupdate.tsig_required = false;
@@ -51,7 +51,7 @@ async fn listeners_finish_in_flight_updates_before_shutdown_returns() {
     use tokio::io::AsyncWriteExt;
 
     for tcp in [false, true] {
-        let cx = context().await;
+        let cx = create_context().await;
 
         let caller = Caller::socket();
         let request = CreateZoneRequest {
@@ -116,9 +116,9 @@ async fn listeners_finish_in_flight_updates_before_shutdown_returns() {
             Rtype::SOA,
             None,
         );
-        let mut update = question.finish();
-        update[8..10].copy_from_slice(&1u16.to_be_bytes());
-        update.extend_from_slice(&[
+        let mut query_data = question.finish();
+        query_data[8..10].copy_from_slice(&1u16.to_be_bytes());
+        query_data.extend_from_slice(&[
             3, b'w', b'w', b'w', 0xc0, 12, // owner
             0, 1, 0, 1, // A, IN
             0, 0, 1, 44, // TTL 300
@@ -127,11 +127,16 @@ async fn listeners_finish_in_flight_updates_before_shutdown_returns() {
 
         if let Some(client) = &mut tcp_client {
             client
-                .write_all(&message::encode_tcp_message(&update).unwrap())
+                .write_all(&message::encode_tcp_message(&query_data).unwrap())
                 .await
                 .unwrap();
         } else {
-            udp_client.as_ref().unwrap().send(&update).await.unwrap();
+            udp_client
+                .as_ref()
+                .unwrap()
+                .send(&query_data)
+                .await
+                .unwrap();
         }
 
         let mut buffer = [0; 4096];
@@ -149,7 +154,8 @@ async fn listeners_finish_in_flight_updates_before_shutdown_returns() {
         assert!(
             time::timeout(Duration::from_millis(50), &mut server)
                 .await
-                .is_err()
+                .is_err(),
+            "tcp={tcp}"
         );
         let response = ParsedQuery::parse(&buffer[..len], Keepalive::None)
             .unwrap()
@@ -200,7 +206,7 @@ async fn listeners_finish_in_flight_updates_before_shutdown_returns() {
         .await
         .unwrap();
 
-        assert_eq!(records.items.len(), 1);
+        assert_eq!(records.items.len(), 1, "tcp={tcp}");
     }
 }
 
@@ -209,7 +215,7 @@ async fn listeners_finish_in_flight_updates_before_shutdown_returns() {
 #[tokio::test]
 async fn listeners_stop_idle_connections_without_waiting_for_protocol_timeouts() {
     for tls in [false, true] {
-        let cx = context().await;
+        let cx = create_context().await;
         let dns_cx = Arc::new(DnsContext::new(cx));
 
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -219,7 +225,7 @@ async fn listeners_stop_idle_connections_without_waiting_for_protocol_timeouts()
 
         let shutdown = Shutdown::new();
         let stop = shutdown.waiter();
-        let server_cx = dns_cx.clone();
+        let server_dns_cx = dns_cx.clone();
 
         let server = tokio::spawn(async move {
             if tls {
@@ -230,11 +236,11 @@ async fn listeners_stop_idle_connections_without_waiting_for_protocol_timeouts()
                         .with_no_client_auth()
                         .with_cert_resolver(Arc::new(ResolvesServerCertUsingSni::new()));
 
-                tls::run_tls_server(server_cx, listener, Arc::new(config), stop)
+                tls::run_tls_server(server_dns_cx, listener, Arc::new(config), stop)
                     .await
                     .unwrap();
             } else {
-                tcp::run_tcp_server(server_cx, listener, stop)
+                tcp::run_tcp_server(server_dns_cx, listener, stop)
                     .await
                     .unwrap();
             }

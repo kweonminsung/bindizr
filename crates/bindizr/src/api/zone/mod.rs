@@ -16,7 +16,7 @@ use utoipa_axum::routes;
 use crate::api::extract::MAX_UPLOAD_BODY_BYTES;
 
 /// Build the zone API routes.
-pub(crate) fn routes() -> OpenApiRouter<Arc<Context>> {
+pub(crate) fn build_router() -> OpenApiRouter<Arc<Context>> {
     OpenApiRouter::default()
         .routes(routes!(crud::list_zones, crud::create_zone))
         .routes(routes!(

@@ -295,10 +295,10 @@ async fn zone_listing_filters_and_paginates() {
         )
         .await;
     let by_name: Value = serde_json::from_str(&by_name).expect("CLI did not return valid JSON");
-    let by_name = by_name["items"].as_array().expect("missing zone items");
+    let matching_zones = by_name["items"].as_array().expect("missing zone items");
 
-    assert_eq!(by_name.len(), 1);
-    assert_eq!(by_name[0]["name"], first_zone_name);
+    assert_eq!(matching_zones.len(), 1);
+    assert_eq!(matching_zones[0]["name"], first_zone_name);
 
     let page = app
         .run_cli_success(

@@ -36,7 +36,7 @@ pub async fn delete(
             &mut tx,
             ActivityOperation::SecondaryDelete,
             ActivityResult::Changed,
-            activity::named_target(&secondary.name),
+            activity::build_named_target(&secondary.name),
             None,
             caller.change_origin(),
         )

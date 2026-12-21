@@ -20,6 +20,7 @@ pub(crate) use prune::prune_by_zone_id_tx;
 
 use crate::authorization::Caller;
 use crate::error::ServiceError;
+use crate::record::RecordConstraintIndex;
 use crate::types::{
     DiffZoneVersionsResponse, GetZoneVersionResponse, PaginatedResponse, RollbackZoneResponse,
     RollbackZoneSummaryResponse, Run, VersionRecordResponse, ZoneVersionResponse,
@@ -225,11 +226,11 @@ pub async fn rollback(
         // Diff current vs target, import-Replace style.
         let mut target_by_key: HashMap<RecordKey, Vec<RecordData>> = HashMap::new();
 
-        for target in target_records {
+        for record in target_records {
             target_by_key
-                .entry(target.match_key())
+                .entry(record.match_key())
                 .or_default()
-                .push(target);
+                .push(record);
         }
 
         let mut records_to_delete: Vec<Record> = Vec::new();
@@ -240,14 +241,14 @@ pub async fn rollback(
             let key = record.match_key();
 
             match target_by_key.get_mut(&key).and_then(Vec::pop) {
-                Some(target) => {
+                Some(target_record) => {
                     // A TTL change is a DEL + ADD pair, which RFC 2181,
                     // Section 5.2 requires: one name and type, one TTL.
-                    if record.ttl == target.ttl {
+                    if record.ttl == target_record.ttl {
                         unchanged += 1;
                     } else {
                         records_to_delete.push(record.clone());
-                        record_data_to_add.push(target);
+                        record_data_to_add.push(target_record);
                     }
                 }
                 None => records_to_delete.push(record.clone()),
@@ -260,7 +261,7 @@ pub async fn rollback(
             records_to_delete.iter().map(|record| record.id).collect();
 
         // Validate the post-delete state and extend it only with accepted additions.
-        let mut constraints = record::RecordConstraintIndex::new(
+        let mut constraints = RecordConstraintIndex::new(
             current_records
                 .iter()
                 .filter(|record| !deleted_record_ids.contains(&record.id)),
@@ -268,24 +269,24 @@ pub async fn rollback(
 
         let mut records_to_create: Vec<Record> = Vec::with_capacity(record_data_to_add.len());
 
-        for target in &record_data_to_add {
+        for target_record in &record_data_to_add {
             // The history predates the zone's current name, which may no
             // longer fit the names it restores.
-            record::validate_record_name_in_zone(&target.name, &zone.name)?;
+            record::validate_record_name_in_zone(&target_record.name, &zone.name)?;
             constraints.validate(
-                &target.name,
-                target.record_type,
-                &target.value,
-                target.ttl,
-                target.priority,
+                &target_record.name,
+                target_record.record_type,
+                &target_record.value,
+                target_record.ttl,
+                target_record.priority,
             )?;
             let record = Record {
                 id: RecordId::UNWRITTEN,
-                name: target.name.clone(),
-                record_type: target.record_type,
-                value: target.value.clone(),
-                ttl: target.ttl,
-                priority: target.priority,
+                name: target_record.name.clone(),
+                record_type: target_record.record_type,
+                value: target_record.value.clone(),
+                ttl: target_record.ttl,
+                priority: target_record.priority,
                 zone_id: zone.id,
                 created_at: Utc::now(),
             };
@@ -341,7 +342,7 @@ pub async fn rollback(
         activity::save_tx(
             &mut tx,
             ActivityOperation::ZoneRollback,
-            zone::activity_target(&restored_zone.name),
+            zone::build_activity_target(&restored_zone.name),
             caller.change_origin(),
         )
         .await?;

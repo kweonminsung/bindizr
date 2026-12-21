@@ -142,7 +142,7 @@ pub(crate) async fn probe_resolved(
     target: &SecondaryTarget,
     timeout: Duration,
 ) -> Result<SoaProbe, ServiceError> {
-    match &target.addresses {
+    match &target.addrs {
         Ok(addrs) => {
             dns_client::soa::probe_addresses(zone_name, &target.secondary.address, addrs, timeout)
                 .await
@@ -163,13 +163,13 @@ async fn attach_last_transfer(
     cx: &Context,
     zone_name: &ZoneName,
     mut status: SecondaryStatusResponse,
-    clients: &[IpAddr],
+    client_ips: &[IpAddr],
 ) -> Result<SecondaryStatusResponse, ServiceError> {
-    if clients.is_empty() || zone_name == &cx.config().dns.catalog_zone_name {
+    if client_ips.is_empty() || zone_name == &cx.config().dns.catalog_zone_name {
         return Ok(status);
     }
 
-    status.last_transfer = transfer::find_by_client_ips_and_zone_name(cx, clients, zone_name)
+    status.last_transfer = transfer::find_by_client_ips_and_zone_name(cx, client_ips, zone_name)
         .await?
         .as_ref()
         .map(TransferLogResponse::from);

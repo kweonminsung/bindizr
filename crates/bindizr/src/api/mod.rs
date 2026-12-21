@@ -88,7 +88,8 @@ pub(crate) async fn start(
 
         return Ok(tokio::spawn(async move {
             // The access log reads each request's peer from its connect info.
-            let service = router::routes(cx).into_make_service_with_connect_info::<SocketAddr>();
+            let service =
+                router::build_router(cx).into_make_service_with_connect_info::<SocketAddr>();
 
             axum::serve(listener, service)
                 .with_graceful_shutdown(stop)
@@ -115,7 +116,7 @@ pub(crate) async fn start(
     let stop = shutdown.waiter();
 
     Ok(tokio::spawn(async move {
-        let service = router::routes(cx).into_make_service_with_connect_info::<SocketAddr>();
+        let service = router::build_router(cx).into_make_service_with_connect_info::<SocketAddr>();
         let serving = server.handle(handle.clone()).serve(service);
         tokio::pin!(serving);
         tokio::select! {

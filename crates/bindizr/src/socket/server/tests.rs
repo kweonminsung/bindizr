@@ -17,6 +17,7 @@ use tokio::{task, time};
 
 use super::*;
 use crate::dns::server::transfer_cache::TransferCache;
+use crate::socket::SocketDecodeError;
 use crate::tls::TlsCertificates;
 
 /// Verify that a malformed private-key request cannot echo its value in diagnostics.
@@ -33,7 +34,7 @@ fn malformed_command_redacts_its_value() {
 
     assert!(error.to_string().contains("private-fixture"));
 
-    let error = socket::SocketDecodeError(error);
+    let error = SocketDecodeError(error);
     assert!(!format!("{error:#?}").contains("private-fixture"));
     let response: ErrorResponse = serde_json::from_str(&reject_invalid_command(error)).unwrap();
 
@@ -62,8 +63,16 @@ fn command_debug_masks_key_material() {
     for example in examples {
         let command: DaemonCommand = serde_json::from_value(example.clone()).unwrap();
         let debug = format!("{command:?}\n{:#?}", [&command]);
-        assert!(!debug.contains("private-fixture"));
-        assert!(debug.contains("<redacted>"));
+        assert!(
+            !debug.contains("private-fixture"),
+            "command={}",
+            example["command"]
+        );
+        assert!(
+            debug.contains("<redacted>"),
+            "command={}",
+            example["command"]
+        );
         assert_eq!(serde_json::to_value(command).unwrap(), example);
     }
 }
@@ -98,8 +107,8 @@ fn credential_responses_serialize_secrets_without_debugging_them() {
         format!("{tsig_key:?}{token:?}{:#?}", exported.keys[0]),
         format!("{response:#?}"),
     ] {
-        assert!(debug.contains("<redacted>"));
-        assert!(!debug.contains("private-fixture"));
+        assert!(debug.contains("<redacted>"), "{debug}");
+        assert!(!debug.contains("private-fixture"), "{debug}");
     }
     let output = serde_json::to_value(response).unwrap();
     assert_eq!(output["data"][0]["secret"], "private-fixture");
@@ -113,13 +122,15 @@ fn credential_responses_serialize_secrets_without_debugging_them() {
 /// Verify that invalid command fields are rejected instead of silently defaulting.
 #[test]
 fn command_rejects_wrongly_typed_fields() {
-    let ok: DaemonCommand = serde_json::from_value(json!({
+    let command: DaemonCommand = serde_json::from_value(json!({
         "command": "create_tsig_key",
         "data": { "name": "k", "algorithm": null, "secret": null, "role_name": "admin" }
     }))
     .unwrap();
 
-    assert!(matches!(ok, DaemonCommand::CreateTsigKey(request) if request.role_name == "admin"));
+    assert!(
+        matches!(command, DaemonCommand::CreateTsigKey(request) if request.role_name == "admin")
+    );
 
     // Defaulting invalid input could generate an unwanted key or apply a preview.
     serde_json::from_value::<DaemonCommand>(json!({
@@ -197,7 +208,7 @@ async fn shutdown_finishes_started_commands_and_closes_idle_clients() {
         .await
         .unwrap();
 
-    let (control_tx, _control_rx) = control::channel();
+    let (control_tx, _control_rx) = control::build_channel();
     let transfer_cache = Arc::new(TransferCache::new());
     let reloader = Arc::new(ConfigReloader::new(tls, transfer_cache));
     let socket_cx = Arc::new(SocketContext::new(cx, control_tx, reloader));

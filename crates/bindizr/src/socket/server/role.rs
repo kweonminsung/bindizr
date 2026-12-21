@@ -16,6 +16,7 @@ pub(crate) async fn create_role(
     request: &CreateRoleRequest,
 ) -> Result<DaemonResponse<SingleRoleResponse>, ServiceError> {
     let response = role::create(cx, &Caller::socket(), request).await?;
+
     Ok(DaemonResponse {
         message: "Role created successfully".to_string(),
         data: SingleRoleResponse { role: response },
@@ -28,6 +29,7 @@ pub(crate) async fn list_roles(
     page: PageRequest,
 ) -> Result<DaemonResponse<PaginatedResponse<RoleResponse>>, ServiceError> {
     let response = role::list(cx, &Caller::socket(), page).await?;
+
     Ok(DaemonResponse {
         message: "Roles retrieved successfully".to_string(),
         data: response,
@@ -40,6 +42,7 @@ pub(crate) async fn get_role(
     name: &str,
 ) -> Result<DaemonResponse<SingleRoleResponse>, ServiceError> {
     let response = role::get_by_name(cx, &Caller::socket(), name).await?;
+
     Ok(DaemonResponse {
         message: "Role retrieved successfully".to_string(),
         data: SingleRoleResponse { role: response },
@@ -63,6 +66,7 @@ pub(crate) async fn create_role_grant(
     request: &CreateRoleGrantRequest,
 ) -> Result<DaemonResponse<SingleRoleGrantResponse>, ServiceError> {
     let response = grant::create(cx, &Caller::socket(), role_name, request).await?;
+
     Ok(DaemonResponse {
         message: "Role grant created successfully".to_string(),
         data: SingleRoleGrantResponse {
@@ -78,6 +82,7 @@ pub(crate) async fn list_role_grants(
     page: PageRequest,
 ) -> Result<DaemonResponse<PaginatedResponse<RoleGrantResponse>>, ServiceError> {
     let response = grant::list(cx, &Caller::socket(), role_name, page).await?;
+
     Ok(DaemonResponse {
         message: "Role grants retrieved successfully".to_string(),
         data: response,
