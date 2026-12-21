@@ -145,7 +145,7 @@ impl Db {
 
         PoolStats {
             connections,
-            idle: idle as u32,
+            idle: u32::try_from(idle).expect("idle connections fit the pool capacity"),
             max,
         }
     }
