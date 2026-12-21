@@ -364,7 +364,11 @@ fn record_set_digest(
     rdatas.sort();
 
     for rdata in rdatas {
-        hasher.update(&(rdata.as_bytes().len() as u32).to_be_bytes());
+        hasher.update(
+            &u32::try_from(rdata.as_bytes().len())
+                .expect("DNS RDATA length fits u32")
+                .to_be_bytes(),
+        );
         hasher.update(rdata.as_bytes());
     }
 
