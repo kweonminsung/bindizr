@@ -37,7 +37,7 @@ pub(crate) fn build_router() -> OpenApiRouter<Arc<Context>> {
         path = "/external-dns/domains",
         tag = "ExternalDNS",
         summary = "List the names ExternalDNS may manage",
-        description = "Returns every existing zone name when authentication is disabled. Otherwise, includes zones or subtrees covered by a grant containing all three actions: `record:read`, `record:create`, and `record:delete`. Entries are deduplicated. Each entry includes its descendants, so record-type and exact-name restrictions still need to be enforced when changes are applied.",
+        description = "Returns every existing zone name when authentication is disabled. Otherwise, includes zones or subtrees where the role's grants together permit `record:read`, `record:create`, and `record:delete` for at least one common supported record type (A, AAAA, CNAME, or TXT). Entries are deduplicated. Each entry includes its descendants, so record-type and exact-name restrictions still need to be enforced when changes are applied.",
         responses(
             (status = 200, description = "Manageable names", body = ListExternalDnsDomainsResponse),
             (status = 401, description = "Unauthorized", body = ErrorResponse),
