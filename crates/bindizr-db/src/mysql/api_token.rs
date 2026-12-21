@@ -29,7 +29,7 @@ pub(crate) async fn create_tx(
     .execute(&mut **tx)
     .await?;
 
-    token.id = ApiTokenId::from(result.last_insert_id() as i32);
+    token.id = ApiTokenId::from(sql::decode_insert_id(result.last_insert_id())?);
     token.created_at = now;
 
     Ok(token)

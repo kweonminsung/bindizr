@@ -28,7 +28,7 @@ pub(crate) async fn create_tx(
     .execute(&mut **tx)
     .await?;
 
-    tsig_key.id = TsigKeyId::from(result.last_insert_id() as i32);
+    tsig_key.id = TsigKeyId::from(sql::decode_insert_id(result.last_insert_id())?);
     tsig_key.created_at = now;
 
     Ok(tsig_key)

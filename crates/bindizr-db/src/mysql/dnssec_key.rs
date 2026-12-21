@@ -34,7 +34,7 @@ pub(crate) async fn create_tx(
     .execute(&mut **tx)
     .await?;
 
-    key.id = DnssecKeyId::from(result.last_insert_id() as i32);
+    key.id = DnssecKeyId::from(sql::decode_insert_id(result.last_insert_id())?);
     key.created_at = now;
 
     Ok(key)

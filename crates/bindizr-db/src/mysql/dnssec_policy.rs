@@ -28,7 +28,7 @@ pub(crate) async fn create_tx(
     .execute(&mut **tx)
     .await?;
 
-    policy.id = PolicyId::from(result.last_insert_id() as i32);
+    policy.id = PolicyId::from(sql::decode_insert_id(result.last_insert_id())?);
     policy.created_at = now;
 
     Ok(policy)

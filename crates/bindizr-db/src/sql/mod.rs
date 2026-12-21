@@ -23,6 +23,12 @@ pub(crate) fn decode_count(value: i64) -> Result<u64, DatabaseError> {
         .map_err(|source| DatabaseError::QueryFailed(sqlx::Error::Decode(Box::new(source))))
 }
 
+/// Decode an unsigned inserted ID into the signed row-ID range.
+pub(crate) fn decode_insert_id(value: u64) -> Result<i32, DatabaseError> {
+    i32::try_from(value)
+        .map_err(|source| DatabaseError::QueryFailed(sqlx::Error::Decode(Box::new(source))))
+}
+
 /// Return the LIMIT value, treating an omitted limit as unbounded.
 pub(crate) fn limit(value: Option<u32>) -> i64 {
     value.map_or(i64::MAX, i64::from)

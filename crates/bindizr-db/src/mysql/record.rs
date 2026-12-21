@@ -19,11 +19,13 @@ pub(crate) async fn create_many_tx(
 
     // Ids in a multi-row insert step by @@auto_increment_increment,
     // which is >1 on multi-primary replication setups.
-    let increment =
+    let increment = i32::try_from(
         sqlx::query_scalar::<_, i64>("SELECT CAST(@@auto_increment_increment AS SIGNED)")
             .fetch_one(&mut **tx)
             .await?
-            .max(1) as i32;
+            .max(1),
+    )
+    .map_err(|source| sqlx::Error::Decode(Box::new(source)))?;
 
     let mut created_records = Vec::with_capacity(records.len());
 
@@ -56,7 +58,7 @@ pub(crate) async fn create_many_tx(
 
         // MySQL returns the first inserted id; simple multi-row inserts advance
         // by `increment` under every innodb_autoinc_lock_mode.
-        let first_record_id = result.last_insert_id() as i32;
+        let first_record_id = sql::decode_insert_id(result.last_insert_id())?;
 
         for (index, record) in chunk_records.iter().enumerate() {
             let mut created_record = record.clone();

@@ -38,7 +38,7 @@ pub(crate) async fn create_tx(
     .execute(&mut **tx)
     .await?;
 
-    zone.id = ZoneId::from(result.last_insert_id() as i32);
+    zone.id = ZoneId::from(sql::decode_insert_id(result.last_insert_id())?);
     zone.created_at = now;
 
     Ok(zone)

@@ -517,5 +517,7 @@ pub struct PoolStats {
 /// SQLite shares it: under WAL the pool bounds readers, not the one writer.
 fn pool_max_connections() -> u32 {
     let cores = thread::available_parallelism().map_or(4, NonZero::get);
-    ((cores * 4) as u32).clamp(8, 64)
+    u32::try_from(cores.saturating_mul(4))
+        .unwrap_or(u32::MAX)
+        .clamp(8, 64)
 }

@@ -28,7 +28,7 @@ pub(crate) async fn create_tx(
     .execute(&mut **tx)
     .await?;
 
-    secondary.id = SecondaryId::from(result.last_insert_id() as i32);
+    secondary.id = SecondaryId::from(sql::decode_insert_id(result.last_insert_id())?);
     secondary.created_at = now;
 
     Ok(secondary)
