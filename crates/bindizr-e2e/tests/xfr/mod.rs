@@ -247,7 +247,11 @@ async fn oversized_tsig_errors_preserve_error_and_authentication_across_transpor
                                 edns.map(|_| true),
                                 "algorithm={algorithm}, truncated={truncated}, stale={stale}, edns={edns:?}, opcode={opcode}, qtype={qtype}, transport={transport}"
                             );
-                            tsig::verify_response_mac(&query_data, &response, &key).unwrap();
+                            assert_eq!(
+                                tsig::verify_response_mac(&query_data, &response, &key),
+                                Ok(()),
+                                "algorithm={algorithm}, truncated={truncated}, stale={stale}, edns={edns:?}, opcode={opcode}, qtype={qtype}, transport={transport}"
+                            );
                         }
                     }
                 }
@@ -297,7 +301,11 @@ async fn tsig_algorithm_names_match_regardless_of_case() {
             tsig::parse_tsig_presence(&response).unwrap(),
             "transport={transport}"
         );
-        tsig::verify_response_mac(&query_data, &response, &key).unwrap();
+        assert_eq!(
+            tsig::verify_response_mac(&query_data, &response, &key),
+            Ok(()),
+            "transport={transport}"
+        );
     }
 }
 
@@ -1204,9 +1212,10 @@ async fn malformed_tsig_returns_unsigned_formerr() {
         ("not last", not_last_query_data),
         ("short MAC", short_mac_query_data),
     ] {
-        let response = dns::exchange_tcp(app.dns_port(), &query_data)
-            .unwrap_or_else(|error| panic!("{label}: {error}"));
-        let response = Message::from_octets(response).unwrap();
+        let response = dns::exchange_tcp(app.dns_port(), &query_data);
+
+        assert!(response.is_ok(), "{label}: {response:?}");
+        let response = Message::from_octets(response.unwrap()).unwrap();
 
         assert_eq!(response.header().rcode(), Rcode::FORMERR, "{label}");
         assert_eq!(
@@ -1690,7 +1699,11 @@ async fn badtime_query_responses_preserve_edns_and_verify() {
                     server_time >= before && server_time <= Time48::now(),
                     "dnssec_ok={dnssec_ok}, qtype={qtype}, transport={transport}"
                 );
-                tsig::verify_response_mac(&query_data, &response, &key).unwrap();
+                assert_eq!(
+                    tsig::verify_response_mac(&query_data, &response, &key),
+                    Ok(()),
+                    "dnssec_ok={dnssec_ok}, qtype={qtype}, transport={transport}"
+                );
 
                 // The MAC covers both OPT flags and the server's six-byte time.
                 let opt_flags = response.additional().unwrap().pos() + 7;
@@ -1798,7 +1811,11 @@ async fn truncated_queries_follow_tsig_validation_order() {
                             32,
                             "dnssec_ok={dnssec_ok}, qtype={qtype}, age={age}, corrupt={corrupt}, transport={transport}"
                         );
-                        tsig::verify_response_mac(&query_data, &response, &key).unwrap();
+                        assert_eq!(
+                            tsig::verify_response_mac(&query_data, &response, &key),
+                            Ok(()),
+                            "dnssec_ok={dnssec_ok}, qtype={qtype}, age={age}, corrupt={corrupt}, transport={transport}"
+                        );
                     }
 
                     assert_eq!(
@@ -3198,7 +3215,11 @@ async fn questionless_tsig_failures_keep_their_specific_errors() {
                             32,
                             "opcode={opcode}, version={version:?}, unknown={unknown}, corrupt={corrupt}, age={age}, mac_len={mac_len}, expected_rcode={expected_rcode}, transport={transport}"
                         );
-                        tsig::verify_response_mac(&query_data, &response, &key).unwrap();
+                        assert_eq!(
+                            tsig::verify_response_mac(&query_data, &response, &key),
+                            Ok(()),
+                            "opcode={opcode}, version={version:?}, unknown={unknown}, corrupt={corrupt}, age={age}, mac_len={mac_len}, expected_rcode={expected_rcode}, transport={transport}"
+                        );
                     }
 
                     assert!(
