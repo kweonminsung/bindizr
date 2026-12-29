@@ -1,4 +1,4 @@
-FROM rust:1.100-bookworm AS builder
+FROM rust:1.101-bookworm AS builder
 
 WORKDIR /usr/src/bindizr
 
