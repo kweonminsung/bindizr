@@ -58,6 +58,12 @@ Every server above has been run as a Bindizr secondary: transfers, updates on NO
   reaches.
 - **Webhooks in Bindizr UI** — post selected operations observed by the UI
   to a configured endpoint so other systems can react to changes.
+- **DNS Push subscriptions** — as commercial DNS servers adopt
+  [RFC 8765](https://www.rfc-editor.org/rfc/rfc8765.html), use subscriptions
+  to track each secondary's SOA serial, wait for record changes to appear on
+  authoritative servers, and trigger a fresh check of every configured parent
+  server when a DS record changes. Keep DNS queries available for servers
+  without Push support.
 - **More Record Types** — fifteen types are parsed and validated today,
   including WKS. Other ordinary types are rejected. Adding SVCB/HTTPS would
   let those records be managed through the same API and CLI.
